@@ -26,6 +26,7 @@ import { NotificationsPage } from "./features/notifications/NotificationsPage";
 import { LibraryPage } from "./features/research-library/LibraryPage";
 import { TasksPage } from "./features/research-management/TasksPage";
 import { WorkspacePage } from "./features/research-workspace/WorkspacePage";
+import { ProjectsPage } from "./features/system-core/ProjectsPage";
 import { SystemCorePage } from "./features/system-core/SystemCorePage";
 
 const queryClient = new QueryClient();
@@ -38,6 +39,7 @@ createRoot(document.getElementById("root")!).render(
           <Route path="/login" element={<LoginPage />} />
           <Route element={<AppShell />}>
             <Route index element={<SystemCorePage />} />
+            <Route path="/projects" element={<ProjectsPage />} />
             <Route path="/library" element={<LibraryPage />} />
             <Route path="/workspace" element={<WorkspacePage />} />
             <Route path="/tasks" element={<TasksPage />} />

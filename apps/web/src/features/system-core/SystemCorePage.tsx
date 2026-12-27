@@ -417,15 +417,14 @@ export function SystemCorePage() {
             </select>
           </div>
 
-          <button
-            type="button"
-            onClick={() => setDrawer("manage")}
+          <Link
+            to="/projects"
             className="mp-manage-icon-btn"
             title={`Quản lý dự án (${projectList.length})`}
             aria-label={`Quản lý dự án (${projectList.length})`}
           >
             <MaterialIcon name="folder" size={16} />
-          </button>
+          </Link>
         </div>
 
         <div className="mp-subbar-right">

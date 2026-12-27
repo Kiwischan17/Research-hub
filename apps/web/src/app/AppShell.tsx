@@ -7,6 +7,7 @@ import { MaterialIcon, MaterialIconName } from "../shared/ui/MaterialIcon";
 
 const NAV: { to: string; code: string; label: string; icon: MaterialIconName }[] = [
   { to:"/", code:"M00", label:"Tổng quan", icon:"home" },
+  { to:"/projects", code:"M00", label:"Nhóm nghiên cứu", icon:"folder" },
   { to:"/library", code:"M01", label:"Thư viện", icon:"library" },
   { to:"/workspace", code:"M02", label:"Tài nguyên", icon:"workspace" },
   { to:"/tasks", code:"M03", label:"Nhiệm vụ", icon:"tasks" },
@@ -62,7 +63,7 @@ export function AppShell() {
   async function signOut(){setSignOutError(false);try{if(supabase){const {error}=await supabase.auth.signOut();if(error)throw error;}queryClient.clear();setResult(null);navigate("/login");}catch{setSignOutError(true)}}
   function go(to:string){setSearchOpen(false);setTerm("");navigate(to)}
   function submit(e:FormEvent){e.preventDefault();if(!term.trim())return;const id=++request.current;setSearching(true);setSearchError(false);setResult(null);researchApi.globalSearch(term.trim()).then(h=>{if(request.current===id)setResult(h)}).catch(()=>{if(request.current===id)setSearchError(true)}).finally(()=>{if(request.current===id)setSearching(false)})}
-  const home=location.pathname==="/";
+  const home=location.pathname==="/", fullBleed=home||location.pathname==="/projects";
   return <div className="mp-app-shell">
     <header className="mp-app-header">
       <div className="mp-app-left">
@@ -87,7 +88,7 @@ export function AppShell() {
       </div>
     </header>
     {signOutError&&<p className="folio-global-error" role="alert">Chưa đăng xuất được. Hãy thử lại.</p>}
-    <main className="mp-app-main" data-home={home}><Outlet/></main>
+    <main className="mp-app-main" data-home={fullBleed}><Outlet/></main>
     <dialog ref={dialog} className="folio-command" onCancel={e=>{e.preventDefault();setSearchOpen(false)}} onClick={e=>{if(e.target===dialog.current)setSearchOpen(false)}}>
       <form onSubmit={submit} className="folio-command-search"><MaterialIcon name="search"/><input ref={input} aria-label="Từ khóa tìm kiếm" placeholder="Tìm tài liệu, đề tài, nhiệm vụ…" value={term} onChange={e=>setTerm(e.target.value)}/><button type="button" onClick={()=>setSearchOpen(false)} aria-label="Đóng tìm kiếm"><MaterialIcon name="close"/></button></form>
       <div className="folio-command-body" aria-live="polite">
