@@ -121,6 +121,30 @@ export interface CommentItem {
   created_at: string;
 }
 
+export interface MilestoneItem {
+  id: string;
+  project_id: string;
+  title: string;
+  description: string | null;
+  due_at: string | null;
+  status: string;
+}
+
+export interface TaskItem {
+  id: string;
+  project_id: string;
+  milestone_id: string | null;
+  source_comment_id: string | null;
+  title: string;
+  description: string | null;
+  status: "todo" | "in_progress" | "in_review" | "done" | "blocked" | "cancelled";
+  priority: "low" | "medium" | "high" | "urgent";
+  size: "XS" | "S" | "M" | "L" | "XL" | null;
+  assignee_id: string | null;
+  due_at: string | null;
+  is_overdue: boolean;
+}
+
 export const researchApi = {
   health: () => apiFetch<{ status: string; service: string; version: string }>("/health"),
   getMe: () => apiFetch<UserProfile>("/me"),
@@ -186,4 +210,22 @@ export const researchApi = {
       waiting_issues: Array<{ id: string; code: string; title: string }>;
       review_requests: Array<{ id: string; title: string; status: string }>;
     }>(`/projects/${projectId}/supervisor-view`),
+
+  // M03 — Research Management
+  listMilestones: (projectId: string) => apiFetch<MilestoneItem[]>(`/projects/${projectId}/milestones`),
+  createMilestone: (projectId: string, payload: { title: string; due_at?: string }) =>
+    apiFetch<MilestoneItem>(`/projects/${projectId}/milestones`, { method: "POST", body: JSON.stringify(payload) }),
+  listTasks: (projectId: string) => apiFetch<TaskItem[]>(`/projects/${projectId}/tasks`),
+  createTask: (
+    projectId: string,
+    payload: {
+      title: string;
+      priority?: TaskItem["priority"];
+      size?: TaskItem["size"];
+      milestone_id?: string | null;
+      due_at?: string;
+    }
+  ) => apiFetch<TaskItem>(`/projects/${projectId}/tasks`, { method: "POST", body: JSON.stringify(payload) }),
+  updateTask: (projectId: string, taskId: string, payload: { status?: TaskItem["status"] }) =>
+    apiFetch<TaskItem>(`/projects/${projectId}/tasks/${taskId}`, { method: "PATCH", body: JSON.stringify(payload) }),
 };

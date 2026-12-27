@@ -5,6 +5,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Route, Routes } from "react-router-dom";
 import { AppShell } from "./app/AppShell";
 import { LoginPage } from "./features/auth/LoginPage";
+import { TasksPage } from "./features/research-management/TasksPage";
 import { WorkspacePage } from "./features/research-workspace/WorkspacePage";
 import { SystemCorePage } from "./features/system-core/SystemCorePage";
 
@@ -30,7 +31,7 @@ createRoot(document.getElementById("root")!).render(
             <Route index element={<SystemCorePage />} />
             <Route path="/library" element={<ModulePlaceholder code="M01 · LIBRARY" title="Thư viện Nghiên cứu" description="Wave 2: tích hợp DOI/Crossref/OpenAlex và Literature Matrix." />} />
             <Route path="/workspace" element={<WorkspacePage />} />
-            <Route path="/tasks" element={<ModulePlaceholder code="M03 · MANAGEMENT" title="Nhiệm vụ & Cột mốc" description="Wave 1 (Lát cắt 3): List/Board/Timeline và phân công nhóm." />} />
+            <Route path="/tasks" element={<TasksPage />} />
             <Route path="/calendar" element={<ModulePlaceholder code="M04 · CALENDAR" title="Lịch & Cuộc họp" description="Wave 3: Khảo sát lịch rảnh và biên bản họp." />} />
             <Route path="/notifications" element={<ModulePlaceholder code="M05 · NOTIFICATIONS" title="Trung tâm Thông báo" description="Wave 2: Hộp thư công việc và nhắc deadline." />} />
           </Route>
