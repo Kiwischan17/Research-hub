@@ -23,15 +23,15 @@
   --font-technical: "IBM Plex Mono", Consolas, monospace;
   --font-functional: "Be Vietnam Pro", Arial, sans-serif;
 
-  /* Soft Matte Semantic Tokens */
-  --canvas: #F6FBFA;
+  /* Soft Matte Semantic Tokens (Crisp Neutral Canvas) */
+  --canvas: #F8F9FB;
   --surface-panel: #FFFFFF;
-  --surface-muted: #F0F1F3;
+  --surface-muted: #F1F3F6;
   --text-primary: #151525;
   --text-secondary: #606773;
-  --border-subtle: #E4E7EB;
-  --border-input: #858B96;
-  --grid-dot: #D7DCE1;
+  --border-subtle: #E5E7EB;
+  --border-input: #9CA3AF;
+  --grid-dot: #D8DCE3;
   --action-primary: #2A28AD;
   --action-primary-hover: #222174;
   --action-on-primary: #FFFFFF;
