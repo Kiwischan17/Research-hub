@@ -1,0 +1,4 @@
+core
+integrations
+main
+modules

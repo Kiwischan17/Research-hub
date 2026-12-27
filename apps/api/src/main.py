@@ -1,0 +1,55 @@
+from fastapi import APIRouter, Depends, FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+from sqlalchemy.orm import Session
+
+from core.config import get_settings
+from core.db import check_db_connection, get_db
+from core.errors import register_exception_handlers
+from modules.m00_core.router import router as m00_router
+from modules.m02_workspace.router import router as m02_router
+from modules.m03_management.router import router as m03_router
+from modules.stubs import m01_router, m04_router, m05_router, m06_router
+
+
+def create_app() -> FastAPI:
+    settings = get_settings()
+    app = FastAPI(
+        title=settings.app_name,
+        version="0.1.0",
+        openapi_url=f"{settings.api_prefix}/openapi.json",
+        docs_url=f"{settings.api_prefix}/docs",
+    )
+
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=settings.cors_origin_list,
+        allow_credentials=True,
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
+    register_exception_handlers(app)
+
+    v1 = APIRouter(prefix=settings.api_prefix)
+
+    @v1.get("/health", tags=["System"])
+    def health() -> dict:
+        return {"status": "ok", "service": "researchos-api", "version": "0.1.0"}
+
+    @v1.get("/health/db", tags=["System"])
+    def health_db(db: Session = Depends(get_db)) -> dict:
+        check_db_connection(db)
+        return {"status": "ok", "database": "connected"}
+
+    v1.include_router(m00_router)
+    v1.include_router(m01_router)
+    v1.include_router(m02_router)
+    v1.include_router(m03_router)
+    v1.include_router(m04_router)
+    v1.include_router(m05_router)
+    v1.include_router(m06_router)
+
+    app.include_router(v1)
+    return app
+
+
+app = create_app()

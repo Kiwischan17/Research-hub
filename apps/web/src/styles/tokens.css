@@ -1,0 +1,62 @@
+:root {
+  /* Phase 03 v1.0 Official Brand Tokens — Electric Poetry 2.0 */
+  --brand-electric-navy: #2A28AD;
+  --brand-digital-mint: #5DEA90;
+  --brand-intense-hot-pink: #E23D8B;
+  --brand-persian-blue: #222174;
+  --brand-american-purple: #45214D;
+  --brand-electric-yellow: #FBF09E;
+  --brand-vapour: #F6FBFA;
+  --brand-deep-ink: #151525;
+
+  --font-display: "Cormorant Garamond", Georgia, serif;
+  --font-technical: "IBM Plex Mono", Consolas, monospace;
+  --font-functional: "Be Vietnam Pro", Arial, sans-serif;
+
+  --surface: var(--brand-vapour);
+  --surface-elevated: #FFFFFF;
+  --text: var(--brand-deep-ink);
+  --text-muted: #4A4A68;
+  --border: #151525;
+  --border-subtle: #D6DFDD;
+  --action: var(--brand-electric-navy);
+  --on-action: var(--brand-vapour);
+}
+
+[data-theme="dark"] {
+  --surface: var(--brand-deep-ink);
+  --surface-elevated: #1E1E32;
+  --text: var(--brand-vapour);
+  --text-muted: #A6A6C2;
+  --border: #3B3B5C;
+  --border-subtle: #2B2B45;
+  --action: var(--brand-digital-mint);
+  --on-action: var(--brand-deep-ink);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background-color: var(--surface);
+  color: var(--text);
+  font-family: var(--font-functional);
+  -webkit-font-smoothing: antialiased;
+}
+
+.font-display {
+  font-family: var(--font-display);
+}
+
+.font-technical {
+  font-family: var(--font-technical);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

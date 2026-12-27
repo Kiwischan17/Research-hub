@@ -1,0 +1,39 @@
+import homeIcon from "@material-design-icons/svg/outlined/home.svg?raw";
+import menuBookIcon from "@material-design-icons/svg/outlined/menu_book.svg?raw";
+import codeIcon from "@material-design-icons/svg/outlined/code.svg?raw";
+import taskAltIcon from "@material-design-icons/svg/outlined/task_alt.svg?raw";
+import eventIcon from "@material-design-icons/svg/outlined/event.svg?raw";
+import notificationsIcon from "@material-design-icons/svg/outlined/notifications.svg?raw";
+import searchIcon from "@material-design-icons/svg/outlined/search.svg?raw";
+
+const ICON_REGISTRY = {
+  home: homeIcon,
+  library: menuBookIcon,
+  workspace: codeIcon,
+  tasks: taskAltIcon,
+  calendar: eventIcon,
+  notifications: notificationsIcon,
+  search: searchIcon,
+} as const;
+
+export type MaterialIconName = keyof typeof ICON_REGISTRY;
+
+interface MaterialIconProps {
+  name: MaterialIconName;
+  size?: number;
+  label?: string;
+}
+
+export function MaterialIcon({ name, size = 20, label }: MaterialIconProps) {
+  return (
+    <span
+      role={label ? "img" : undefined}
+      aria-label={label}
+      aria-hidden={label ? undefined : true}
+      style={{ width: size, height: size, display: "inline-flex", alignItems: "center", justifyContent: "center" }}
+      dangerouslySetInnerHTML={{
+        __html: ICON_REGISTRY[name].replace("<svg ", `<svg width="${size}" height="${size}" fill="currentColor" `),
+      }}
+    />
+  );
+}

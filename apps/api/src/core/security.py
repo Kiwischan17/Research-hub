@@ -1,0 +1,115 @@
+from dataclasses import dataclass
+from typing import Iterable
+from uuid import UUID
+
+import jwt
+from fastapi import Depends, Header
+from jwt import PyJWKClient
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from core.config import get_settings
+from core.db import get_db
+from core.errors import ProblemDetailException
+
+
+@dataclass(frozen=True)
+class AuthenticatedUser:
+    user_id: UUID
+    email: str | None = None
+
+
+_jwk_client: PyJWKClient | None = None
+
+
+def _get_jwk_client() -> PyJWKClient:
+    global _jwk_client
+    settings = get_settings()
+    jwks_url = settings.supabase_jwks_url or (
+        f"{settings.supabase_url.rstrip('/')}/auth/v1/.well-known/jwks.json"
+        if settings.supabase_url
+        else ""
+    )
+    if not jwks_url:
+        raise ProblemDetailException(500, "Auth Misconfigured", "SUPABASE_JWKS_URL is not configured.")
+    if _jwk_client is None:
+        _jwk_client = PyJWKClient(jwks_url, cache_keys=True)
+    return _jwk_client
+
+
+def verify_supabase_jwt(token: str) -> AuthenticatedUser:
+    """Verify Supabase access token using JWKS (ES256/RS256)."""
+    settings = get_settings()
+    try:
+        jwt.get_unverified_header(token)
+    except Exception as exc:
+        raise ProblemDetailException(401, "Unauthorized", f"Malformed JWT: {exc}") from exc
+
+    try:
+        jwk_client = _get_jwk_client()
+        signing_key = jwk_client.get_signing_key_from_jwt(token)
+        payload = jwt.decode(
+            token,
+            signing_key.key,
+            algorithms=["ES256", "RS256"],
+            audience=settings.supabase_jwt_audience,
+            options={"require": ["exp", "sub"]},
+        )
+        return AuthenticatedUser(user_id=UUID(payload["sub"]), email=payload.get("email"))
+    except ProblemDetailException:
+        raise
+    except Exception as exc:
+        raise ProblemDetailException(401, "Unauthorized", f"Invalid or expired JWT: {exc}") from exc
+
+
+def get_current_user(authorization: str | None = Header(default=None)) -> AuthenticatedUser:
+    if not authorization or not authorization.startswith("Bearer "):
+        raise ProblemDetailException(401, "Unauthorized", "Missing Bearer token.")
+    token = authorization.removeprefix("Bearer ").strip()
+    if not token:
+        raise ProblemDetailException(401, "Unauthorized", "Empty Bearer token.")
+    return verify_supabase_jwt(token)
+
+
+def get_project_role(db: Session, project_id: UUID, user_id: UUID) -> str | None:
+    """Check explicit project membership. Workspace owners do NOT implicitly inherit project access."""
+    from modules.m00_core.models import ProjectMember
+
+    stmt = select(ProjectMember.role).where(
+        ProjectMember.project_id == project_id,
+        ProjectMember.user_id == user_id,
+    )
+    return db.execute(stmt).scalar_one_or_none()
+
+
+def require_project_role(
+    db: Session,
+    project_id: UUID,
+    user_id: UUID,
+    allowed_roles: Iterable[str] = ("lead", "member", "supervisor", "viewer"),
+) -> str:
+    role = get_project_role(db, project_id, user_id)
+    if role is None or role not in set(allowed_roles):
+        raise ProblemDetailException(403, "Forbidden", "You do not have access to this project.")
+    return role
+
+
+def can_view_resource(project_role: str, share_scope: str) -> bool:
+    """Enforce object-level visibility.
+
+    - 'supervisor' (GVHD) ONLY sees resources explicitly shared ('shared_with_supervisor').
+      Pinning a resource (is_pinned=True) does NOT grant supervisor access.
+    - 'lead' sees all project resources.
+    - 'member' and 'viewer' see 'project' and 'shared_with_supervisor', not 'lead_only'.
+    """
+    if project_role == "lead":
+        return True
+    if project_role == "supervisor":
+        return share_scope == "shared_with_supervisor"
+    if project_role in ("member", "viewer"):
+        return share_scope in ("project", "shared_with_supervisor")
+    return False
+
+
+def get_db_session(db: Session = Depends(get_db)) -> Session:
+    return db
