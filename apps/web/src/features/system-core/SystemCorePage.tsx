@@ -26,7 +26,15 @@ export function SystemCorePage() {
   const [drawer, setDrawer] = useState<ActiveDrawer>(null);
   const [pov, setPov] = useState<RolePov>("lead");
   const [horizon, setHorizon] = useState<TimeHorizon>("week");
-  const [offsetSteps, setOffsetSteps] = useState(0);
+  const [anchorDate, setAnchorDate] = useState<Date>(() => {
+    const now = new Date();
+    return new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  });
+  const [calOpen, setCalOpen] = useState(false);
+  const [calMonth, setCalMonth] = useState<Date>(() => {
+    const now = new Date();
+    return new Date(now.getFullYear(), now.getMonth(), 1);
+  });
   const [focusedTaskId, setFocusedTaskId] = useState<string | null>(null);
   const [zoom, setZoom] = useState(1);
   const [inspected, setInspected] = useState<InspectorItem | null>(null);
@@ -192,11 +200,11 @@ export function SystemCorePage() {
     upsertMemberMut.mutate({ projectId: activeFocusProject.id, email: memberEmail.trim(), role: memberRole });
   }
 
-  const today = new Date();
-  const dayStart = new Date(today.getFullYear(), today.getMonth(), today.getDate()).getTime();
-  const dayEnd = dayStart + 86400000;
-  const weekEnd = dayStart + 7 * 86400000;
-  const monthEnd = dayStart + 30 * 86400000;
+  const stepDays = horizon === "day" ? 1 : horizon === "week" ? 7 : 30;
+  const rangeStart = new Date(anchorDate.getFullYear(), anchorDate.getMonth(), anchorDate.getDate());
+  const rangeEnd = new Date(rangeStart.getTime() + (stepDays - 1) * 86400000);
+  const rangeStartMs = rangeStart.getTime();
+  const rangeEndMs = rangeEnd.getTime() + 86400000 - 1;
 
   const activeIdx = projectList.findIndex((p) => p.id === activeId);
   const projectTasks = activeIdx >= 0 ? taskQueries[activeIdx]?.data ?? [] : [];
@@ -207,10 +215,9 @@ export function SystemCorePage() {
       ? projectTasks.filter((t) => t.assignee_id === profile.data?.id || t.assignee_id === null)
       : projectTasks;
   const openTasks = scopedTasks.filter((t) => t.status !== "done" && t.status !== "cancelled");
-  const horizonLimit = horizon === "day" ? dayEnd : horizon === "week" ? weekEnd : monthEnd;
 
   const timelineNodes = openTasks
-    .filter((t) => !t.due_at || new Date(t.due_at).getTime() <= horizonLimit)
+    .filter((t) => !t.due_at || new Date(t.due_at).getTime() <= rangeEndMs)
     .sort((a, b) => (a.due_at ? new Date(a.due_at).getTime() : Infinity) - (b.due_at ? new Date(b.due_at).getTime() : Infinity))
     .slice(0, 5);
 
@@ -226,15 +233,31 @@ export function SystemCorePage() {
 
   const roleName = (role: string) => ({ lead: "Leader", member: "Member", supervisor: "Mentor", viewer: "Chỉ đọc" }[role] ?? role);
   const shortDay = (date: string) => new Intl.DateTimeFormat("vi-VN", { day: "2-digit", month: "2-digit" }).format(new Date(date));
+  const pad2 = (n: number) => String(n).padStart(2, "0");
   const mathGlyphs = ["f(x)", "∑", "∥|"];
 
-  const stepDays = horizon === "day" ? 1 : horizon === "week" ? 7 : 30;
-  const rangeStart = new Date(dayStart + offsetSteps * stepDays * 86400000);
-  const rangeEnd = new Date(rangeStart.getTime() + (stepDays - 1) * 86400000);
   const rangeLabel =
     horizon === "day"
-      ? new Intl.DateTimeFormat("vi-VN", { day: "2-digit", month: "long", year: "numeric" }).format(rangeStart)
-      : `${rangeStart.getDate()}–${rangeEnd.getDate()} tháng ${rangeEnd.getMonth() + 1}, ${rangeEnd.getFullYear()}`;
+      ? `${pad2(rangeStart.getDate())} tháng ${rangeStart.getMonth() + 1}, ${rangeStart.getFullYear()}`
+      : rangeStart.getMonth() === rangeEnd.getMonth() && rangeStart.getFullYear() === rangeEnd.getFullYear()
+        ? `${pad2(rangeStart.getDate())}–${pad2(rangeEnd.getDate())} tháng ${rangeEnd.getMonth() + 1}, ${rangeEnd.getFullYear()}`
+        : `${pad2(rangeStart.getDate())}/${pad2(rangeStart.getMonth() + 1)} – ${pad2(rangeEnd.getDate())}/${pad2(rangeEnd.getMonth() + 1)}/${rangeEnd.getFullYear()}`;
+
+  function shiftRange(dir: -1 | 1) {
+    const next = new Date(rangeStart.getTime() + dir * stepDays * 86400000);
+    setAnchorDate(next);
+    setCalMonth(new Date(next.getFullYear(), next.getMonth(), 1));
+  }
+
+  // Mini Calendar grid cells (Monday-first)
+  const calYear = calMonth.getFullYear();
+  const calMon = calMonth.getMonth();
+  const firstWeekday = (new Date(calYear, calMon, 1).getDay() + 6) % 7;
+  const daysInMonth = new Date(calYear, calMon + 1, 0).getDate();
+  const calCells: Array<Date | null> = [
+    ...Array.from({ length: firstWeekday }, () => null),
+    ...Array.from({ length: daysInMonth }, (_, i) => new Date(calYear, calMon, i + 1)),
+  ];
 
   const activeTask = timelineNodes.find((t) => t.id === focusedTaskId) ?? timelineNodes[0] ?? null;
 
@@ -406,18 +429,100 @@ export function SystemCorePage() {
         </div>
 
         <div className="mp-subbar-right">
-          <div className="mp-date-nav">
-            <button type="button" onClick={() => setOffsetSteps((s) => s - 1)} aria-label="Khoảng trước">
-              ‹
-            </button>
-            <span>{rangeLabel}</span>
-            <button type="button" onClick={() => setOffsetSteps((s) => s + 1)} aria-label="Khoảng sau">
-              ›
-            </button>
+          <div className="mp-date-wrap">
+            <div className="mp-date-nav">
+              <button type="button" onClick={() => shiftRange(-1)} aria-label="Khoảng trước">
+                ‹
+              </button>
+              <button
+                type="button"
+                className="mp-date-trigger"
+                onClick={() => {
+                  setCalMonth(new Date(rangeStart.getFullYear(), rangeStart.getMonth(), 1));
+                  setCalOpen((o) => !o);
+                }}
+                aria-expanded={calOpen}
+                title="Mở lịch chọn ngày"
+              >
+                <MaterialIcon name="calendar" size={14} />
+                <span>{rangeLabel}</span>
+              </button>
+              <button type="button" onClick={() => shiftRange(1)} aria-label="Khoảng sau">
+                ›
+              </button>
+            </div>
+
+            {calOpen && (
+              <div className="mp-cal-popover" role="dialog" aria-label="Chọn ngày trên lịch">
+                <div className="mp-cal-head">
+                  <button
+                    type="button"
+                    onClick={() => setCalMonth(new Date(calYear, calMon - 1, 1))}
+                    aria-label="Tháng trước"
+                  >
+                    ‹
+                  </button>
+                  <span>
+                    Tháng {calMon + 1}, {calYear}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setCalMonth(new Date(calYear, calMon + 1, 1))}
+                    aria-label="Tháng sau"
+                  >
+                    ›
+                  </button>
+                </div>
+
+                <div className="mp-cal-weekdays">
+                  {["T2", "T3", "T4", "T5", "T6", "T7", "CN"].map((d) => (
+                    <span key={d}>{d}</span>
+                  ))}
+                </div>
+
+                <div className="mp-cal-grid">
+                  {calCells.map((cell, idx) => {
+                    if (!cell) return <span key={`e-${idx}`} />;
+                    const ms = cell.getTime();
+                    const isAnchor = ms === rangeStartMs;
+                    const inRange = ms >= rangeStartMs && ms <= rangeEndMs;
+                    return (
+                      <button
+                        key={ms}
+                        type="button"
+                        className="mp-cal-day"
+                        data-anchor={isAnchor}
+                        data-range={inRange}
+                        onClick={() => {
+                          setAnchorDate(cell);
+                          setCalOpen(false);
+                        }}
+                      >
+                        {cell.getDate()}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <button
+                  type="button"
+                  className="mp-cal-today"
+                  onClick={() => {
+                    const now = new Date();
+                    const todayClean = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+                    setAnchorDate(todayClean);
+                    setCalMonth(new Date(now.getFullYear(), now.getMonth(), 1));
+                    setCalOpen(false);
+                  }}
+                >
+                  Về hôm nay
+                </button>
+              </div>
+            )}
           </div>
 
           <div className="mp-pill-select">
-            <select aria-label="Khung thời gian" value={horizon} onChange={(e) => { setHorizon(e.target.value as TimeHorizon); setOffsetSteps(0); }}>
+            <select aria-label="Khung thời gian" value={horizon} onChange={(e) => setHorizon(e.target.value as TimeHorizon)}>
               <option value="day">Ngày</option>
               <option value="week">Tuần</option>
               <option value="month">Tháng</option>
