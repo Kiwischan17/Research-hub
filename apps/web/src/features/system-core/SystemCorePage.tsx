@@ -586,15 +586,7 @@ export function SystemCorePage() {
             ))}
           </svg>
 
-          {projectList.length === 0 ? (
-            <div className="mp-empty">
-              <h2>Chưa có đề tài nghiên cứu</h2>
-              <p>Tạo đề tài đầu tiên để bắt đầu theo dõi công việc, tài liệu và tiến độ nghiên cứu.</p>
-              <button type="button" onClick={() => setDrawer("project")} className="mp-cta-btn">
-                + Tạo đề tài
-              </button>
-            </div>
-          ) : timelineNodes.length === 0 ? (
+          {projectList.length === 0 ? null : timelineNodes.length === 0 ? (
             <div className="mp-empty">
               <h2>Không có nhiệm vụ trong khoảng thời gian này</h2>
               <p>
