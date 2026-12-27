@@ -68,7 +68,7 @@ export function AppShell() {
   async function signOut(){setSignOutError(false);try{if(supabase){const {error}=await supabase.auth.signOut();if(error)throw error;}queryClient.clear();setResult(null);navigate("/login");}catch{setSignOutError(true)}}
   function go(to:string){setSearchOpen(false);setTerm("");navigate(to)}
   function submit(e:FormEvent){e.preventDefault();if(!term.trim())return;const id=++request.current;setSearching(true);setSearchError(false);setResult(null);researchApi.globalSearch(term.trim()).then(h=>{if(request.current===id)setResult(h)}).catch(()=>{if(request.current===id)setSearchError(true)}).finally(()=>{if(request.current===id)setSearching(false)})}
-  const home=location.pathname==="/", fullBleed=home||location.pathname==="/projects";
+  const home=location.pathname==="/", fullBleed=home||location.pathname==="/projects"||location.pathname==="/library";
   return <div className="mp-app-shell">
     <header className="mp-app-header">
       <div className="mp-app-left">
