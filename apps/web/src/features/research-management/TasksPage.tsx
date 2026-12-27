@@ -1,8 +1,13 @@
-import { FormEvent, useEffect, useState } from "react";
+import { FormEvent, useEffect, useMemo, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { TaskItem, researchApi } from "../../shared/api/client";
 import { EditorialEmptyState, SlideDrawer, StatusPill } from "../../shared/ui/EditorialPrimitives";
 import { MaterialIcon } from "../../shared/ui/MaterialIcon";
+
+type M03View = "overview" | "list" | "board" | "timeline" | "table";
+type ContextMode = "project" | "lead" | "personal";
+type TimelineScale = "day" | "week" | "month";
 
 const BOARD_STATUSES: Array<{ key: TaskItem["status"]; label: string }> = [
   { key: "todo", label: "To Do" },
@@ -11,11 +16,36 @@ const BOARD_STATUSES: Array<{ key: TaskItem["status"]; label: string }> = [
   { key: "done", label: "Done" },
 ];
 
+const PRIO_ORDER: Record<TaskItem["priority"], number> = { urgent: 0, high: 1, medium: 2, low: 3 };
+
+function initials(name?: string | null) {
+  if (!name) return "—";
+  return name.split(" ").slice(-2).map((s) => s[0]?.toUpperCase() ?? "").join("");
+}
+
+function isTaskOverdue(t: TaskItem) {
+  if (t.status === "done" || t.status === "cancelled") return false;
+  if (t.is_overdue) return true;
+  return Boolean(t.due_at && new Date(t.due_at).getTime() < Date.now());
+}
+
 export function TasksPage() {
+  const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const projects = useQuery({ queryKey: ["projects", "all"], queryFn: () => researchApi.listProjects() });
+  const me = useQuery({ queryKey: ["me"], queryFn: () => researchApi.getMe(), retry: false });
+  const projects = useQuery({ queryKey: ["projects", "all"], queryFn: () => researchApi.listProjects(), retry: false });
+
   const [projectId, setProjectId] = useState("");
-  const [view, setView] = useState<"list" | "board">("list");
+  const [view, setView] = useState<M03View>("overview");
+  const [contextMode, setContextMode] = useState<ContextMode>("project");
+  const [memberFilter, setMemberFilter] = useState("all");
+  const [searchTerm, setSearchTerm] = useState("");
+  const [statusFilter, setStatusFilter] = useState<string>("all");
+  const [groupBy, setGroupBy] = useState<"none" | "status" | "milestone">("none");
+  const [sortBy, setSortBy] = useState<"due" | "priority">("due");
+  const [tlScale, setTlScale] = useState<TimelineScale>("week");
+  const [tlGroup, setTlGroup] = useState<"all" | "member" | "milestone">("all");
+  const [selectedTask, setSelectedTask] = useState<TaskItem | null>(null);
   const [drawer, setDrawer] = useState<"task" | "milestone" | null>(null);
 
   const [title, setTitle] = useState("");
@@ -29,7 +59,7 @@ export function TasksPage() {
   useEffect(() => {
     if (!projectId && projects.data && projects.data.length > 0) {
       const requested = new URLSearchParams(window.location.search).get("project");
-      setProjectId(projects.data.find(p => p.id === requested)?.id ?? projects.data[0].id);
+      setProjectId(projects.data.find((p) => p.id === requested)?.id ?? projects.data[0].id);
     }
   }, [projects.data, projectId]);
 
@@ -37,11 +67,31 @@ export function TasksPage() {
     queryKey: ["tasks", projectId],
     queryFn: () => researchApi.listTasks(projectId),
     enabled: Boolean(projectId),
+    retry: false,
   });
   const milestones = useQuery({
     queryKey: ["milestones", projectId],
     queryFn: () => researchApi.listMilestones(projectId),
     enabled: Boolean(projectId),
+    retry: false,
+  });
+  const members = useQuery({
+    queryKey: ["project-members", projectId],
+    queryFn: () => researchApi.listProjectMembers(projectId),
+    enabled: Boolean(projectId),
+    retry: false,
+  });
+  const resources = useQuery({
+    queryKey: ["resources", projectId],
+    queryFn: () => researchApi.listResources(projectId),
+    enabled: Boolean(projectId && Boolean(selectedTask)),
+    retry: false,
+  });
+  const library = useQuery({
+    queryKey: ["library", projectId],
+    queryFn: () => researchApi.listLibrary(projectId),
+    enabled: Boolean(projectId && Boolean(selectedTask)),
+    retry: false,
   });
 
   const createTaskMut = useMutation({
@@ -65,7 +115,10 @@ export function TasksPage() {
   const updateStatusMut = useMutation({
     mutationFn: ({ taskId, status }: { taskId: string; status: TaskItem["status"] }) =>
       researchApi.updateTask(projectId, taskId, { status }),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["tasks", projectId] }),
+    onSuccess: (updated) => {
+      queryClient.invalidateQueries({ queryKey: ["tasks", projectId] });
+      if (selectedTask?.id === updated.id) setSelectedTask(updated);
+    },
   });
 
   const createMilestoneMut = useMutation({
@@ -82,37 +135,132 @@ export function TasksPage() {
     },
   });
 
+  const memberMap = useMemo(() => {
+    const map = new Map<string, string>();
+    (members.data ?? []).forEach((m) => map.set(m.user_id, m.full_name));
+    return map;
+  }, [members.data]);
+
+  const milestoneMap = useMemo(() => {
+    const map = new Map<string, string>();
+    (milestones.data ?? []).forEach((ms) => map.set(ms.id, ms.title));
+    return map;
+  }, [milestones.data]);
+
+  const filteredTasks = useMemo(() => {
+    const list = (tasks.data ?? []).filter((t) => {
+      if (contextMode === "personal" && me.data?.id && t.assignee_id !== me.data.id) return false;
+      if (memberFilter !== "all" && t.assignee_id !== memberFilter) return false;
+      if (statusFilter !== "all" && t.status !== statusFilter) return false;
+      if (searchTerm.trim() && !t.title.toLowerCase().includes(searchTerm.trim().toLowerCase())) return false;
+      return true;
+    });
+    return [...list].sort((a, b) => {
+      if (sortBy === "priority") return PRIO_ORDER[a.priority] - PRIO_ORDER[b.priority];
+      const da = a.due_at ? new Date(a.due_at).getTime() : Number.MAX_SAFE_INTEGER;
+      const db = b.due_at ? new Date(b.due_at).getTime() : Number.MAX_SAFE_INTEGER;
+      return da - db;
+    });
+  }, [tasks.data, contextMode, me.data?.id, memberFilter, statusFilter, searchTerm, sortBy]);
+
+  const attentionTasks = useMemo(
+    () =>
+      filteredTasks.filter(
+        (t) => isTaskOverdue(t) || t.status === "blocked" || t.status === "in_review" || (t.due_at && t.status !== "done")
+      ),
+    [filteredTasks]
+  );
+
+  // Deadline Landscape: real concentration by due date (next 5 distinct due dates) and member
+  const landscapeDates = useMemo(() => {
+    const dates = new Set<string>();
+    filteredTasks.forEach((t) => {
+      if (t.due_at) dates.add(t.due_at.slice(0, 10));
+    });
+    return Array.from(dates).sort().slice(0, 5);
+  }, [filteredTasks]);
+
+  const timelineSpan = useMemo(() => {
+    const points: number[] = [Date.now()];
+    filteredTasks.forEach((t) => { if (t.due_at) points.push(new Date(t.due_at).getTime()); });
+    (milestones.data ?? []).forEach((m) => { if (m.due_at) points.push(new Date(m.due_at).getTime()); });
+    const min = Math.min(...points) - 86400000 * (tlScale === "day" ? 1 : tlScale === "week" ? 3 : 7);
+    const max = Math.max(...points) + 86400000 * (tlScale === "day" ? 2 : tlScale === "week" ? 5 : 14);
+    return { min, max: Math.max(max, min + 86400000) };
+  }, [filteredTasks, milestones.data, tlScale]);
+
+  const toPct = (iso?: string | null) => {
+    if (!iso) return null;
+    const ms = new Date(iso).getTime();
+    return Math.min(96, Math.max(4, ((ms - timelineSpan.min) / (timelineSpan.max - timelineSpan.min)) * 100));
+  };
+
   function onCreateTask(e: FormEvent) {
     e.preventDefault();
     if (!projectId || !title.trim()) return;
     createTaskMut.mutate();
   }
 
+  const groupedList = useMemo(() => {
+    if (groupBy === "none") return [{ key: "all", label: "Tất cả nhiệm vụ", items: filteredTasks }];
+    if (groupBy === "status") {
+      return [...BOARD_STATUSES, { key: "blocked" as const, label: "Blocked" }].map((g) => ({
+        key: g.key,
+        label: g.label,
+        items: filteredTasks.filter((t) => t.status === g.key),
+      }));
+    }
+    const groups = (milestones.data ?? []).map((ms) => ({
+      key: ms.id,
+      label: ms.title,
+      items: filteredTasks.filter((t) => t.milestone_id === ms.id),
+    }));
+    const unlinked = filteredTasks.filter((t) => !t.milestone_id);
+    if (unlinked.length > 0) groups.push({ key: "none", label: "Chưa gắn cột mốc", items: unlinked });
+    return groups;
+  }, [groupBy, filteredTasks, milestones.data]);
+
+  const isLoading = projects.isLoading || tasks.isLoading;
+  const hasError = projects.isError || tasks.isError;
+
   return (
-    <div className="space-y-7">
+    <div className="space-y-6">
       <header className="flex flex-wrap items-end justify-between gap-4 border-b border-[var(--border-subtle)] pb-5">
         <div>
           <p className="font-technical text-[11px] uppercase tracking-widest text-[var(--action)] m-0">
-            M03 · RESEARCH EXECUTION &amp; MILESTONES
+            M03 · THE ARCHITECTURE OF PROGRESS
           </p>
           <h1 className="font-display text-3xl sm:text-4xl font-bold mt-1 mb-0">
-            Nhiệm vụ &amp; Cột mốc Nghiên cứu
+            Điều phối Tiến độ &amp; Nhiệm vụ
           </h1>
+          <p className="text-xs text-[var(--text-secondary)] mt-1 mb-0">
+            Phối hợp nghiên cứu theo hạn nộp, cột mốc và quyền hạn — không chấm điểm nhân sự.
+          </p>
         </div>
 
         <div className="flex flex-wrap gap-2 items-center">
-          <select
-            value={projectId}
-            onChange={(e) => setProjectId(e.target.value)}
-            className="ros-input !w-auto min-w-[200px]"
-          >
+          <div className="m02-view-switch" role="group" aria-label="Bối cảnh điều phối">
+            {(["project", "lead", "personal"] as const).map((c) => (
+              <button key={c} type="button" data-active={contextMode === c} onClick={() => setContextMode(c)}>
+                {c === "project" ? "Project" : c === "lead" ? "Lead" : "Personal"}
+              </button>
+            ))}
+          </div>
+          <select value={projectId} onChange={(e) => setProjectId(e.target.value)} className="ros-input !w-auto min-w-[180px]" aria-label="Chọn đề tài">
             {projects.data?.map((p) => (
               <option key={p.id} value={p.id}>
                 {p.title}
               </option>
             ))}
           </select>
-
+          <select value={memberFilter} onChange={(e) => setMemberFilter(e.target.value)} className="ros-input !w-auto" aria-label="Lọc thành viên">
+            <option value="all">Tất cả thành viên</option>
+            {members.data?.map((m) => (
+              <option key={m.user_id} value={m.user_id}>
+                {m.full_name}
+              </option>
+            ))}
+          </select>
           <button type="button" onClick={() => setDrawer("milestone")} className="ros-btn-ghost">
             <MaterialIcon name="add" size={15} />
             <span>Cột mốc</span>
@@ -124,128 +272,453 @@ export function TasksPage() {
         </div>
       </header>
 
-      {/* Milestones Strip + View Switcher */}
+      {/* View Switcher (1A Overview · 2B List / Board / Table · 4B Timeline) */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="font-technical text-[11px] uppercase tracking-wider text-[var(--text-muted)]">
-            Cột mốc:
-          </span>
-          {milestones.data && milestones.data.length > 0 ? (
-            milestones.data.map((m) => (
-              <StatusPill key={m.id} value={m.status} label={`${m.title} · ${m.status}`} />
-            ))
-          ) : (
-            <span className="text-xs text-[var(--text-muted)]">Chưa thiết lập cột mốc</span>
-          )}
-        </div>
-
-        <div className="flex items-center gap-1">
-          {(["list", "board"] as const).map((v) => (
-            <button
-              key={v}
-              type="button"
-              onClick={() => setView(v)}
-              className={`font-technical text-[11px] px-3 py-1 rounded-full border cursor-pointer transition ${
-                view === v
-                  ? "bg-[var(--action)] text-[var(--on-action)] border-transparent font-semibold"
-                  : "bg-[var(--surface-elevated)] border-[var(--border-subtle)] text-[var(--text-muted)] hover:text-[var(--text)]"
-              }`}
-            >
-              {v === "list" ? "Danh sách" : "Bảng tiến độ"}
+        <div className="m02-view-switch" role="tablist" aria-label="Chế độ xem M03">
+          {(
+            [
+              { id: "overview", label: "Tổng quan 1A" },
+              { id: "list", label: "List" },
+              { id: "board", label: "Board" },
+              { id: "timeline", label: "Timeline" },
+              { id: "table", label: "Table" },
+            ] as const
+          ).map((v) => (
+            <button key={v.id} type="button" role="tab" aria-selected={view === v.id} data-active={view === v.id} onClick={() => setView(v.id)}>
+              {v.label}
             </button>
           ))}
         </div>
+
+        {(view === "list" || view === "table" || view === "board") && (
+          <div className="flex flex-wrap items-center gap-2">
+            <input
+              type="search"
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              placeholder="Tìm nhiệm vụ..."
+              className="ros-input !w-[180px] !py-1 !text-xs"
+              aria-label="Tìm nhiệm vụ"
+            />
+            <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className="ros-input !w-auto !py-1 !text-xs" aria-label="Lọc trạng thái">
+              <option value="all">Mọi trạng thái</option>
+              {BOARD_STATUSES.map((s) => (
+                <option key={s.key} value={s.key}>{s.label}</option>
+              ))}
+              <option value="blocked">Blocked</option>
+            </select>
+            {view === "list" && (
+              <>
+                <select value={groupBy} onChange={(e) => setGroupBy(e.target.value as typeof groupBy)} className="ros-input !w-auto !py-1 !text-xs" aria-label="Nhóm theo">
+                  <option value="none">Không nhóm</option>
+                  <option value="status">Nhóm: Trạng thái</option>
+                  <option value="milestone">Nhóm: Cột mốc</option>
+                </select>
+                <select value={sortBy} onChange={(e) => setSortBy(e.target.value as typeof sortBy)} className="ros-input !w-auto !py-1 !text-xs" aria-label="Sắp xếp">
+                  <option value="due">Xếp: Hạn nộp</option>
+                  <option value="priority">Xếp: Ưu tiên</option>
+                </select>
+              </>
+            )}
+          </div>
+        )}
       </div>
 
-      {view === "list" && (
-        <section className="ros-card p-6">
-          {tasks.data && tasks.data.length === 0 ? (
+      {isLoading && <div className="ros-card p-6 text-xs text-[var(--text-secondary)]">Đang tải dữ liệu nhiệm vụ &amp; cột mốc...</div>}
+      {hasError && <div className="ros-card p-6 text-xs text-[var(--review-text)]" role="alert">Không thể tải dữ liệu nhiệm vụ hoặc bạn chưa có quyền truy cập đề tài này.</div>}
+
+      {/* 1A — SPATIAL EDITORIAL MANAGEMENT OVERVIEW */}
+      {!isLoading && !hasError && view === "overview" && (
+        <div className="space-y-6">
+          <form onSubmit={onCreateTask} className="m03-quick-bar">
+            <input
+              required
+              placeholder="Tạo nhanh nhiệm vụ nghiên cứu mới..."
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              className="ros-input flex-1 min-w-[200px]"
+            />
+            <select value={priority} onChange={(e) => setPriority(e.target.value as TaskItem["priority"])} className="ros-input !w-auto">
+              <option value="high">High</option>
+              <option value="medium">Medium</option>
+              <option value="low">Low</option>
+              <option value="urgent">Urgent</option>
+            </select>
+            <input type="date" value={dueAt} onChange={(e) => setDueAt(e.target.value)} className="ros-input !w-auto font-technical" aria-label="Hạn nộp" />
+            <button type="submit" disabled={createTaskMut.isPending} className="ros-btn-primary">
+              {createTaskMut.isPending ? "Đang tạo..." : "+ Tạo nhanh"}
+            </button>
+          </form>
+
+          <div className="m03-overview-grid">
+            <div className="space-y-6">
+              {/* Current Research Milestones */}
+              <section className="ros-card p-5">
+                <div className="m03-sec-head">
+                  <span>Cột mốc nghiên cứu</span>
+                  <span className="font-technical">{milestones.data?.length ?? 0} cột mốc</span>
+                </div>
+                {milestones.data && milestones.data.length > 0 ? (
+                  <div className="m03-ms-track">
+                    {milestones.data.map((m) => (
+                      <div key={m.id} className="m03-ms-node">
+                        <span className="m03-ms-dot" />
+                        <strong className="text-xs">{m.title}</strong>
+                        <span className="font-technical text-[11px] text-[var(--text-secondary)]">
+                          {m.due_at ? new Date(m.due_at).toLocaleDateString("vi-VN") : m.status}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="text-xs text-[var(--text-secondary)] m-0">Chưa thiết lập cột mốc cho đề tài này.</p>
+                )}
+              </section>
+
+              {/* Tasks Requiring Attention */}
+              <section className="ros-card p-5">
+                <div className="m03-sec-head">
+                  <span>Nhiệm vụ cần chú ý (Quá hạn · Chờ duyệt · Blocked)</span>
+                  <span className="font-technical">{attentionTasks.length} mục</span>
+                </div>
+                {attentionTasks.length === 0 ? (
+                  <p className="text-xs text-[var(--text-secondary)] m-0">Không có nhiệm vụ nào bị chặn, quá hạn hoặc chờ duyệt.</p>
+                ) : (
+                  <div className="ros-hairline-list">
+                    {attentionTasks.slice(0, 8).map((t) => {
+                      const overdue = isTaskOverdue(t);
+                      const assigneeName = t.assignee_id ? memberMap.get(t.assignee_id) : null;
+                      return (
+                        <button
+                          key={t.id}
+                          type="button"
+                          className="ros-hairline-row w-full text-left flex items-center justify-between gap-3 cursor-pointer"
+                          onClick={() => setSelectedTask(t)}
+                        >
+                          <span className="min-w-0 flex items-center gap-2">
+                            {overdue && <StatusPill value="urgent" label="Quá hạn" />}
+                            {t.status === "blocked" && <StatusPill value="blocked" label="Blocked" />}
+                            {t.status === "in_review" && <StatusPill value="in_review" label="Chờ duyệt" />}
+                            <strong className="text-xs truncate">{t.title}</strong>
+                          </span>
+                          <span className="flex items-center gap-2 shrink-0">
+                            <span className="font-technical text-[11px] text-[var(--text-secondary)]">
+                              {t.due_at ? new Date(t.due_at).toLocaleDateString("vi-VN") : "—"}
+                            </span>
+                            <span className="m03-avatar" title={assigneeName ?? "Chưa giao"}>{initials(assigneeName)}</span>
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </section>
+            </div>
+
+            <div className="space-y-5">
+              {/* Deadline Landscape */}
+              <section className="ros-card p-5 space-y-3">
+                <div className="m03-sec-head">
+                  <span>Deadline Landscape (Mật độ hạn nộp thật)</span>
+                  <span className="font-technical">{landscapeDates.length} mốc ngày</span>
+                </div>
+                {landscapeDates.length === 0 ? (
+                  <p className="text-xs text-[var(--text-secondary)] m-0">Chưa có nhiệm vụ gắn hạn nộp (`due_at`) để dựng ma trận.</p>
+                ) : (
+                  <div className="m03-dl-matrix" style={{ gridTemplateColumns: `110px repeat(${landscapeDates.length}, 1fr)` }}>
+                    <span />
+                    {landscapeDates.map((d) => (
+                      <span key={d} className="font-technical text-[10.5px] text-center text-[var(--text-secondary)]">
+                        {d.slice(5)}
+                      </span>
+                    ))}
+                    {(members.data ?? []).slice(0, 5).map((m) => (
+                      <div key={m.user_id} className="contents">
+                        <span className="text-xs font-medium truncate">{m.full_name}</span>
+                        {landscapeDates.map((d) => {
+                          const cnt = filteredTasks.filter((t) => t.assignee_id === m.user_id && t.due_at?.slice(0, 10) === d).length;
+                          return (
+                            <span key={d} className="m03-dl-cell" data-count={Math.min(cnt, 3)}>
+                              {cnt || "·"}
+                            </span>
+                          );
+                        })}
+                      </div>
+                    ))}
+                  </div>
+                )}
+                <p className="text-[11px] text-[var(--text-secondary)] m-0">
+                  Chỉ thể hiện số đầu việc có hạn nộp thật theo ngày — không đánh giá năng suất cá nhân.
+                </p>
+              </section>
+
+              {/* Cross-Module Integration */}
+              <section className="ros-card p-5 space-y-2">
+                <div className="m03-sec-head"><span>Liên kết phân hệ</span></div>
+                <div className="flex flex-wrap gap-2">
+                  <button type="button" className="ros-btn-ghost !text-xs" onClick={() => navigate("/library")}>M01 · Thư viện</button>
+                  <button type="button" className="ros-btn-ghost !text-xs" onClick={() => navigate(`/workspace?project=${projectId}`)}>M02 · Studio</button>
+                  <button type="button" className="ros-btn-ghost !text-xs" onClick={() => navigate("/calendar")}>M04 · Lịch họp</button>
+                  <button type="button" className="ros-btn-ghost !text-xs" onClick={() => navigate("/notifications")}>M05 · Hộp thư</button>
+                </div>
+              </section>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 2B — LINEAR LIST VIEW */}
+      {!isLoading && !hasError && view === "list" && (
+        <section className="ros-card p-5 space-y-4">
+          {filteredTasks.length === 0 ? (
             <EditorialEmptyState
               variant="timeline"
-              title="Chưa có nhiệm vụ nào trong đề tài"
-              description="Chia nhỏ quá trình thu thập dữ liệu, kiểm định mô hình và viết bản thảo thành các đầu việc rõ ràng."
-              actionLabel="Tạo nhiệm vụ đầu tiên"
+              title="Chưa có nhiệm vụ phù hợp"
+              description="Thử xóa bộ lọc hoặc tạo nhiệm vụ nghiên cứu mới."
+              actionLabel="Tạo nhiệm vụ"
               onAction={() => setDrawer("task")}
             />
           ) : (
-            <div className="ros-hairline-list">
-              {tasks.data?.map((t) => (
-                <div key={t.id} className="ros-hairline-row flex flex-wrap items-center justify-between gap-4">
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <span className={`font-semibold text-sm ${t.status === "done" ? "line-through text-[var(--text-muted)]" : ""}`}>
-                        {t.title}
-                      </span>
-                      <StatusPill value={t.priority} />
-                      {t.size && <StatusPill value="neutral" label={t.size} />}
-                      {t.is_overdue && <StatusPill value="urgent" label="Quá hạn" />}
-                    </div>
-                    {t.due_at && (
-                      <div className="font-technical text-[11px] text-[var(--text-muted)] mt-1">
-                        Hạn: {new Date(t.due_at).toLocaleDateString("vi-VN")}
+            groupedList.map((grp) => (
+              <div key={grp.key} className="space-y-1">
+                {groupBy !== "none" && (
+                  <div className="m03-sec-head pt-2">
+                    <span>{grp.label}</span>
+                    <span className="font-technical">{grp.items.length}</span>
+                  </div>
+                )}
+                <div className="ros-hairline-list">
+                  {grp.items.map((t) => {
+                    const assigneeName = t.assignee_id ? memberMap.get(t.assignee_id) : null;
+                    return (
+                      <div key={t.id} className="ros-hairline-row flex flex-wrap items-center justify-between gap-3">
+                        <button type="button" className="min-w-0 flex-1 text-left bg-transparent border-0 p-0 cursor-pointer" onClick={() => setSelectedTask(t)}>
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className={`font-semibold text-sm ${t.status === "done" ? "line-through text-[var(--text-muted)]" : ""}`}>{t.title}</span>
+                            <StatusPill value={t.priority} />
+                            {t.size && <StatusPill value="neutral" label={t.size} />}
+                            {isTaskOverdue(t) && <StatusPill value="urgent" label="Quá hạn" />}
+                            {t.status === "blocked" && <StatusPill value="blocked" label="Blocked" />}
+                          </div>
+                        </button>
+                        <div className="flex items-center gap-2 shrink-0">
+                          {t.due_at && <span className="font-technical text-[11px] text-[var(--text-secondary)]">{new Date(t.due_at).toLocaleDateString("vi-VN")}</span>}
+                          <span className="m03-avatar" title={assigneeName ?? "Chưa giao"}>{initials(assigneeName)}</span>
+                          <select
+                            aria-label={`Đổi trạng thái ${t.title}`}
+                            value={t.status}
+                            onChange={(e) => updateStatusMut.mutate({ taskId: t.id, status: e.target.value as TaskItem["status"] })}
+                            className="ros-input !w-auto font-technical !text-[11px] !py-1 !px-2"
+                          >
+                            {BOARD_STATUSES.map((s) => <option key={s.key} value={s.key}>{s.label}</option>)}
+                            <option value="blocked">Blocked</option>
+                          </select>
+                        </div>
                       </div>
-                    )}
-                  </div>
-
-                  <div className="flex items-center gap-2 shrink-0">
-                    <StatusPill value={t.status} />
-                    <select
-                      aria-label={`Đổi trạng thái ${t.title}`}
-                      value={t.status}
-                      onChange={(e) =>
-                        updateStatusMut.mutate({ taskId: t.id, status: e.target.value as TaskItem["status"] })
-                      }
-                      className="ros-row-actions ros-input !w-auto font-technical !text-[11px] !py-1 !px-2"
-                    >
-                      {BOARD_STATUSES.map((s) => (
-                        <option key={s.key} value={s.key}>
-                          {s.label}
-                        </option>
-                      ))}
-                      <option value="blocked">Blocked</option>
-                    </select>
-                  </div>
+                    );
+                  })}
                 </div>
-              ))}
-            </div>
+              </div>
+            ))
           )}
         </section>
       )}
 
-      {view === "board" && (
+      {/* 2B — BOARD VIEW */}
+      {!isLoading && !hasError && view === "board" && (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 items-start">
           {BOARD_STATUSES.map((col) => {
-            const colTasks = tasks.data?.filter((t) => t.status === col.key) ?? [];
+            const colTasks = filteredTasks.filter((t) => t.status === col.key);
             return (
               <section key={col.key} className="ros-card p-4 space-y-3">
                 <div className="flex items-center justify-between border-b border-[var(--border-subtle)] pb-2.5">
-                  <span className="font-technical text-xs font-semibold uppercase tracking-wider text-[var(--text)]">
-                    {col.label}
-                  </span>
+                  <span className="font-technical text-xs font-semibold uppercase tracking-wider">{col.label}</span>
                   <span className="font-technical text-[11px] text-[var(--text-muted)]">{colTasks.length}</span>
                 </div>
                 <div className="space-y-2">
                   {colTasks.map((t) => (
-                    <div
+                    <button
                       key={t.id}
-                      className="p-3 rounded-lg bg-[var(--surface)] border border-[var(--border-subtle)] space-y-2"
+                      type="button"
+                      onClick={() => setSelectedTask(t)}
+                      className="w-full text-left p-3 rounded-lg bg-[var(--surface)] border border-[var(--border-subtle)] space-y-2 cursor-pointer hover:border-[var(--action-primary)]"
                     >
                       <div className="font-semibold text-xs leading-snug">{t.title}</div>
-                      <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center justify-between gap-2 flex-wrap">
                         <StatusPill value={t.priority} />
+                        {isTaskOverdue(t) && <StatusPill value="urgent" label="Quá hạn" />}
                         <span className="font-technical text-[10px] text-[var(--text-muted)]">{t.size ?? "—"}</span>
                       </div>
-                    </div>
+                    </button>
                   ))}
-                  {colTasks.length === 0 && (
-                    <p className="font-technical text-[11px] text-[var(--text-muted)] py-4 text-center m-0">Trống</p>
-                  )}
+                  {colTasks.length === 0 && <p className="font-technical text-[11px] text-[var(--text-muted)] py-4 text-center m-0">Trống</p>}
                 </div>
               </section>
             );
           })}
         </div>
       )}
+
+      {/* 4B — ARCHITECTURAL TIMELINE */}
+      {!isLoading && !hasError && view === "timeline" && (
+        <section className="ros-card p-5 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <strong className="text-sm">Architectural Timeline</strong>
+              <p className="text-[11.5px] text-[var(--text-secondary)] m-0">
+                Hiển thị mốc hạn nộp thực tế (`due_at`) và cột mốc nghiên cứu (không tự suy diễn ngày bắt đầu hay phụ thuộc giả).
+              </p>
+            </div>
+            <div className="flex gap-2">
+              <div className="m02-view-switch">
+                {(["day", "week", "month"] as const).map((s) => (
+                  <button key={s} type="button" data-active={tlScale === s} onClick={() => setTlScale(s)}>
+                    {s === "day" ? "Ngày" : s === "week" ? "Tuần" : "Tháng"}
+                  </button>
+                ))}
+              </div>
+              <select value={tlGroup} onChange={(e) => setTlGroup(e.target.value as typeof tlGroup)} className="ros-input !w-auto !py-1 !text-xs">
+                <option value="all">Tất cả</option>
+                <option value="member">Theo thành viên</option>
+                <option value="milestone">Theo cột mốc</option>
+              </select>
+            </div>
+          </div>
+
+          <div className="m03-tl-canvas">
+            <div className="m03-tl-today" style={{ left: `${toPct(new Date().toISOString())}%` }} title="Hôm nay" />
+            {(milestones.data ?? []).map((m) => {
+              const pct = toPct(m.due_at);
+              return pct !== null ? (
+                <div key={m.id} className="m03-tl-ms-line" style={{ left: `${pct}%` }} title={`Cột mốc: ${m.title}`}>
+                  <span>{m.title}</span>
+                </div>
+              ) : null;
+            })}
+
+            <div className="space-y-2 relative z-[2]">
+              {filteredTasks.map((t) => {
+                const pct = toPct(t.due_at);
+                const subLabel =
+                  tlGroup === "member"
+                    ? memberMap.get(t.assignee_id ?? "") ?? "Chưa giao"
+                    : tlGroup === "milestone"
+                      ? milestoneMap.get(t.milestone_id ?? "") ?? "—"
+                      : t.due_at
+                        ? new Date(t.due_at).toLocaleDateString("vi-VN")
+                        : "Chưa có hạn";
+                return (
+                  <div key={t.id} className="m03-tl-row">
+                    <button type="button" className="m03-tl-label" onClick={() => setSelectedTask(t)}>
+                      <span className="truncate font-medium">{t.title}</span>
+                      <small className="font-technical text-[10px] text-[var(--text-secondary)]">{subLabel}</small>
+                    </button>
+                    <div className="m03-tl-track">
+                      {pct !== null ? (
+                        <button
+                          type="button"
+                          className="m03-tl-diamond"
+                          data-overdue={isTaskOverdue(t)}
+                          style={{ left: `${pct}%` }}
+                          title={`${t.title} · Hạn ${new Date(t.due_at!).toLocaleDateString("vi-VN")}`}
+                          onClick={() => setSelectedTask(t)}
+                        />
+                      ) : (
+                        <span className="text-[10.5px] text-[var(--text-secondary)] px-2">Chưa đặt hạn</span>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </section>
+      )}
+
+      {/* 2B — TABLE VIEW */}
+      {!isLoading && !hasError && view === "table" && (
+        <section className="ros-card p-4 overflow-x-auto">
+          <table className="pm-table">
+            <thead>
+              <tr>
+                <th>Nhiệm vụ</th>
+                <th>Trạng thái</th>
+                <th>Ưu tiên</th>
+                <th>Size</th>
+                <th>Phụ trách</th>
+                <th>Cột mốc</th>
+                <th>Hạn nộp</th>
+              </tr>
+            </thead>
+            <tbody>
+              {filteredTasks.map((t) => (
+                <tr key={t.id} onClick={() => setSelectedTask(t)} className="cursor-pointer">
+                  <td><strong>{t.title}</strong></td>
+                  <td><StatusPill value={t.status} /></td>
+                  <td><StatusPill value={t.priority} /></td>
+                  <td className="font-technical text-xs">{t.size ?? "—"}</td>
+                  <td className="text-xs">{t.assignee_id ? memberMap.get(t.assignee_id) ?? "—" : "—"}</td>
+                  <td className="text-xs">{t.milestone_id ? milestoneMap.get(t.milestone_id) ?? "—" : "—"}</td>
+                  <td className="font-technical text-xs">{t.due_at ? new Date(t.due_at).toLocaleDateString("vi-VN") : "—"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
+      )}
+
+      {/* 3A — TASK WORKSPACE DRAWER */}
+      <SlideDrawer
+        open={Boolean(selectedTask)}
+        onClose={() => setSelectedTask(null)}
+        eyebrow="M03 · TASK WORKSPACE (3A)"
+        title={selectedTask?.title ?? ""}
+        description="Không gian chi tiết nhiệm vụ và tài nguyên liên kết theo phân quyền."
+      >
+        {selectedTask && (
+          <div className="space-y-4 text-xs">
+            <div className="p-3 rounded-lg bg-[var(--surface)] border border-[var(--border-subtle)] space-y-2">
+              <div className="flex flex-wrap gap-2 items-center">
+                <StatusPill value={selectedTask.status} />
+                <StatusPill value={selectedTask.priority} />
+                {selectedTask.size && <StatusPill value="neutral" label={selectedTask.size} />}
+                {isTaskOverdue(selectedTask) && <StatusPill value="urgent" label="Quá hạn" />}
+              </div>
+              <p className="text-[var(--text-secondary)] m-0 leading-relaxed">
+                {selectedTask.description || "Chưa có mô tả chi tiết cho nhiệm vụ này."}
+              </p>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3 p-3 rounded-lg border border-[var(--border-subtle)]">
+              <div><span className="text-[var(--text-secondary)] block">Phụ trách</span><strong>{selectedTask.assignee_id ? memberMap.get(selectedTask.assignee_id) ?? "—" : "Chưa giao"}</strong></div>
+              <div><span className="text-[var(--text-secondary)] block">Hạn nộp</span><strong>{selectedTask.due_at ? new Date(selectedTask.due_at).toLocaleDateString("vi-VN") : "—"}</strong></div>
+              <div><span className="text-[var(--text-secondary)] block">Cột mốc</span><strong>{selectedTask.milestone_id ? milestoneMap.get(selectedTask.milestone_id) ?? "—" : "—"}</strong></div>
+              <div>
+                <span className="text-[var(--text-secondary)] block">Cập nhật trạng thái</span>
+                <select
+                  value={selectedTask.status}
+                  onChange={(e) => updateStatusMut.mutate({ taskId: selectedTask.id, status: e.target.value as TaskItem["status"] })}
+                  className="ros-input !py-1 !text-xs mt-1"
+                >
+                  {BOARD_STATUSES.map((s) => <option key={s.key} value={s.key}>{s.label}</option>)}
+                  <option value="blocked">Blocked</option>
+                </select>
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <strong className="block">Tài nguyên liên kết trong đề tài (M01 &amp; M02)</strong>
+              <p className="text-[var(--text-secondary)] m-0">
+                M01: {(library.data ?? []).length} bài báo · M02: {(resources.data ?? []).length} tài nguyên được phép truy cập.
+              </p>
+              <div className="flex gap-2 pt-1">
+                <button type="button" className="ros-btn-ghost !text-xs" onClick={() => navigate("/library")}>Mở Thư viện M01</button>
+                <button type="button" className="ros-btn-ghost !text-xs" onClick={() => navigate(`/workspace?project=${projectId}`)}>Mở Studio M02</button>
+              </div>
+            </div>
+          </div>
+        )}
+      </SlideDrawer>
 
       {/* Create Task Drawer */}
       <SlideDrawer
@@ -258,22 +731,12 @@ export function TasksPage() {
         <form onSubmit={onCreateTask} className="space-y-4">
           <label className="block space-y-1.5 text-xs font-semibold">
             <span>Tên nhiệm vụ</span>
-            <input
-              required
-              placeholder="Vd: Kiểm định đa cộng tuyến VIF và chạy biến trễ"
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              className="ros-input"
-            />
+            <input required placeholder="Vd: Kiểm định đa cộng tuyến VIF và chạy biến trễ" value={title} onChange={(e) => setTitle(e.target.value)} className="ros-input" />
           </label>
           <div className="grid grid-cols-2 gap-3">
             <label className="block space-y-1.5 text-xs font-semibold">
               <span>Mức độ ưu tiên</span>
-              <select
-                value={priority}
-                onChange={(e) => setPriority(e.target.value as TaskItem["priority"])}
-                className="ros-input"
-              >
+              <select value={priority} onChange={(e) => setPriority(e.target.value as TaskItem["priority"])} className="ros-input">
                 <option value="low">low</option>
                 <option value="medium">medium</option>
                 <option value="high">high</option>
@@ -282,11 +745,7 @@ export function TasksPage() {
             </label>
             <label className="block space-y-1.5 text-xs font-semibold">
               <span>Quy mô (Size)</span>
-              <select
-                value={size}
-                onChange={(e) => setSize(e.target.value as NonNullable<TaskItem["size"]>)}
-                className="ros-input font-technical"
-              >
+              <select value={size} onChange={(e) => setSize(e.target.value as NonNullable<TaskItem["size"]>)} className="ros-input font-technical">
                 <option value="XS">XS</option>
                 <option value="S">S</option>
                 <option value="M">M</option>
@@ -299,21 +758,12 @@ export function TasksPage() {
             <span>Thuộc cột mốc (tùy chọn)</span>
             <select value={milestoneId} onChange={(e) => setMilestoneId(e.target.value)} className="ros-input">
               <option value="">— Không gắn cột mốc —</option>
-              {milestones.data?.map((m) => (
-                <option key={m.id} value={m.id}>
-                  {m.title}
-                </option>
-              ))}
+              {milestones.data?.map((m) => <option key={m.id} value={m.id}>{m.title}</option>)}
             </select>
           </label>
           <label className="block space-y-1.5 text-xs font-semibold">
             <span>Hạn hoàn thành (tùy chọn)</span>
-            <input
-              type="date"
-              value={dueAt}
-              onChange={(e) => setDueAt(e.target.value)}
-              className="ros-input font-technical"
-            />
+            <input type="date" value={dueAt} onChange={(e) => setDueAt(e.target.value)} className="ros-input font-technical" />
           </label>
           <button type="submit" disabled={createTaskMut.isPending} className="ros-btn-primary w-full">
             {createTaskMut.isPending ? "Đang tạo..." : "Tạo nhiệm vụ"}
@@ -329,31 +779,14 @@ export function TasksPage() {
         title="Thiết lập cột mốc nghiên cứu"
         description="Cột mốc đánh dấu các kỳ nộp đề cương, báo cáo tiến độ hoặc gửi tạp chí."
       >
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (msTitle.trim()) createMilestoneMut.mutate();
-          }}
-          className="space-y-4"
-        >
+        <form onSubmit={(e) => { e.preventDefault(); if (msTitle.trim()) createMilestoneMut.mutate(); }} className="space-y-4">
           <label className="block space-y-1.5 text-xs font-semibold">
             <span>Tên cột mốc</span>
-            <input
-              required
-              placeholder="Vd: Báo cáo giữa kỳ cùng GVHD"
-              value={msTitle}
-              onChange={(e) => setMsTitle(e.target.value)}
-              className="ros-input"
-            />
+            <input required placeholder="Vd: Báo cáo giữa kỳ cùng GVHD" value={msTitle} onChange={(e) => setMsTitle(e.target.value)} className="ros-input" />
           </label>
           <label className="block space-y-1.5 text-xs font-semibold">
             <span>Ngày dự kiến (tùy chọn)</span>
-            <input
-              type="date"
-              value={msDueAt}
-              onChange={(e) => setMsDueAt(e.target.value)}
-              className="ros-input font-technical"
-            />
+            <input type="date" value={msDueAt} onChange={(e) => setMsDueAt(e.target.value)} className="ros-input font-technical" />
           </label>
           <button type="submit" disabled={createMilestoneMut.isPending} className="ros-btn-primary w-full">
             {createMilestoneMut.isPending ? "Đang lưu..." : "Lưu cột mốc"}
@@ -363,4 +796,3 @@ export function TasksPage() {
     </div>
   );
 }
-
