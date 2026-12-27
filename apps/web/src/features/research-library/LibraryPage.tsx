@@ -1,7 +1,7 @@
 import { FormEvent, useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { LibraryEntryItem, researchApi } from "../../shared/api/client";
-import { CopyChip, EditorialEmptyState, SlideDrawer, StatusPill } from "../../shared/ui/EditorialPrimitives";
+import { CopyChip, SlideDrawer, StatusPill } from "../../shared/ui/EditorialPrimitives";
 import { MaterialIcon } from "../../shared/ui/MaterialIcon";
 
 function buildBibtex(item: LibraryEntryItem): string {
@@ -16,6 +16,7 @@ export function LibraryPage() {
   const [projectId, setProjectId] = useState("");
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [statusFilter, setStatusFilter] = useState<"all" | LibraryEntryItem["reading_status"]>("all");
+  const [searchQuery, setSearchQuery] = useState("");
 
   const [doiInput, setDoiInput] = useState("");
   const [manualTitle, setManualTitle] = useState("");
@@ -97,58 +98,68 @@ export function LibraryPage() {
     if (projectId && doiInput.trim()) lookupAndAddMut.mutate(doiInput.trim());
   }
 
-  const visibleEntries = (entries.data ?? []).filter((e) =>
-    statusFilter === "all" ? true : e.reading_status === statusFilter
-  );
+  const qLower = searchQuery.trim().toLowerCase();
+  const visibleEntries = (entries.data ?? []).filter((e) => {
+    const matchStatus = statusFilter === "all" ? true : e.reading_status === statusFilter;
+    const matchSearch =
+      !qLower ||
+      e.title.toLowerCase().includes(qLower) ||
+      (e.doi ?? "").toLowerCase().includes(qLower) ||
+      e.authors.some((a) => a.toLowerCase().includes(qLower));
+    return matchStatus && matchSearch;
+  });
 
   return (
-    <div className="space-y-7">
-      {/* Editorial Header */}
-      <header className="flex flex-wrap items-end justify-between gap-4 border-b border-[var(--border-subtle)] pb-5">
+    <div className="max-w-[1200px] mx-auto space-y-5">
+      {/* Clean Soft Matte Header */}
+      <header className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <p className="font-technical text-[11px] uppercase tracking-widest text-[var(--action)] m-0">
-            M01 · RESEARCH LIBRARY &amp; SYNTHESIS
-          </p>
-          <h1 className="font-display text-3xl sm:text-4xl font-bold mt-1 mb-0">
+          <h1 className="font-display text-3xl font-semibold m-0 text-[var(--text-primary)]">
             Thư viện &amp; Literature Matrix
           </h1>
+          <p className="text-xs text-[var(--text-secondary)] mt-1 mb-0">
+            Quản lý tài liệu tham khảo, trích xuất DOI và tổng hợp ma trận nghiên cứu.
+          </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
-          <select
-            value={projectId}
-            onChange={(e) => {
-              setProjectId(e.target.value);
-              setSelected(null);
-            }}
-            className="ros-input !w-auto min-w-[210px]"
-          >
-            {projects.data?.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.title}
-              </option>
-            ))}
-          </select>
+          <div className="mp-pill-select">
+            <MaterialIcon name="folder" size={14} />
+            <select
+              aria-label="Chọn đề tài"
+              value={projectId}
+              onChange={(e) => {
+                setProjectId(e.target.value);
+                setSelected(null);
+              }}
+            >
+              {projects.data?.length === 0 && <option value="">Chưa có đề tài</option>}
+              {projects.data?.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.title}
+                </option>
+              ))}
+            </select>
+          </div>
 
-          <button type="button" onClick={() => setDrawerOpen(true)} className="ros-btn-primary">
-            <MaterialIcon name="add" size={16} />
-            <span>Thêm bài báo / DOI</span>
+          <button type="button" onClick={() => setDrawerOpen(true)} className="pm-invite-btn">
+            + Thêm bài báo / DOI
           </button>
         </div>
       </header>
 
       {feedback && (
-        <div className="font-technical text-xs px-4 py-2.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-elevated)] flex items-center justify-between">
+        <div className="text-xs px-4 py-2.5 rounded-md border border-[var(--border-subtle)] bg-[var(--surface-panel)] flex items-center justify-between">
           <span>{feedback}</span>
-          <button type="button" onClick={() => setFeedback(null)} className="text-[var(--text-muted)] cursor-pointer">
+          <button type="button" onClick={() => setFeedback(null)} className="text-[var(--text-secondary)] cursor-pointer">
             <MaterialIcon name="close" size={15} />
           </button>
         </div>
       )}
 
-      {/* Filter Strip */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-1.5">
+      {/* Filter Tabs & Search Strip */}
+      <div className="pm-tabs-bar">
+        <div className="pm-tabs" role="tablist">
           {(
             [
               { key: "all", label: "Tất cả" },
@@ -160,171 +171,175 @@ export function LibraryPage() {
             <button
               key={f.key}
               type="button"
+              role="tab"
+              aria-selected={statusFilter === f.key}
               onClick={() => setStatusFilter(f.key)}
-              className={`font-technical text-[11px] px-3 py-1 rounded-full border cursor-pointer transition ${
-                statusFilter === f.key
-                  ? "bg-[var(--action)] text-[var(--on-action)] border-transparent font-semibold"
-                  : "bg-[var(--surface-elevated)] border-[var(--border-subtle)] text-[var(--text-muted)] hover:text-[var(--text)]"
-              }`}
+              className="pm-tab"
+              data-active={statusFilter === f.key}
             >
               {f.label}
             </button>
           ))}
         </div>
-        <span className="font-technical text-[11px] text-[var(--text-muted)]">
-          Hiển thị {visibleEntries.length} / {entries.data?.length ?? 0} ấn phẩm
-        </span>
-      </div>
 
-      {/* Two-Column Publication Index & Matrix Inspector */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-        <section className="lg:col-span-7 ros-card p-6">
-          {entries.data && entries.data.length === 0 ? (
-            <EditorialEmptyState
-              variant="manuscript"
-              title="Thư viện đề tài đang trống"
-              description="Nhập mã DOI để tự động trích xuất tiêu đề, tác giả, năm xuất bản từ Crossref hoặc thêm tài liệu thủ công."
-              actionLabel="Nhập bài báo qua DOI"
-              onAction={() => setDrawerOpen(true)}
+        <div className="flex items-center gap-3 pb-1.5">
+          <label className="pm-side-search !bg-[var(--surface-panel)] min-w-[210px]">
+            <MaterialIcon name="search" size={14} />
+            <input
+              type="search"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Tìm tiêu đề, tác giả, DOI…"
+              aria-label="Tìm trong thư viện"
             />
-          ) : (
-            <div className="ros-hairline-list">
-              {visibleEntries.map((e, idx) => (
-                <div
-                  key={e.id}
-                  data-active={selected?.id === e.id}
-                  onClick={() => selectEntry(e)}
-                  className="ros-hairline-row cursor-pointer flex items-start justify-between gap-4"
-                >
-                  <div className="min-w-0 flex items-start gap-3">
-                    <span className="font-technical text-[11px] text-[var(--text-muted)] pt-0.5">
-                      [{String(idx + 1).padStart(2, "0")}]
-                    </span>
-                    <div className="min-w-0">
-                      <div className="font-display text-lg font-bold leading-snug text-[var(--text)]">
-                        {e.title}
-                      </div>
-                      <div className="font-technical text-[11px] text-[var(--text-muted)] mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
-                        <span>{e.published_year ?? "n.d."}</span>
-                        {e.venue && (
-                          <>
-                            <span>·</span>
-                            <span className="truncate max-w-[220px]">{e.venue}</span>
-                          </>
-                        )}
-                        {e.authors.length > 0 && (
-                          <>
-                            <span>·</span>
-                            <span className="truncate max-w-[200px]">{e.authors.slice(0, 2).join(", ")}</span>
-                          </>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="flex flex-col items-end gap-1.5 shrink-0">
-                    <StatusPill value={e.reading_status} />
-                    <div className="ros-row-actions flex items-center gap-1">
-                      {e.doi && <CopyChip text={e.doi} label="DOI" />}
-                      <CopyChip text={buildBibtex(e)} label="BibTeX" />
-                    </div>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </section>
-
-        {/* Literature Matrix Sheet */}
-        <section className="lg:col-span-5 ros-card p-6 space-y-4 sticky top-20">
-          <div className="border-b border-[var(--border-subtle)] pb-3">
-            <p className="font-technical text-[10px] uppercase tracking-widest text-[var(--action)] m-0">
-              SYNTHESIS MATRIX
-            </p>
-            <h2 className="font-display text-2xl font-bold m-0 mt-0.5">Phiếu tổng quan tài liệu</h2>
-          </div>
-
-          {!selected ? (
-            <p className="text-xs text-[var(--text-muted)] py-6 leading-relaxed m-0">
-              Chọn một ấn phẩm từ danh mục bên trái để bóc tách phương pháp nghiên cứu, bộ dữ liệu, phát hiện chính và khoảng trống học thuật.
-            </p>
-          ) : (
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                updateMatrixMut.mutate();
-              }}
-              className="space-y-3.5"
-            >
-              <div className="p-3 rounded-lg bg-[var(--surface)] border border-[var(--border-subtle)]">
-                <div className="font-display text-base font-bold leading-snug">{selected.title}</div>
-                {selected.doi && (
-                  <div className="font-technical text-[11px] text-[var(--text-muted)] mt-1">DOI: {selected.doi}</div>
-                )}
-              </div>
-
-              <label className="block space-y-1 text-xs font-semibold">
-                <span>Trạng thái đọc</span>
-                <select
-                  value={readingStatus}
-                  onChange={(e) => setReadingStatus(e.target.value as LibraryEntryItem["reading_status"])}
-                  className="ros-input"
-                >
-                  <option value="unread">unread — Chưa đọc</option>
-                  <option value="reading">reading — Đang đọc &amp; ghi chú</option>
-                  <option value="synthesized">synthesized — Đã đưa vào tổng quan</option>
-                </select>
-              </label>
-
-              <label className="block space-y-1 text-xs font-semibold">
-                <span>Phương pháp (Methodology)</span>
-                <input
-                  placeholder="Vd: Panel Fixed Effects, System GMM, IV-2SLS..."
-                  value={method}
-                  onChange={(e) => setMethod(e.target.value)}
-                  className="ros-input"
-                />
-              </label>
-
-              <label className="block space-y-1 text-xs font-semibold">
-                <span>Bộ dữ liệu &amp; Mẫu (Dataset)</span>
-                <input
-                  placeholder="Vd: 32 ngân hàng TMCP Việt Nam giai đoạn 2012–2024"
-                  value={dataset}
-                  onChange={(e) => setDataset(e.target.value)}
-                  className="ros-input"
-                />
-              </label>
-
-              <label className="block space-y-1 text-xs font-semibold">
-                <span>Phát hiện chính (Key Findings)</span>
-                <textarea
-                  rows={2}
-                  placeholder="Kết quả định lượng / định tính cốt lõi..."
-                  value={findings}
-                  onChange={(e) => setFindings(e.target.value)}
-                  className="ros-input"
-                />
-              </label>
-
-              <label className="block space-y-1 text-xs font-semibold">
-                <span>Khoảng trống nghiên cứu (Research Gap)</span>
-                <textarea
-                  rows={2}
-                  placeholder="Điểm hạn chế hoặc bối cảnh chưa được kiểm định..."
-                  value={gap}
-                  onChange={(e) => setGap(e.target.value)}
-                  className="ros-input"
-                />
-              </label>
-
-              <button type="submit" disabled={updateMatrixMut.isPending} className="ros-btn-primary w-full">
-                {updateMatrixMut.isPending ? "Đang lưu..." : "Lưu phiếu Literature Matrix"}
-              </button>
-            </form>
-          )}
-        </section>
+          </label>
+          <span className="text-xs text-[var(--text-secondary)] whitespace-nowrap">
+            {visibleEntries.length} / {entries.data?.length ?? 0}
+          </span>
+        </div>
       </div>
+
+      {/* Minimalist Table View */}
+      <section>
+        {entries.data && entries.data.length === 0 ? (
+          <div className="py-16 text-center space-y-3 border border-dashed border-[var(--border-subtle)] rounded-lg bg-[var(--surface-panel)]">
+            <h2 className="font-display text-2xl m-0 text-[var(--text-primary)]">Thư viện đề tài đang trống</h2>
+            <p className="text-xs text-[var(--text-secondary)] max-w-md mx-auto m-0">
+              Nhập mã DOI để tự động trích xuất tiêu đề, tác giả, năm xuất bản từ Crossref hoặc thêm tài liệu thủ công.
+            </p>
+            <button type="button" onClick={() => setDrawerOpen(true)} className="pm-invite-btn">
+              + Thêm bài báo / DOI
+            </button>
+          </div>
+        ) : (
+          <table className="pm-table">
+            <thead>
+              <tr>
+                <th>Ấn phẩm</th>
+                <th>Tác giả &amp; Năm</th>
+                <th>Phương pháp</th>
+                <th>Trạng thái</th>
+                <th className="text-right">Trích dẫn</th>
+              </tr>
+            </thead>
+            <tbody>
+              {visibleEntries.length === 0 ? (
+                <tr>
+                  <td colSpan={5} className="pm-empty-cell">
+                    Không có ấn phẩm nào khớp bộ lọc hiện tại.
+                  </td>
+                </tr>
+              ) : (
+                visibleEntries.map((e) => (
+                  <tr
+                    key={e.id}
+                    data-selected={selected?.id === e.id}
+                    onClick={() => selectEntry(e)}
+                  >
+                    <td>
+                      <div className="font-medium text-[var(--text-primary)] leading-snug">{e.title}</div>
+                      {e.venue && (
+                        <div className="text-xs text-[var(--text-secondary)] mt-0.5 truncate max-w-[380px]">
+                          {e.venue}
+                        </div>
+                      )}
+                    </td>
+                    <td className="text-xs text-[var(--text-secondary)]">
+                      <div>{e.authors.slice(0, 2).join(", ") || "Chưa rõ tác giả"}</div>
+                      <div>{e.published_year ?? "n.d."}</div>
+                    </td>
+                    <td className="text-xs text-[var(--text-secondary)]">
+                      {e.methodology || "—"}
+                    </td>
+                    <td>
+                      <StatusPill value={e.reading_status} />
+                    </td>
+                    <td className="text-right" onClick={(ev) => ev.stopPropagation()}>
+                      <div className="inline-flex items-center gap-1.5">
+                        {e.doi && <CopyChip text={e.doi} label="DOI" />}
+                        <CopyChip text={buildBibtex(e)} label="BibTeX" />
+                      </div>
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        )}
+      </section>
+
+      {/* Literature Matrix SlideDrawer (opens only when selecting a publication) */}
+      <SlideDrawer
+        open={selected !== null}
+        onClose={() => setSelected(null)}
+        eyebrow="LITERATURE MATRIX"
+        title={selected?.title ?? ""}
+        description={selected?.doi ? `DOI: ${selected.doi}` : "Tổng hợp phương pháp, dữ liệu và khoảng trống nghiên cứu"}
+      >
+        {selected && (
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              updateMatrixMut.mutate();
+            }}
+            className="space-y-4"
+          >
+            <label className="pm-field">
+              <span>Trạng thái đọc</span>
+              <select
+                value={readingStatus}
+                onChange={(e) => setReadingStatus(e.target.value as LibraryEntryItem["reading_status"])}
+              >
+                <option value="unread">Chưa đọc</option>
+                <option value="reading">Đang đọc &amp; ghi chú</option>
+                <option value="synthesized">Đã tổng hợp</option>
+              </select>
+            </label>
+
+            <label className="pm-field">
+              <span>Phương pháp (Methodology)</span>
+              <input
+                placeholder="Vd: Panel Fixed Effects, System GMM, IV-2SLS..."
+                value={method}
+                onChange={(e) => setMethod(e.target.value)}
+              />
+            </label>
+
+            <label className="pm-field">
+              <span>Bộ dữ liệu &amp; Mẫu (Dataset)</span>
+              <input
+                placeholder="Vd: 32 ngân hàng TMCP Việt Nam giai đoạn 2012–2024"
+                value={dataset}
+                onChange={(e) => setDataset(e.target.value)}
+              />
+            </label>
+
+            <label className="pm-field">
+              <span>Phát hiện chính (Key Findings)</span>
+              <textarea
+                rows={3}
+                placeholder="Kết quả định lượng / định tính cốt lõi..."
+                value={findings}
+                onChange={(e) => setFindings(e.target.value)}
+              />
+            </label>
+
+            <label className="pm-field">
+              <span>Khoảng trống nghiên cứu (Research Gap)</span>
+              <textarea
+                rows={3}
+                placeholder="Điểm hạn chế hoặc bối cảnh chưa được kiểm định..."
+                value={gap}
+                onChange={(e) => setGap(e.target.value)}
+              />
+            </label>
+
+            <button type="submit" disabled={updateMatrixMut.isPending} className="pm-btn-primary w-full">
+              {updateMatrixMut.isPending ? "Đang lưu..." : "Lưu phiếu Literature Matrix"}
+            </button>
+          </form>
+        )}
+      </SlideDrawer>
 
       {/* Add Paper Drawer */}
       <SlideDrawer
