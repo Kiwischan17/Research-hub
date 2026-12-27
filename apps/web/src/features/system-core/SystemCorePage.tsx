@@ -258,7 +258,7 @@ export function SystemCorePage() {
   ];
 
   // Dynamic DOM-measured LINQ Bezier wires
-  const canvasRef = useRef<HTMLElement>(null);
+  const canvasRef = useRef<HTMLDivElement>(null);
   const [wires, setWires] = useState<{ w: number; h: number; paths: Array<{ d: string; color: string }> }>({
     w: 900,
     h: 560,
@@ -435,7 +435,8 @@ export function SystemCorePage() {
         </aside>
 
         {/* Center Flat Matte Node-Graph Canvas */}
-        <section ref={canvasRef} className="linq-canvas" aria-label="Bản đồ quy trình nghiên cứu">
+        <section className="linq-canvas" aria-label="Bản đồ quy trình nghiên cứu">
+          <div ref={canvasRef} className="linq-canvas-stage">
           <svg className="linq-wires-svg" viewBox={`0 0 ${wires.w} ${wires.h}`} aria-hidden="true">
             {wires.paths.map((p, idx) => (
               <path key={idx} d={p.d} fill="none" stroke={p.color} strokeWidth="1.5" />
@@ -557,6 +558,7 @@ export function SystemCorePage() {
               </div>
             </div>
           )}
+          </div>
         </section>
 
         {/* Right Matte Properties Inspector */}

@@ -695,7 +695,7 @@
 
 
 /* LINQ-INSPIRED DARK MATTE CONTEXTUAL TIMELINE (Flat Matte, Crisp 1px Borders, Zero Gradients/Glow) */
-.linq-shell { display: grid; gap: 14px; min-height: calc(100svh - 118px); align-content: start; max-width: 1540px; margin: 0 auto; }
+.linq-shell { display: flex; flex-direction: column; gap: 12px; height: 100%; min-height: 0; max-width: 1540px; margin: 0 auto; }
 .linq-topbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding-bottom: 10px; border-bottom: 1px solid var(--border-subtle); }
 .linq-project-tabs, .linq-top-right { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .linq-kicker { font-size: 11px; font-weight: 600; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.06em; }
@@ -705,8 +705,8 @@
 .linq-inbox-badge strong { color: #5DEA90; }
 .linq-manage-btn { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 6px; border: 1px solid #5DEA90; background: #5DEA90; color: #151525; font-size: 12px; font-weight: 700; }
 
-.linq-workspace { display: grid; grid-template-columns: 205px minmax(0, 1fr) 285px; gap: 16px; align-items: stretch; min-height: 575px; }
-.linq-palette, .linq-inspector { background: var(--surface-elevated); border: 1px solid var(--border-subtle); border-radius: 10px; padding: 14px; display: grid; gap: 16px; align-content: start; }
+.linq-workspace { display: grid; grid-template-columns: 205px minmax(0, 1fr) 285px; grid-template-rows: minmax(0, 1fr); gap: 16px; align-items: stretch; flex: 1; min-height: 0; }
+.linq-palette, .linq-inspector { background: var(--surface-elevated); border: 1px solid var(--border-subtle); border-radius: 10px; padding: 14px; display: grid; gap: 16px; align-content: start; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
 .linq-palette-section { display: grid; gap: 6px; }
 .linq-palette-head { display: flex; align-items: center; justify-content: space-between; }
 .linq-palette-label { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; color: var(--text-muted); }
@@ -725,7 +725,8 @@
 .linq-member-dot { width: 22px; height: 22px; border-radius: 50%; background: #2A28AD; color: #F6FBFA; display: inline-flex; align-items: center; justify-content: center; font-size: 9px; font-weight: 700; flex-shrink: 0; }
 
 /* Flat Matte Dot-Grid Graph Canvas */
-.linq-canvas { position: relative; border: 1px solid var(--border-subtle); border-radius: 10px; background-color: #151525; background-image: radial-gradient(rgba(246, 251, 250, 0.08) 1px, transparent 1px); background-size: 22px 22px; padding: 24px; overflow: hidden; min-height: 575px; }
+.linq-canvas { position: relative; border: 1px solid var(--border-subtle); border-radius: 10px; background-color: #151525; background-image: radial-gradient(rgba(246, 251, 250, 0.08) 1px, transparent 1px); background-size: 22px 22px; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; min-height: 0; }
+.linq-canvas-stage { position: relative; min-height: 100%; padding: 24px; }
 .linq-wires-svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 1; }
 .linq-graph-layout { position: relative; z-index: 2; display: grid; grid-template-columns: minmax(250px, 340px) minmax(220px, 1fr); gap: 64px; align-items: start; }
 .linq-spine-col, .linq-branch-col { display: grid; gap: 20px; align-content: start; }
@@ -760,9 +761,16 @@
 .linq-inspector-meta strong { font-size: 15px; font-weight: 700; color: #5DEA90; }
 .linq-cta-btn { padding: 9px 14px; border-radius: 6px; border: none; background: #5DEA90; color: #151525; font-size: 12px; font-weight: 700; cursor: pointer; }
 
+@media (min-width: 1121px) {
+  .ros-app-bezel { height: 100dvh; overflow: hidden; }
+  .ros-bezel-sheet { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; padding: 18px clamp(18px, 2.5vw, 32px) 20px; }
+}
+
 @media (max-width: 1120px) {
-  .linq-workspace { grid-template-columns: 1fr; }
+  .linq-shell { height: auto; }
+  .linq-workspace { grid-template-columns: 1fr; grid-template-rows: auto; }
   .linq-wires-svg { display: none; }
   .linq-graph-layout { grid-template-columns: 1fr; gap: 18px; }
-  .linq-canvas { min-height: auto; }
+  .linq-canvas { min-height: 360px; overflow: visible; }
+  .linq-canvas-stage { padding: 18px; }
 }
