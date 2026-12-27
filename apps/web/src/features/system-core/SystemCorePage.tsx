@@ -553,15 +553,7 @@ export function SystemCorePage() {
             ))}
           </svg>
 
-          {!activeFocusProject ? (
-            <div className="mp-empty">
-              <h2>Một trang trắng đang chờ giả thuyết đầu tiên.</h2>
-              <p>Chưa có đề tài nào được khởi tạo. Mở Quản lý dự án để tạo đề tài và bắt đầu nối ngữ cảnh nghiên cứu.</p>
-              <button type="button" onClick={() => setDrawer("project")} className="mp-cta-btn">
-                + Khởi tạo đề tài
-              </button>
-            </div>
-          ) : timelineNodes.length === 0 ? (
+          {!activeFocusProject ? null : timelineNodes.length === 0 ? (
             <div className="mp-empty">
               <h2>Nhịp độ {horizon === "day" ? "hôm nay" : horizon === "week" ? "tuần này" : "tháng này"} đang thoáng.</h2>
               <p>
