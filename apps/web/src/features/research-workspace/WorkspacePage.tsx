@@ -13,10 +13,10 @@ import occupant3Img from "../../assets/studio/char-kenney2-3.webp";
 const OCCUPANT_IMGS = [occupant0Img, occupant1Img, occupant2Img, occupant3Img];
 
 const DESK_SLOTS = [
-  { left: "49.06%", top: "44.97%" },
-  { left: "59.85%", top: "52.47%" },
-  { left: "39.68%", top: "51.49%" },
-  { left: "50.47%", top: "59.00%" },
+  { left: "27.58%", top: "50.95%" },
+  { left: "33.61%", top: "55.13%" },
+  { left: "39.65%", top: "59.30%" },
+  { left: "45.68%", top: "63.48%" },
 ];
 
 const SCOPE_LABELS: Record<ResourceItem["share_scope"], string> = {
@@ -445,7 +445,7 @@ export function WorkspacePage() {
               <button
                 type="button"
                 className="m02-zone-hotspot"
-                style={{ left: "51.88%", top: "28.54%" }}
+                style={{ left: "72.52%", top: "42.38%" }}
                 onClick={() => navigate("/library")}
                 title="Mở M01 Research Library"
               >
@@ -456,7 +456,7 @@ export function WorkspacePage() {
               <button
                 type="button"
                 className="m02-zone-hotspot"
-                style={{ left: "77.20%", top: "48.88%" }}
+                style={{ left: "79.25%", top: "50.07%" }}
                 onClick={() => setRoom("files")}
                 title="Mở Tủ hồ sơ & Tài nguyên dùng chung"
               >
@@ -467,7 +467,7 @@ export function WorkspacePage() {
               <button
                 type="button"
                 className="m02-zone-hotspot"
-                style={{ left: "63.13%", top: "29.79%" }}
+                style={{ left: "63.00%", top: "29.61%" }}
                 onClick={() => setRoom("issues")}
                 title="Xem Bảng nghiên cứu & Vấn đề phản biện"
               >
@@ -481,7 +481,7 @@ export function WorkspacePage() {
               <button
                 type="button"
                 className="m02-zone-hotspot"
-                style={{ left: "25.14%", top: "51.43%" }}
+                style={{ left: "41.18%", top: "40.04%" }}
                 onClick={() => navigate("/calendar")}
                 title="Mở M04 Lịch họp & Hoạt động nhóm"
               >
@@ -492,7 +492,7 @@ export function WorkspacePage() {
               <button
                 type="button"
                 className="m02-zone-hotspot"
-                style={{ left: "50.00%", top: "68.06%" }}
+                style={{ left: "52.32%", top: "50.59%" }}
                 onClick={() => setInspTab("output")}
                 title="Xem kết quả thảo luận (Output)"
               >
