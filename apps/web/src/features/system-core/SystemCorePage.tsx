@@ -164,14 +164,23 @@ export function SystemCorePage() {
   function changeFilter(value:string){setWsFilter(value);setSelectedProject(null)}
   const currentProject=projects.data?.find(p=>p.id===selectedProject?.id) ?? null;
 
-  const MODULE_TABS = [
-    { code: "M00", label: "Tổng quan", to: "/", active: true },
-    { code: "M01", label: "Thư viện", to: "/library", active: false },
-    { code: "M02", label: "Tài nguyên", to: "/workspace", active: false },
-    { code: "M03", label: "Nhiệm vụ", to: "/tasks", active: false },
-    { code: "M04", label: "Lịch họp", to: "/calendar", active: false },
-    { code: "M05", label: "Hộp thư", to: "/notifications", active: false },
-  ];
+  const [graphFilter, setGraphFilter] = useState<"all" | "projects" | "tasks" | "library" | "workspace">("all");
+  const activeFocusProject = currentProject ?? pinnedProjects[0] ?? projectList[0] ?? null;
+  const focusMembers = useQuery({
+    queryKey: ["project-members", activeFocusProject?.id],
+    queryFn: () => researchApi.listProjectMembers(activeFocusProject!.id),
+    enabled: Boolean(activeFocusProject),
+  });
+
+  const MODULE_PILLS = [
+    { key: "all", label: "Tất cả", to: null },
+    { key: "projects", label: "Đề tài", to: null },
+    { key: "tasks", label: "Nhiệm vụ", to: "/tasks" },
+    { key: "library", label: "Thư viện", to: "/library" },
+    { key: "workspace", label: "Tài nguyên", to: "/workspace" },
+    { key: "calendar", label: "Lịch họp", to: "/calendar" },
+    { key: "notifications", label: "Hộp thư", to: "/notifications" },
+  ] as const;
 
   // Build weekly sparkline points from real task completion & upcoming distribution
   const sparkData = [
@@ -181,311 +190,350 @@ export function SystemCorePage() {
     Math.max(18, Math.min(98, completionPct > 0 ? completionPct + 4 : 46)),
     Math.max(24, Math.min(100, completionPct > 0 ? completionPct : 38)),
   ];
-  const sparkPath = `M 0 ${52 - sparkData[0] * 0.44} L 42 ${52 - sparkData[1] * 0.44} L 84 ${52 - sparkData[2] * 0.44} L 126 ${52 - sparkData[3] * 0.44} L 168 ${52 - sparkData[4] * 0.44}`;
-  const sparkArea = `${sparkPath} L 168 56 L 0 56 Z`;
+  const sparkPath = `M 0 ${46 - sparkData[0] * 0.38} Q 22 ${46 - sparkData[1] * 0.38}, 42 ${46 - sparkData[1] * 0.38} T 84 ${46 - sparkData[2] * 0.38} T 126 ${46 - sparkData[3] * 0.38} T 168 ${46 - sparkData[4] * 0.38}`;
+  const sparkArea = `${sparkPath} L 168 50 L 0 50 Z`;
 
-  const initials = (profile.data?.full_name ?? "RS")
-    .split(" ")
-    .filter(Boolean)
-    .slice(-2)
-    .map((w) => w[0]?.toUpperCase() ?? "")
-    .join("");
+  const primaryTask = tasksToday[0] ?? tasksUpcoming[0] ?? openTasks[0] ?? null;
+  const secondaryTask = tasksToday[1] ?? tasksUpcoming[1] ?? openTasks[1] ?? null;
+  const firstEvent = events[0] ?? upcomingEvents[0] ?? null;
+  const firstNotif = recentNotifications[0] ?? null;
 
   return (
-    <div className="ros-main-canvas">
-      {/* Researcher Profile + Live Telemetry Strip */}
-        <section className="ros-profile-telemetry">
-          <div className="ros-researcher-card">
-            <div className="ros-avatar-circle">{initials || "RS"}</div>
-            <div className="min-w-0">
-              <div className="text-[11px] text-[var(--text-muted)]">
-                {new Intl.DateTimeFormat("vi-VN", { weekday: "short", day: "2-digit", month: "2-digit" }).format(today)}
-              </div>
-              <div className="text-sm font-semibold truncate">
-                {profile.data?.full_name ?? "Nhà nghiên cứu"}
-              </div>
+    <div className="ehr-board">
+      {/* Top Filter & Module Pill Strip */}
+      <div className="ehr-top-strip">
+        <div className="ehr-filter-row">
+          {MODULE_PILLS.map((p) =>
+            p.to ? (
+              <Link key={p.key} to={p.to} className="ehr-top-pill">
+                {p.label}
+              </Link>
+            ) : (
+              <button
+                key={p.key}
+                type="button"
+                onClick={() => setGraphFilter(p.key)}
+                className="ehr-top-pill"
+                data-active={graphFilter === p.key}
+              >
+                {p.label}
+              </button>
+            )
+          )}
+        </div>
+
+        <div className="ehr-top-actions">
+          <button type="button" className="ehr-top-pill" onClick={() => setDrawer("workspace")}>
+            + Nhóm mới
+          </button>
+          <button type="button" className="ehr-top-pill ehr-pill-primary" onClick={() => setDrawer("project")}>
+            + Đề tài mới
+          </button>
+        </div>
+      </div>
+
+      {feedback && (
+        <div className="folio-feedback" role="status">
+          <span>{feedback}</span>
+          <button onClick={() => setFeedback(null)} aria-label="Đóng thông báo" type="button">
+            <MaterialIcon name="close" size={16} />
+          </button>
+        </div>
+      )}
+
+      {/* Main 3-Zone Spatial Node-Graph Layout */}
+      <div className="ehr-workspace">
+        {/* Left Vertical Rail: Dark Focus Card + Team/Supervisor Pills */}
+        <aside className="ehr-left-rail">
+          <div className="ehr-focus-dark-card">
+            <div className="ehr-focus-top">
+              <span className="ehr-tag-translucent">
+                {activeFocusProject ? roleName(activeFocusProject.my_role) : "Tổng quan"}
+              </span>
+              <button
+                type="button"
+                onClick={() => setDrawer("project")}
+                className="ehr-circle-btn-light"
+                title="Tạo đề tài mới"
+              >
+                <MaterialIcon name="add" size={15} />
+              </button>
+            </div>
+            <h1 className="ehr-focus-title">
+              {activeFocusProject ? activeFocusProject.title : "Không gian Nghiên cứu"}
+            </h1>
+            <div className="ehr-focus-meta">
+              <span>{projectList.length} đề tài · {openTasks.length} việc mở</span>
             </div>
           </div>
 
-          <div className="ros-telemetry-block">
-            <div className="ros-telemetry-metrics">
-              <div>
-                <span className="ros-metric-label">Đề tài</span>
-                <strong className="ros-metric-value">{projectList.length}</strong>
-              </div>
-              <div>
-                <span className="ros-metric-label">Hiệu suất</span>
-                <strong className="ros-metric-value">{completionPct}<small>%</small></strong>
-              </div>
-              <div>
-                <span className="ros-metric-label">Hôm nay</span>
-                <strong className="ros-metric-value">{tasksToday.length + events.length}</strong>
-              </div>
-              <div>
-                <span className="ros-metric-label">7 ngày tới</span>
-                <strong className="ros-metric-value">{tasksUpcoming.length + upcomingEvents.length}</strong>
-              </div>
-              <div>
-                <span className="ros-metric-label">Chưa đọc</span>
-                <strong className="ros-metric-value">{unread ? unread.length : 0}</strong>
-              </div>
-            </div>
-
-            <div className="ros-filter-pills">
-              <button type="button" className="ros-chip-pill" data-active={wsFilter === "all"} onClick={() => changeFilter("all")}>
-                Tất cả nhóm
-              </button>
-              <button type="button" className="ros-chip-pill" data-active={wsFilter === "standalone"} onClick={() => changeFilter("standalone")}>
-                Độc lập
-              </button>
-              {workspaces.data?.slice(0, 3).map((ws) => (
-                <button key={ws.id} type="button" className="ros-chip-pill" data-active={wsFilter === ws.id} onClick={() => changeFilter(ws.id)}>
-                  {ws.name}
+          <div className="ehr-rail-members">
+            <div className="ehr-rail-label">
+              <span>Hội đồng &amp; Thành viên</span>
+              {activeFocusProject?.my_role === "lead" && (
+                <button type="button" onClick={() => setDrawer("member")} className="ehr-rail-add">
+                  + Mời
                 </button>
-              ))}
-              <button type="button" className="ros-chip-pill ros-chip-accent" onClick={() => setDrawer("project")}>
-                + Đề tài
-              </button>
-              <button type="button" className="ros-chip-pill" onClick={() => setDrawer("workspace")}>
-                + Nhóm
-              </button>
+              )}
             </div>
-          </div>
-        </section>
 
-        {feedback && (
-          <div className="folio-feedback" role="status">
-            <span>{feedback}</span>
-            <button onClick={() => setFeedback(null)} aria-label="Đóng thông báo" type="button">
-              <MaterialIcon name="close" size={16} />
-            </button>
-          </div>
-        )}
-
-        {/* Connected-Node Horizontal Research Timeline */}
-        <section className="ros-timeline-canvas" aria-label="Dòng chảy nghiên cứu">
-          <div className="ros-timeline-axis">
-            <div className="ros-axis-node" style={{ left: "14%" }}>
-              <span className="ros-node-dot ros-node-yellow"><MaterialIcon name="tasks" size={14} /></span>
-            </div>
-            <div className="ros-axis-node" style={{ left: "48%" }}>
-              <span className="ros-node-dot ros-node-mint"><MaterialIcon name="calendar" size={14} /></span>
-            </div>
-            <div className="ros-axis-node" style={{ left: "82%" }}>
-              <span className="ros-node-dot ros-node-pink"><MaterialIcon name="notifications" size={14} /></span>
-            </div>
-            <button type="button" onClick={() => setDrawer("project")} title="Tạo đề tài mới" className="ros-axis-plus">
-              <MaterialIcon name="add" size={16} />
-            </button>
-          </div>
-
-          <div className="ros-timeline-columns">
-            {/* Column 1: Today & Weekly Performance Sparkline */}
-            <div className="ros-branch-col">
-              <div className="ros-col-heading">
-                <strong>Hôm nay</strong>
-                <span>{tasksToday.length} việc · {events.length} lịch</span>
+            {(focusMembers.data ?? []).slice(0, 5).map((m, i) => (
+              <div key={m.user_id} className="ehr-member-pill">
+                <span className="ehr-member-avatar" data-tone={i % 3}>
+                  {m.full_name.slice(0, 2).toUpperCase()}
+                </span>
+                <div className="min-w-0 flex-1">
+                  <div className="text-xs font-semibold truncate">{m.full_name}</div>
+                  <div className="text-[10px] text-[var(--text-muted)] truncate">{roleName(m.role)}</div>
+                </div>
+                <span className="ehr-member-count">{i + 1}</span>
               </div>
+            ))}
 
-              <div className="ros-branch-stack">
-                {tasksToday.slice(0, 2).map((t) => (
-                  <div key={t.id} className="ros-wired-item">
-                    <svg className="ros-elbow-svg" viewBox="0 0 28 36" aria-hidden="true">
-                      <path d="M 4 0 V 14 Q 4 22 12 22 H 28" fill="none" stroke="currentColor" strokeWidth="1.25" />
-                      <circle cx="26" cy="22" r="2.2" fill="currentColor" />
-                    </svg>
-                    <Link to={`/tasks?project=${encodeURIComponent(t.project_id)}`} className="ros-node-pill">
-                      <span className="ros-pill-icon"><MaterialIcon name="tasks" size={13} /></span>
-                      <span className="truncate">{t.title}</span>
-                      <span className="ros-pill-tag">{t.is_overdue ? "Quá hạn" : t.priority}</span>
+            {(!focusMembers.data || focusMembers.data.length === 0) && (
+              <div className="ehr-member-pill">
+                <span className="ehr-member-avatar" data-tone={0}>
+                  {(profile.data?.full_name ?? "RS").slice(0, 2).toUpperCase()}
+                </span>
+                <div className="min-w-0 flex-1">
+                  <div className="text-xs font-semibold truncate">{profile.data?.full_name ?? "Chủ nhiệm"}</div>
+                  <div className="text-[10px] text-[var(--text-muted)]">Nhà nghiên cứu</div>
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Pop-out Electric Navy Quick Card */}
+          <Link to="/workspace" className="ehr-blue-note-card">
+            <div className="flex items-center justify-between">
+              <span className="ehr-blue-icon"><MaterialIcon name="workspace" size={14} /></span>
+              <span className="ehr-blue-plus"><MaterialIcon name="diagonal" size={13} /></span>
+            </div>
+            <div>
+              <strong>Phản biện &amp; GVHD</strong>
+              <small>Notebook · Phiên bản bất biến</small>
+            </div>
+          </Link>
+        </aside>
+
+        {/* Center: Connected S-Curve Node-Graph Canvas */}
+        <section className="ehr-graph-stage" aria-label="Bản đồ liên kết nghiên cứu">
+          {/* Continuous S-Curve SVG Wires */}
+          <svg className="ehr-wires-svg" viewBox="0 0 900 520" preserveAspectRatio="none" aria-hidden="true">
+            {/* Wire 1: Top-left project -> Sparkline -> Top-right cluster */}
+            <path
+              d="M 160 64 C 240 64, 230 148, 315 148 C 430 148, 490 66, 610 66"
+              fill="none"
+              stroke="#2A28AD"
+              strokeWidth="1.6"
+            />
+            {/* Wire 2: Left -> Mid lower task -> Focal Cluster */}
+            <path
+              d="M 120 265 C 210 265, 220 320, 340 320 C 440 320, 470 215, 560 215"
+              fill="none"
+              stroke="#2A28AD"
+              strokeWidth="1.6"
+            />
+            {/* Wire 3: Subtle secondary grey branches */}
+            <path
+              d="M 280 56 C 360 56, 370 112, 470 112"
+              fill="none"
+              stroke="rgba(21,21,37,0.18)"
+              strokeWidth="1.25"
+            />
+            <path
+              d="M 410 385 C 520 385, 580 340, 680 340 C 770 340, 790 250, 760 190"
+              fill="none"
+              stroke="#2A28AD"
+              strokeWidth="1.4"
+              strokeOpacity="0.65"
+            />
+            {/* Connection Dots */}
+            <circle cx="160" cy="64" r="4" fill="#2A28AD" />
+            <circle cx="315" cy="148" r="4" fill="#5DEA90" stroke="#151525" strokeWidth="1.2" />
+            <circle cx="610" cy="66" r="4" fill="#2A28AD" />
+            <circle cx="340" cy="320" r="4" fill="#E23D8B" />
+            <circle cx="560" cy="215" r="4" fill="#5DEA90" stroke="#151525" strokeWidth="1.2" />
+          </svg>
+
+          {/* Staggered Graph Nodes */}
+          <div className="ehr-nodes-grid">
+            {/* Row 1 */}
+            <div className="ehr-slot-a1">
+              <Link to="/library" className="ehr-pill-node">
+                <span className="ehr-node-badge ehr-badge-soft"><MaterialIcon name="library" size={14} /></span>
+                <div className="min-w-0">
+                  <div className="text-xs font-semibold truncate">Thư viện DOI</div>
+                  <div className="text-[10px] text-[var(--text-muted)]">Literature Matrix</div>
+                </div>
+                <span className="ehr-node-time">M01</span>
+              </Link>
+            </div>
+
+            <div className="ehr-slot-a2">
+              <Link to="/calendar" className="ehr-pill-node">
+                <span className="ehr-node-badge ehr-badge-soft"><MaterialIcon name="calendar" size={14} /></span>
+                <div className="min-w-0">
+                  <div className="text-xs font-semibold truncate">
+                    {firstEvent ? firstEvent.title : "Lịch họp nhóm"}
+                  </div>
+                  <div className="text-[10px] text-[var(--text-muted)]">
+                    {firstEvent ? shortDay(firstEvent.start_at) : `${events.length} hôm nay`}
+                  </div>
+                </div>
+                <span className="ehr-node-time">M04</span>
+              </Link>
+            </div>
+
+            <div className="ehr-slot-a3">
+              <Link to="/notifications" className="ehr-pill-node ehr-pill-blue-icon">
+                <span className="ehr-node-badge ehr-badge-navy"><MaterialIcon name="notifications" size={14} /></span>
+                <div className="min-w-0">
+                  <div className="text-xs font-semibold truncate">
+                    {firstNotif ? firstNotif.title : "Hộp thư thông báo"}
+                  </div>
+                  <div className="text-[10px] text-[var(--text-muted)]">
+                    {unread ? `${unread.length} chưa đọc` : "Đã đọc hết"}
+                  </div>
+                </div>
+                <span className="ehr-node-time">M05</span>
+              </Link>
+            </div>
+
+            {/* Row 2: Sparkline Node + Focal Electric Navy Cluster */}
+            <div className="ehr-slot-b1">
+              <Link to="/tasks" className="ehr-spark-node">
+                <div className="ehr-spark-head">
+                  <span className="ehr-node-badge ehr-badge-navy"><MaterialIcon name="tasks" size={14} /></span>
+                  <div className="min-w-0 flex-1">
+                    <div className="text-xs font-semibold">Hiệu suất tuần</div>
+                    <div className="text-[10px] text-[var(--text-muted)]">
+                      {doneTasksCount}/{totalTasksCount} nhiệm vụ
+                    </div>
+                  </div>
+                  <span className="ehr-spark-pct">{completionPct}%</span>
+                </div>
+                <svg viewBox="0 0 168 50" className="ehr-spark-svg" aria-hidden="true">
+                  <defs>
+                    <linearGradient id="ehrSparkGrad" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" stopColor="#5DEA90" stopOpacity="0.45" />
+                      <stop offset="100%" stopColor="#5DEA90" stopOpacity="0.02" />
+                    </linearGradient>
+                  </defs>
+                  <path d={sparkArea} fill="url(#ehrSparkGrad)" />
+                  <path d={sparkPath} fill="none" stroke="#2A28AD" strokeWidth="2" strokeLinecap="round" />
+                </svg>
+              </Link>
+            </div>
+
+            <div className="ehr-slot-b2">
+              <div className="ehr-focal-cluster">
+                <div className="ehr-cluster-blue">
+                  <div className="flex items-center justify-between">
+                    <span className="ehr-cluster-chip">{projectList.length} đề tài</span>
+                    <Link to="/workspace" className="ehr-cluster-arrow" title="Mở Workspace">
+                      <MaterialIcon name="diagonal" size={14} />
                     </Link>
                   </div>
-                ))}
-                {tasksToday.length === 0 && (
-                  <div className="ros-wired-item">
-                    <svg className="ros-elbow-svg" viewBox="0 0 28 36" aria-hidden="true">
-                      <path d="M 4 0 V 14 Q 4 22 12 22 H 28" fill="none" stroke="currentColor" strokeWidth="1.25" />
-                      <circle cx="26" cy="22" r="2.2" fill="currentColor" />
-                    </svg>
-                    <Link to="/tasks" className="ros-node-pill ros-node-pill-muted">
-                      <span className="ros-pill-icon"><MaterialIcon name="check" size={13} /></span>
-                      <span>Không có việc quá hạn hôm nay</span>
-                    </Link>
+                  <h2 className="font-display text-2xl font-semibold m-0 mt-2 leading-tight">
+                    {activeFocusProject ? activeFocusProject.title : "Nghiên cứu Khoa học"}
+                  </h2>
+                  <p className="text-[11px] opacity-85 m-0 mt-1">
+                    {tasksToday.length} việc hôm nay · {tasksUpcoming.length} sắp tới
+                  </p>
+                  <div className="ehr-cluster-icons">
+                    <Link to="/library" title="Thư viện"><MaterialIcon name="library" size={14} /></Link>
+                    <Link to="/workspace" title="Tài nguyên"><MaterialIcon name="workspace" size={14} /></Link>
+                    <Link to="/tasks" title="Nhiệm vụ"><MaterialIcon name="tasks" size={14} /></Link>
                   </div>
-                )}
+                </div>
 
-                {/* Sparkline Performance Card */}
-                <div className="ros-wired-item ros-wired-card">
-                  <svg className="ros-elbow-svg" viewBox="0 0 28 56" aria-hidden="true">
-                    <path d="M 4 0 V 26 Q 4 34 12 34 H 28" fill="none" stroke="currentColor" strokeWidth="1.25" />
-                    <circle cx="26" cy="34" r="2.4" fill="#2A28AD" />
-                  </svg>
-                  <Link to="/tasks" className="ros-metric-card">
-                    <div className="ros-metric-card-head">
-                      <strong>Hiệu suất tuần</strong>
-                      <span className="ros-metric-card-sub">Tiến độ thực tế</span>
+                {/* Layered Floating Dark Metric Sub-cards */}
+                <div className="ehr-cluster-stack">
+                  <Link to="/tasks" className="ehr-mini-dark-card">
+                    <div className="flex justify-between items-center text-[10px] opacity-75">
+                      <span>Hôm nay</span>
+                      <MaterialIcon name="diagonal" size={12} />
                     </div>
-                    <svg viewBox="0 0 168 56" className="ros-sparkline" aria-hidden="true">
-                      <defs>
-                        <linearGradient id="rosSparkGrad" x1="0" y1="0" x2="0" y2="1">
-                          <stop offset="0%" stopColor="#5DEA90" stopOpacity="0.45" />
-                          <stop offset="100%" stopColor="#5DEA90" stopOpacity="0.02" />
-                        </linearGradient>
-                      </defs>
-                      <path d={sparkArea} fill="url(#rosSparkGrad)" />
-                      <path d={sparkPath} fill="none" stroke="#2A28AD" strokeWidth="2" strokeLinecap="round" />
-                    </svg>
-                    <div className="ros-metric-card-foot">
-                      <span>Hoàn thành: <strong>{doneTasksCount}/{totalTasksCount}</strong></span>
-                      <span className="ros-badge-dark">{completionPct}%</span>
+                    <strong className="text-2xl font-semibold tabular-nums">{tasksToday.length}</strong>
+                    <span className="text-[10px] opacity-80">Việc đến hạn</span>
+                  </Link>
+                  <Link to="/calendar" className="ehr-mini-dark-card ehr-mini-dark-tilt">
+                    <div className="flex justify-between items-center text-[10px] opacity-75">
+                      <span>7 ngày</span>
+                      <MaterialIcon name="diagonal" size={12} />
                     </div>
+                    <strong className="text-2xl font-semibold tabular-nums">{tasksUpcoming.length + upcomingEvents.length}</strong>
+                    <span className="text-[10px] opacity-80">Kế hoạch tới</span>
                   </Link>
                 </div>
               </div>
             </div>
 
-            {/* Column 2: Upcoming 7 Days & Pinned / Active Projects */}
-            <div className="ros-branch-col">
-              <div className="ros-col-heading">
-                <strong>Sắp đến &amp; Đề tài</strong>
-                <span>{tasksUpcoming.length} việc · {pinnedProjects.length} ghim</span>
-              </div>
-
-              <div className="ros-branch-stack">
-                {tasksUpcoming.slice(0, 2).map((t) => (
-                  <div key={t.id} className="ros-wired-item">
-                    <svg className="ros-elbow-svg" viewBox="0 0 28 36" aria-hidden="true">
-                      <path d="M 4 0 V 14 Q 4 22 12 22 H 28" fill="none" stroke="currentColor" strokeWidth="1.25" />
-                      <circle cx="26" cy="22" r="2.2" fill="currentColor" />
-                    </svg>
-                    <Link to={`/tasks?project=${encodeURIComponent(t.project_id)}`} className="ros-node-pill ros-node-pill-dark">
-                      <span className="ros-pill-icon"><MaterialIcon name="calendar" size={13} /></span>
-                      <span className="truncate">{t.title}</span>
-                      <span className="ros-pill-tag">{shortDay(t.due_at!)}</span>
-                    </Link>
+            {/* Row 3: Task & Milestone Nodes */}
+            <div className="ehr-slot-c1">
+              <Link
+                to={primaryTask ? `/tasks?project=${encodeURIComponent(primaryTask.project_id)}` : "/tasks"}
+                className="ehr-pill-node ehr-pill-blue-icon"
+              >
+                <span className="ehr-node-badge ehr-badge-navy"><MaterialIcon name="tasks" size={14} /></span>
+                <div className="min-w-0">
+                  <div className="text-xs font-semibold truncate">
+                    {primaryTask ? primaryTask.title : "Chưa có nhiệm vụ ưu tiên"}
                   </div>
-                ))}
-                {tasksUpcoming.length === 0 && (
-                  <div className="ros-wired-item">
-                    <svg className="ros-elbow-svg" viewBox="0 0 28 36" aria-hidden="true">
-                      <path d="M 4 0 V 14 Q 4 22 12 22 H 28" fill="none" stroke="currentColor" strokeWidth="1.25" />
-                      <circle cx="26" cy="22" r="2.2" fill="currentColor" />
-                    </svg>
-                    <Link to="/calendar" className="ros-node-pill ros-node-pill-dark">
-                      <span className="ros-pill-icon"><MaterialIcon name="calendar" size={13} /></span>
-                      <span>7 ngày tới chưa có hạn chót</span>
-                    </Link>
-                  </div>
-                )}
-
-                <div className="ros-wired-item ros-wired-card">
-                  <svg className="ros-elbow-svg" viewBox="0 0 28 56" aria-hidden="true">
-                    <path d="M 4 0 V 26 Q 4 34 12 34 H 28" fill="none" stroke="currentColor" strokeWidth="1.25" />
-                    <circle cx="26" cy="34" r="2.4" fill="#5DEA90" />
-                  </svg>
-                  <div className="ros-metric-card">
-                    <div className="ros-metric-card-head">
-                      <strong>Đề tài trọng tâm</strong>
-                      <Link to="/library" className="text-[11px] text-[var(--action)] font-medium">Thư viện →</Link>
-                    </div>
-                    <div className="ros-mini-project-list">
-                      {(pinnedProjects.length > 0 ? pinnedProjects : projectList).slice(0, 3).map((p) => (
-                        <button
-                          key={p.id}
-                          type="button"
-                          onClick={() => setSelectedProject(p)}
-                          className="ros-mini-project-item"
-                          data-active={currentProject?.id === p.id}
-                        >
-                          <span className="truncate font-medium">{p.title}</span>
-                          <span className="text-[10px] opacity-70">{roleName(p.my_role)}</span>
-                        </button>
-                      ))}
-                      {projectList.length === 0 && (
-                        <button type="button" onClick={() => setDrawer("project")} className="ros-mini-project-item">
-                          <span>+ Tạo đề tài đầu tiên</span>
-                        </button>
-                      )}
-                    </div>
+                  <div className="text-[10px] text-[var(--text-muted)]">
+                    {primaryTask ? (primaryTask.is_overdue ? "Quá hạn" : primaryTask.priority) : "Mở bảng nhiệm vụ"}
                   </div>
                 </div>
-              </div>
+              </Link>
             </div>
 
-            {/* Column 3: Recent Inbox & Supervisor / Workspace */}
-            <div className="ros-branch-col">
-              <div className="ros-col-heading">
-                <strong>Thông báo &amp; Phản biện</strong>
-                <span>{unread ? `${unread.length} chưa đọc` : "Đã đọc hết"}</span>
-              </div>
-
-              <div className="ros-branch-stack">
-                {recentNotifications.slice(0, 2).map((n) => (
-                  <div key={n.id} className="ros-wired-item">
-                    <svg className="ros-elbow-svg" viewBox="0 0 28 36" aria-hidden="true">
-                      <path d="M 4 0 V 14 Q 4 22 12 22 H 28" fill="none" stroke="currentColor" strokeWidth="1.25" />
-                      <circle cx="26" cy="22" r="2.2" fill="currentColor" />
-                    </svg>
-                    <Link to="/notifications" className="ros-node-pill">
-                      <span className="ros-inbox-dot" data-unread={!n.read_at} />
-                      <span className="truncate">{n.title}</span>
-                    </Link>
+            <div className="ehr-slot-c2">
+              <Link
+                to={secondaryTask ? `/tasks?project=${encodeURIComponent(secondaryTask.project_id)}` : "/tasks"}
+                className="ehr-pill-node ehr-pill-blue-icon"
+              >
+                <span className="ehr-node-badge ehr-badge-mint"><MaterialIcon name="check" size={14} /></span>
+                <div className="min-w-0">
+                  <div className="text-xs font-semibold truncate">
+                    {secondaryTask ? secondaryTask.title : "Sẵn sàng nhận đầu việc"}
                   </div>
-                ))}
-                {recentNotifications.length === 0 && (
-                  <div className="ros-wired-item">
-                    <svg className="ros-elbow-svg" viewBox="0 0 28 36" aria-hidden="true">
-                      <path d="M 4 0 V 14 Q 4 22 12 22 H 28" fill="none" stroke="currentColor" strokeWidth="1.25" />
-                      <circle cx="26" cy="22" r="2.2" fill="currentColor" />
-                    </svg>
-                    <Link to="/notifications" className="ros-node-pill ros-node-pill-muted">
-                      <span className="ros-pill-icon"><MaterialIcon name="notifications" size={13} /></span>
-                      <span>Hộp thư gọn gàng</span>
-                    </Link>
-                  </div>
-                )}
-
-                <div className="ros-wired-item ros-wired-card">
-                  <svg className="ros-elbow-svg" viewBox="0 0 28 56" aria-hidden="true">
-                    <path d="M 4 0 V 26 Q 4 34 12 34 H 28" fill="none" stroke="currentColor" strokeWidth="1.25" />
-                    <circle cx="26" cy="34" r="2.4" fill="#E23D8B" />
-                  </svg>
-                  <div className="ros-metric-card">
-                    <div className="ros-metric-card-head">
-                      <strong>Truy cập nhanh</strong>
-                      <span className="ros-metric-card-sub">M01–M05</span>
-                    </div>
-                    <div className="ros-quick-grid">
-                      <Link to="/library" className="ros-quick-tile">Thư viện DOI</Link>
-                      <Link to="/workspace" className="ros-quick-tile">Notebook &amp; GVHD</Link>
-                      <Link to="/tasks" className="ros-quick-tile">Bảng nhiệm vụ</Link>
-                      <Link to="/calendar" className="ros-quick-tile">Lịch &amp; Biên bản</Link>
-                    </div>
+                  <div className="text-[10px] text-[var(--text-muted)]">
+                    {secondaryTask?.due_at ? shortDay(secondaryTask.due_at) : "M03 · Tasks"}
                   </div>
                 </div>
-              </div>
+              </Link>
             </div>
           </div>
 
-          {/* Bottom Scrubber / Module Dock */}
-          <div className="ros-bottom-scrubber">
-            <div className="ros-scrubber-left">
-              <span className="text-[11px] font-medium text-[var(--text-muted)]">Phân hệ:</span>
-              {MODULE_TABS.slice(1).map((m) => (
-                <Link key={m.code} to={m.to} className="ros-scrubber-item">
-                  <span>{m.code}</span>
-                </Link>
-              ))}
+          {/* Right Vertical Time Axis */}
+          <div className="ehr-right-time-axis" aria-hidden="true">
+            <span>{today.getFullYear()}</span>
+            <span>Hôm nay</span>
+            <span>Tuần này</span>
+            <span>7 ngày</span>
+            <span>Cột mốc</span>
+          </div>
+
+          {/* Floating Bottom-Left Mini-Map + Quick Controls */}
+          <div className="ehr-minimap-dock">
+            <div className="ehr-minimap-box" aria-hidden="true">
+              <span className="ehr-mm-dot" style={{ left: "18%", top: "28%" }} />
+              <span className="ehr-mm-dot" style={{ left: "42%", top: "45%" }} />
+              <span className="ehr-mm-dot ehr-mm-active" style={{ left: "66%", top: "36%" }} />
+              <span className="ehr-mm-dot" style={{ left: "34%", top: "74%" }} />
+              <span className="ehr-mm-dot" style={{ left: "78%", top: "70%" }} />
             </div>
-            <div className="ros-scrubber-active-pill">
-              <Link to="/library">Thư viện</Link>
-              <Link to="/workspace">Tài nguyên</Link>
-              <Link to="/tasks">Nhiệm vụ</Link>
-              <Link to="/calendar">Lịch họp</Link>
-              <Link to="/notifications">Hộp thư</Link>
+            <div className="ehr-minimap-tools">
+              <Link to="/calendar" title="Lịch họp"><MaterialIcon name="calendar" size={14} /></Link>
+              <button type="button" onClick={() => setDrawer("project")} title="Tạo đề tài" className="ehr-mm-blue">
+                <MaterialIcon name="add" size={14} />
+              </button>
+              <Link to="/library" title="Thư viện"><MaterialIcon name="library" size={14} /></Link>
             </div>
           </div>
         </section>
+      </div>
 
       <section className="folio-projects" aria-labelledby="project-title">
         <div className="folio-projects-heading">

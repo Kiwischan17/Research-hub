@@ -398,3 +398,95 @@
 [data-theme="dark"] .ros-elbow-svg { color: rgba(246,251,250,0.34); }
 .ros-wired-card .ros-elbow-svg { height: 56px; }
 .ros-wired-item > a, .ros-wired-item > .ros-metric-card { flex: 1; min-width: 0; }
+
+
+/* EHR-Style Spatial Node-Graph Overview */
+.ehr-board { display: grid; gap: 18px; max-width: 1480px; margin: 0 auto; }
+.ehr-top-strip { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+.ehr-filter-row, .ehr-top-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.ehr-top-pill { padding: 7px 14px; border-radius: 999px; border: 1px solid var(--folio-rule); background: var(--surface-elevated); color: var(--text-muted); font-size: 12px; font-weight: 500; transition: all .15s; }
+.ehr-top-pill:hover { border-color: var(--action); color: var(--text); }
+.ehr-top-pill[data-active="true"] { background: #151525; color: #F6FBFA; border-color: #151525; font-weight: 600; }
+.ehr-pill-primary { background: #2A28AD; color: #F6FBFA; border-color: #2A28AD; }
+
+.ehr-workspace { display: grid; grid-template-columns: 235px minmax(0, 1fr); gap: 20px; align-items: start; }
+.ehr-left-rail { display: grid; gap: 12px; }
+.ehr-focus-dark-card { padding: 18px; border-radius: 18px; background: #151525; color: #F6FBFA; display: grid; gap: 12px; }
+.ehr-focus-top { display: flex; align-items: center; justify-content: space-between; }
+.ehr-tag-translucent { font-size: 10px; padding: 3px 9px; border-radius: 999px; background: rgba(246,251,250,0.14); }
+.ehr-circle-btn-light { width: 28px; height: 28px; border-radius: 999px; background: #F6FBFA; color: #151525; border: none; display: inline-flex; align-items: center; justify-content: center; }
+.ehr-focus-title { font-family: var(--font-display); font-size: 24px; line-height: 1.12; margin: 0; font-weight: 600; }
+.ehr-focus-meta { font-size: 11px; color: rgba(246,251,250,0.72); }
+
+.ehr-rail-members { display: grid; gap: 7px; }
+.ehr-rail-label { display: flex; align-items: center; justify-content: space-between; font-size: 11px; font-weight: 600; color: var(--text-muted); padding: 4px 2px; }
+.ehr-rail-add { border: none; background: transparent; color: var(--action); font-size: 11px; font-weight: 600; }
+.ehr-member-pill { display: flex; align-items: center; gap: 9px; padding: 8px 10px; border-radius: 14px; background: var(--surface-elevated); border: 1px solid var(--folio-rule); }
+.ehr-member-avatar { width: 28px; height: 28px; border-radius: 999px; display: inline-flex; align-items: center; justify-content: center; font-size: 10px; font-weight: 700; color: #F6FBFA; flex-shrink: 0; background: #2A28AD; }
+.ehr-member-avatar[data-tone="1"] { background: #1E7A52; }
+.ehr-member-avatar[data-tone="2"] { background: #E23D8B; }
+.ehr-member-count { font-size: 11px; font-weight: 600; color: var(--text-muted); padding: 2px 7px; border-radius: 999px; background: var(--surface-tint); }
+
+.ehr-blue-note-card { padding: 14px; border-radius: 16px; background: #2A28AD; color: #F6FBFA; display: grid; gap: 16px; transition: transform .18s; }
+.ehr-blue-note-card:hover { transform: translateY(-3px); }
+.ehr-blue-icon { width: 26px; height: 26px; border-radius: 999px; background: rgba(246,251,250,0.18); display: inline-flex; align-items: center; justify-content: center; }
+.ehr-blue-plus { width: 26px; height: 26px; border-radius: 999px; background: #F6FBFA; color: #151525; display: inline-flex; align-items: center; justify-content: center; }
+.ehr-blue-note-card strong { display: block; font-size: 13px; }
+.ehr-blue-note-card small { display: block; font-size: 11px; opacity: 0.8; margin-top: 2px; }
+
+.ehr-graph-stage { position: relative; min-height: 520px; border-radius: 20px; background: var(--surface-elevated); border: 1px solid var(--folio-rule); padding: 22px 58px 72px 22px; overflow: hidden; }
+.ehr-wires-svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 1; }
+.ehr-nodes-grid { position: relative; z-index: 2; display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); grid-template-rows: auto auto auto; gap: 18px 14px; }
+.ehr-slot-a1 { grid-column: 1 / 5; grid-row: 1; }
+.ehr-slot-a2 { grid-column: 5 / 9; grid-row: 1; padding-top: 18px; }
+.ehr-slot-a3 { grid-column: 9 / 13; grid-row: 1; }
+.ehr-slot-b1 { grid-column: 2 / 6; grid-row: 2; }
+.ehr-slot-b2 { grid-column: 6 / 13; grid-row: 2; }
+.ehr-slot-c1 { grid-column: 1 / 6; grid-row: 3; }
+.ehr-slot-c2 { grid-column: 6 / 11; grid-row: 3; }
+
+.ehr-pill-node { display: flex; align-items: center; gap: 10px; padding: 9px 14px 9px 9px; border-radius: 999px; background: var(--surface); border: 1px solid var(--folio-rule); color: var(--text); box-shadow: 0 6px 18px rgba(21,21,37,0.05); transition: transform .16s, border-color .16s; }
+.ehr-pill-node:hover { transform: translateY(-2px); border-color: #2A28AD; }
+.ehr-node-badge { width: 30px; height: 30px; border-radius: 999px; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
+.ehr-badge-soft { background: var(--surface-tint); color: var(--text); }
+.ehr-badge-navy { background: #2A28AD; color: #F6FBFA; }
+.ehr-badge-mint { background: #5DEA90; color: #151525; }
+.ehr-node-time { margin-left: auto; font-size: 10px; font-weight: 600; color: var(--text-muted); flex-shrink: 0; }
+
+.ehr-spark-node { display: grid; gap: 8px; padding: 14px; border-radius: 18px; background: var(--surface); border: 1px solid var(--folio-rule); color: var(--text); box-shadow: 0 8px 22px rgba(21,21,37,0.06); transition: transform .16s, border-color .16s; }
+.ehr-spark-node:hover { transform: translateY(-2px); border-color: #2A28AD; }
+.ehr-spark-head { display: flex; align-items: center; gap: 9px; }
+.ehr-spark-pct { font-weight: 700; font-size: 14px; color: #2A28AD; font-variant-numeric: tabular-nums; }
+.ehr-spark-svg { width: 100%; height: 48px; }
+
+.ehr-focal-cluster { display: grid; grid-template-columns: 1.2fr 0.9fr; gap: 10px; align-items: stretch; }
+.ehr-cluster-blue { padding: 16px; border-radius: 18px; background: #2A28AD; color: #F6FBFA; display: flex; flex-direction: column; justify-content: space-between; box-shadow: 0 14px 28px rgba(42,40,173,0.24); }
+.ehr-cluster-chip { font-size: 10px; padding: 3px 8px; border-radius: 999px; background: rgba(246,251,250,0.18); }
+.ehr-cluster-arrow { width: 26px; height: 26px; border-radius: 999px; background: #F6FBFA; color: #151525; display: inline-flex; align-items: center; justify-content: center; }
+.ehr-cluster-icons { display: flex; gap: 6px; margin-top: 12px; }
+.ehr-cluster-icons a { width: 28px; height: 28px; border-radius: 999px; background: rgba(246,251,250,0.16); color: #F6FBFA; display: inline-flex; align-items: center; justify-content: center; }
+.ehr-cluster-icons a:hover { background: #5DEA90; color: #151525; }
+
+.ehr-cluster-stack { display: grid; gap: 8px; }
+.ehr-mini-dark-card { padding: 12px; border-radius: 16px; background: #151525; color: #F6FBFA; display: grid; gap: 2px; transition: transform .16s; }
+.ehr-mini-dark-card:hover { transform: translateY(-2px); }
+.ehr-mini-dark-tilt { background: #222174; }
+
+.ehr-right-time-axis { position: absolute; right: 14px; top: 24px; bottom: 72px; display: flex; flex-direction: column; justify-content: space-between; font-size: 10px; color: var(--text-muted); text-align: right; z-index: 2; }
+
+.ehr-minimap-dock { position: absolute; left: 18px; bottom: 14px; z-index: 3; display: flex; align-items: center; gap: 8px; }
+.ehr-minimap-box { position: relative; width: 132px; height: 48px; border-radius: 12px; background: rgba(21,21,37,0.88); backdrop-filter: blur(6px); }
+.ehr-mm-dot { position: absolute; width: 6px; height: 6px; border-radius: 999px; background: rgba(246,251,250,0.45); }
+.ehr-mm-active { background: #5DEA90; box-shadow: 0 0 0 3px rgba(93,234,144,0.3); }
+.ehr-minimap-tools { display: flex; flex-direction: column; gap: 4px; }
+.ehr-minimap-tools a, .ehr-minimap-tools button { width: 24px; height: 24px; border-radius: 999px; background: #151525; color: #F6FBFA; border: none; display: inline-flex; align-items: center; justify-content: center; }
+.ehr-minimap-tools .ehr-mm-blue { background: #2A28AD; }
+
+@media (max-width: 1080px) {
+  .ehr-workspace { grid-template-columns: 1fr; }
+  .ehr-wires-svg, .ehr-right-time-axis, .ehr-minimap-dock { display: none; }
+  .ehr-graph-stage { padding: 16px; min-height: auto; }
+  .ehr-nodes-grid { grid-template-columns: 1fr; }
+  .ehr-slot-a1, .ehr-slot-a2, .ehr-slot-a3, .ehr-slot-b1, .ehr-slot-b2, .ehr-slot-c1, .ehr-slot-c2 { grid-column: 1 / -1; grid-row: auto; padding-top: 0; }
+  .ehr-focal-cluster { grid-template-columns: 1fr; }
+}
