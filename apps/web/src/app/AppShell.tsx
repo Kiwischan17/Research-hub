@@ -87,7 +87,7 @@ export function AppShell() {
       </div>
     </header>
     {signOutError&&<p className="folio-global-error" role="alert">Chưa đăng xuất được. Hãy thử lại.</p>}
-    <nav className="folio-nav" aria-label="Điều hướng chính">{NAV.map(i=><Link to={i.to} key={i.to} className="folio-book-tab" aria-current={i.to===location.pathname?"page":undefined}><span className="folio-tab-code">{i.code}</span><MaterialIcon name={i.icon} size={18}/><span>{i.label}</span></Link>)}</nav>
+    {!home && <nav className="folio-nav" aria-label="Điều hướng chính">{NAV.map(i=><Link to={i.to} key={i.to} className="folio-book-tab" aria-current={i.to===location.pathname?"page":undefined}><span className="folio-tab-code">{i.code}</span><MaterialIcon name={i.icon} size={18}/><span>{i.label}</span></Link>)}</nav>}
     <main className="folio-canvas"><Outlet/></main>
     <dialog ref={dialog} className="folio-command" onCancel={e=>{e.preventDefault();setSearchOpen(false)}} onClick={e=>{if(e.target===dialog.current)setSearchOpen(false)}}>
       <form onSubmit={submit} className="folio-command-search"><MaterialIcon name="search"/><input ref={input} aria-label="Từ khóa tìm kiếm" placeholder="Tìm tài liệu, đề tài, nhiệm vụ…" value={term} onChange={e=>setTerm(e.target.value)}/><button type="button" onClick={()=>setSearchOpen(false)} aria-label="Đóng tìm kiếm"><MaterialIcon name="close"/></button></form>
