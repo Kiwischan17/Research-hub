@@ -203,7 +203,6 @@ export function SystemCorePage() {
     .filter((t) => !t.due_at || new Date(t.due_at).getTime() <= horizonLimit)
     .sort((a, b) => (a.due_at ? new Date(a.due_at).getTime() : Infinity) - (b.due_at ? new Date(b.due_at).getTime() : Infinity));
 
-  const tasksToday = openTasks.filter((t) => t.due_at && new Date(t.due_at).getTime() < dayEnd);
   const allEvents = eventQueries.flatMap((q) => q.data ?? []);
   const eventsToday = allEvents.filter((v) => new Date(v.start_at).getTime() < dayEnd && new Date(v.end_at).getTime() >= dayStart);
   const firstEvent = eventsToday[0] ?? allEvents[0] ?? null;
@@ -258,30 +257,21 @@ export function SystemCorePage() {
         };
       };
 
-      const anchor = box("anchor");
-      const lib = box("lib");
-      const cal = box("cal");
-      const inboxNode = box("inbox");
-      const resourcesNode = box("resources");
-      const tasksNode = box("tasks");
-      const feedbackNode = box("feedback");
+      const s1 = box("s1");
+      const s2 = box("s2");
+      const s3 = box("s3");
+      const s4 = box("s4");
 
       const next: typeof wires.edges = [];
-      const hCurve = (id: string, x1: number, y1: number, x2: number, y2: number, color: string) => {
-        const dx = (x2 - x1) * 0.5;
-        next.push({ id, d: `M ${x1} ${y1} C ${x1 + dx} ${y1}, ${x2 - dx} ${y2}, ${x2} ${y2}`, color, x1, y1, x2, y2 });
-      };
-      const vCurve = (id: string, x1: number, y1: number, x2: number, y2: number, color: string) => {
-        const dy = (y2 - y1) * 0.52;
-        next.push({ id, d: `M ${x1} ${y1} C ${x1} ${y1 + dy}, ${x2} ${y2 - dy}, ${x2} ${y2}`, color, x1, y1, x2, y2 });
+      const diagCurve = (id: string, x1: number, y1: number, x2: number, y2: number, color: string) => {
+        const dx = (x2 - x1) * 0.45;
+        const dy = (y2 - y1) * 0.15;
+        next.push({ id, d: `M ${x1} ${y1} C ${x1 + dx} ${y1 + dy}, ${x2 - dx} ${y2 - dy}, ${x2} ${y2}`, color, x1, y1, x2, y2 });
       };
 
-      if (anchor && lib) vCurve("anchor-lib", anchor.cx - 40, anchor.t, lib.cx, lib.b, "rgba(42,40,173,0.45)");
-      if (anchor && cal) vCurve("anchor-cal", anchor.cx, anchor.t, cal.cx, cal.b, "rgba(21,21,37,0.28)");
-      if (anchor && inboxNode) vCurve("anchor-inbox", anchor.cx + 45, anchor.t, inboxNode.cx, inboxNode.b, "#E23D8B");
-      if (anchor && resourcesNode) hCurve("anchor-resources", anchor.l, anchor.cy, resourcesNode.r, resourcesNode.cy, "#2A28AD");
-      if (anchor && tasksNode) vCurve("anchor-tasks", anchor.cx - 24, anchor.b, tasksNode.cx, tasksNode.t, "#2A28AD");
-      if (anchor && feedbackNode) vCurve("anchor-feedback", anchor.cx + 36, anchor.b, feedbackNode.cx, feedbackNode.t, "#E23D8B");
+      if (s1 && s2) diagCurve("river-1-2", s1.cx, s1.cy, s2.cx, s2.cy, "#2A28AD");
+      if (s2 && s3) diagCurve("river-2-3", s2.cx, s2.cy, s3.cx, s3.cy, "#1E7A52");
+      if (s3 && s4) diagCurve("river-3-4", s3.cx, s3.cy, s4.cx, s4.cy, "#E23D8B");
 
       setWires({ w: sr.width, h: sr.height, edges: next });
     };
@@ -292,45 +282,57 @@ export function SystemCorePage() {
     return () => ro.disconnect();
   }, [activeId, pov, horizon, visibleResources.length, horizonTasks.length, feedbackIssues.length]);
 
-  const sparkData = [
-    Math.max(14, Math.min(92, completionPct > 0 ? completionPct - 16 : 24)),
-    Math.max(18, Math.min(95, completionPct > 0 ? completionPct - 6 : 36)),
-    Math.max(22, Math.min(96, completionPct > 0 ? completionPct - 10 : 30)),
-    Math.max(20, Math.min(98, completionPct > 0 ? completionPct + 5 : 48)),
-    Math.max(26, Math.min(100, completionPct > 0 ? completionPct : 42)),
-  ];
-  const sparkPath = `M 0 ${44 - sparkData[0] * 0.35} Q 22 ${44 - sparkData[1] * 0.35}, 42 ${44 - sparkData[1] * 0.35} T 84 ${44 - sparkData[2] * 0.35} T 126 ${44 - sparkData[3] * 0.35} T 168 ${44 - sparkData[4] * 0.35}`;
-  const sparkArea = `${sparkPath} L 168 48 L 0 48 Z`;
+  const hasTaskData = totalTasksCount > 0;
+  const sparkData = hasTaskData
+    ? [
+        Math.max(12, completionPct - 18),
+        Math.max(18, completionPct - 8),
+        Math.max(15, completionPct - 12),
+        Math.max(22, completionPct + 4),
+        completionPct,
+      ]
+    : [];
+  const sparkPath = hasTaskData
+    ? `M 0 ${38 - sparkData[0] * 0.3} Q 22 ${38 - sparkData[1] * 0.3}, 42 ${38 - sparkData[1] * 0.3} T 84 ${38 - sparkData[2] * 0.3} T 126 ${38 - sparkData[3] * 0.3} T 168 ${38 - sparkData[4] * 0.3}`
+    : "";
 
   return (
-    <div className="spatial-board">
-      {/* Top Bar: Pinned Project Quick-Switch + Role Context + Dedicated Project Manager Button */}
-      <div className="spatial-topbar">
-        <div className="spatial-pinned-strip" aria-label="Đề tài ghim">
-          <span className="spatial-strip-label">Trọng tâm:</span>
+    <div className="river-shell">
+      {/* Quiet Top Bar: Pinned Selector + Marginalia Module Links + Project Manager */}
+      <header className="river-topbar">
+        <div className="river-pinned-row" aria-label="Đề tài trọng tâm">
+          <span className="river-kicker">Trọng tâm</span>
           {(pinnedProjects.length > 0 ? pinnedProjects : projectList).slice(0, 4).map((p) => (
             <button
               key={p.id}
               type="button"
               onClick={() => setSelectedProject(p)}
-              className="spatial-pill-btn"
+              className="river-project-tab"
               data-active={activeId === p.id}
             >
-              <span>{p.title}</span>
+              {p.title}
             </button>
           ))}
-          {projectList.length === 0 && (
-            <span className="text-xs text-[var(--text-muted)]">Chưa có đề tài — mở Quản lý dự án để khởi tạo</span>
-          )}
         </div>
 
-        <div className="spatial-top-actions">
-          <button type="button" onClick={() => setDrawer("manage")} className="spatial-manage-btn">
-            <MaterialIcon name="folder" size={15} />
-            <span>Quản lý dự án ({projectList.length})</span>
+        <div className="river-marginalia-nav">
+          <Link to={`/library${pq}`} className="river-margin-link">
+            Thư viện ({papers.length})
+          </Link>
+          <span aria-hidden="true">·</span>
+          <Link to={`/calendar${pq}`} className="river-margin-link">
+            {firstEvent ? firstEvent.title : `Lịch (${eventsToday.length})`}
+          </Link>
+          <span aria-hidden="true">·</span>
+          <Link to="/notifications" className="river-margin-link">
+            Hộp thư ({unread.length})
+          </Link>
+          <button type="button" onClick={() => setDrawer("manage")} className="river-manage-pill">
+            <MaterialIcon name="folder" size={14} />
+            <span>Quản lý dự án</span>
           </button>
         </div>
-      </div>
+      </header>
 
       {feedback && (
         <div className="folio-feedback" role="status">
@@ -341,34 +343,45 @@ export function SystemCorePage() {
         </div>
       )}
 
-      {/* Main Spatial Canvas: Left POV Rail + Connected Spatial Graph */}
-      <div className="spatial-workspace">
-        <aside className="spatial-left-rail">
-          {/* Dark User & Character Focus Card */}
-          <div className="spatial-user-card">
-            <div className="spatial-user-art" aria-hidden="true">
-              {/* Mathematical Surrealism Geometric Researcher Character SVG */}
-              <svg viewBox="0 0 88 88" className="w-16 h-16">
-                <circle cx="44" cy="44" r="38" fill="none" stroke="#5DEA90" strokeOpacity="0.35" strokeWidth="1" strokeDasharray="3 3" />
-                <ellipse cx="44" cy="44" rx="34" ry="14" transform="rotate(-18 44 44)" fill="none" stroke="#2A28AD" strokeWidth="1.5" />
-                <circle cx="44" cy="31" r="11" fill="#FBF09E" />
-                <path d="M24 68 C24 52, 64 52, 64 68" fill="#E23D8B" />
-                <circle cx="71" cy="28" r="3.5" fill="#5DEA90" />
+      {/* Open Editorial Canvas: River Monograph Structure + Orbital Astrolabe Art */}
+      <section ref={stageRef} className="river-canvas" aria-label="Dòng chảy không gian nghiên cứu">
+        {/* Orbital Astrolabe SVG Backdrop (Mathematical Surrealism) */}
+        <svg className="river-astrolabe-svg" viewBox="0 0 1200 620" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+          <ellipse cx="640" cy="310" rx="460" ry="175" transform="rotate(-14 640 310)" fill="none" stroke="rgba(42,40,173,0.10)" strokeWidth="1" />
+          <ellipse cx="640" cy="310" rx="310" ry="118" transform="rotate(-14 640 310)" fill="none" stroke="rgba(93,234,144,0.22)" strokeWidth="1" strokeDasharray="5 6" />
+          <circle cx="640" cy="310" r="240" fill="none" stroke="rgba(21,21,37,0.05)" strokeWidth="1" />
+          {/* Orbital celestial ticks */}
+          <circle cx="218" cy="402" r="3" fill="#E23D8B" fillOpacity="0.55" />
+          <circle cx="1062" cy="218" r="3.5" fill="#5DEA90" fillOpacity="0.8" />
+        </svg>
+
+        {/* Primary Diagonal Bezier River */}
+        <svg key={`${activeId}-${pov}-${horizon}`} className="river-wires-svg" viewBox={`0 0 ${wires.w} ${wires.h}`} aria-hidden="true">
+          {wires.edges.map((edge) => (
+            <path key={edge.id} d={edge.d} fill="none" stroke={edge.color} strokeWidth="1.75" className="river-wire-anim" />
+          ))}
+        </svg>
+
+        <div className="river-composition">
+          {/* Left Floating Margin: User Character + POV Tabs + Council (No Boxes) */}
+          <aside className="river-margin-col">
+            <div className="river-user-lockup">
+              <svg viewBox="0 0 72 72" className="w-14 h-14 shrink-0" aria-hidden="true">
+                <circle cx="36" cy="36" r="32" fill="none" stroke="#2A28AD" strokeWidth="1.2" strokeDasharray="3 4" />
+                <ellipse cx="36" cy="36" rx="28" ry="11" transform="rotate(-18 36 36)" fill="none" stroke="#5DEA90" strokeWidth="1.5" />
+                <circle cx="36" cy="26" r="8.5" fill="#151525" />
+                <path d="M20 55 C20 42, 52 42, 52 55" fill="#E23D8B" />
+                <circle cx="58" cy="23" r="3" fill="#FBF09E" stroke="#151525" strokeWidth="1" />
               </svg>
-            </div>
-            <div className="min-w-0">
-              <span className="spatial-user-eyebrow">Nhà nghiên cứu</span>
-              <h1 className="spatial-user-name">{profile.data?.full_name ?? "ResearchOS Member"}</h1>
-              <div className="spatial-user-sub">
-                {activeFocusProject ? `${activeFocusProject.title} · ${roleName(activeFocusProject.my_role)}` : "Chế độ không gian mở"}
+              <div className="min-w-0">
+                <span className="river-eyebrow">Nhà nghiên cứu</span>
+                <div className="font-display text-2xl font-semibold leading-tight truncate">
+                  {profile.data?.full_name ?? "ResearchOS"}
+                </div>
               </div>
             </div>
-          </div>
 
-          {/* Role / Point-of-View Selector */}
-          <div className="spatial-pov-box" role="group" aria-label="Góc nhìn vai trò">
-            <div className="spatial-pov-title">Góc nhìn vai trò</div>
-            <div className="spatial-pov-tabs">
+            <div className="river-pov-strip" role="group" aria-label="Góc nhìn vai trò">
               {(
                 [
                   { id: "lead", label: "Lead" },
@@ -380,270 +393,183 @@ export function SystemCorePage() {
                   key={tab.id}
                   type="button"
                   onClick={() => setPov(tab.id)}
-                  className="spatial-pov-btn"
+                  className="river-pov-tab"
                   data-active={pov === tab.id}
                 >
                   {tab.label}
                 </button>
               ))}
             </div>
-            <p className="spatial-pov-desc">
-              {pov === "lead" && "Ưu tiên điều phối tiến độ nhóm, phân quyền và tài nguyên phản biện."}
-              {pov === "member" && "Tập trung vào đầu việc được giao, tài liệu cần đọc và hạn nộp."}
-              {pov === "supervisor" && "Chỉ hiển thị tài nguyên được chia sẻ GVHD và vấn đề chờ phản hồi."}
+            <p className="river-pov-note">
+              {pov === "lead" && "Điều phối đề tài, tiến độ chung và rà soát phản biện."}
+              {pov === "member" && "Tập trung đầu việc cá nhân, tài liệu đọc và hạn nộp."}
+              {pov === "supervisor" && "Chỉ xem tài nguyên chia sẻ GVHD và vấn đề chờ góp ý."}
             </p>
-          </div>
 
-          {/* Council & Members */}
-          <div className="spatial-members-list">
-            <div className="spatial-rail-head">
-              <span>Hội đồng &amp; Thành viên</span>
-              {activeFocusProject?.my_role === "lead" && (
-                <button type="button" onClick={() => setDrawer("member")} className="spatial-link-btn">
-                  + Mời
-                </button>
-              )}
-            </div>
-            {(focusMembers.data ?? []).slice(0, 4).map((m, idx) => (
-              <div key={m.user_id} className="spatial-member-row">
-                <span className="spatial-member-dot" data-tone={idx % 3}>
-                  {m.full_name.slice(0, 2).toUpperCase()}
-                </span>
-                <div className="min-w-0 flex-1">
-                  <div className="text-xs font-semibold truncate">{m.full_name}</div>
-                  <div className="text-[10px] text-[var(--text-muted)] truncate">{roleName(m.role)}</div>
-                </div>
+            <div className="river-people-strip">
+              <div className="river-people-head">
+                <span>Hội đồng ({focusMembers.data?.length ?? 0})</span>
+                {activeFocusProject?.my_role === "lead" && (
+                  <button type="button" onClick={() => setDrawer("member")} className="river-inline-action">
+                    + Mời
+                  </button>
+                )}
               </div>
-            ))}
-            {(!focusMembers.data || focusMembers.data.length === 0) && (
-              <p className="text-[11px] text-[var(--text-muted)] m-0 px-1">
-                Chọn đề tài ở thanh trên hoặc trong Quản lý dự án để xem thành viên.
-              </p>
+              <div className="river-avatars-row">
+                {(focusMembers.data ?? []).slice(0, 5).map((m, i) => (
+                  <span key={m.user_id} className="river-avatar-dot" data-tone={i % 3} title={`${m.full_name} (${roleName(m.role)})`}>
+                    {m.full_name.slice(0, 2).toUpperCase()}
+                  </span>
+                ))}
+                {(!focusMembers.data || focusMembers.data.length === 0) && (
+                  <span className="text-[11px] text-[var(--text-muted)]">Chưa có thành viên khác</span>
+                )}
+              </div>
+            </div>
+          </aside>
+
+          {/* Station 01 (Upper-Left): Compact Project Anchor (Zero Box) */}
+          <div className="river-station river-pos-1">
+            <span ref={setNodeRef("s1")} className="river-node-orb river-orb-navy">01</span>
+            {activeFocusProject ? (
+              <div className="river-station-content">
+                <div className="river-station-meta">
+                  <span>{pinnedIds.includes(activeId) ? "Dự án đã ghim" : "Dự án trọng tâm"}</span>
+                  <span>·</span>
+                  <span>{roleName(activeFocusProject.my_role)}</span>
+                  <button type="button" onClick={() => togglePinProject(activeFocusProject.id)} className="river-inline-action">
+                    {pinnedIds.includes(activeId) ? "Bỏ ghim" : "Ghim"}
+                  </button>
+                </div>
+                <h1 className="river-hero-title">{activeFocusProject.title}</h1>
+                {activeFocusProject.description && (
+                  <p className="river-station-desc">{activeFocusProject.description}</p>
+                )}
+              </div>
+            ) : (
+              <div className="river-station-content">
+                <span className="river-station-meta">Trang trắng nghiên cứu</span>
+                <h1 className="river-hero-title">Một giả thuyết đang chờ khởi tạo.</h1>
+                <p className="river-station-desc">Tạo đề tài đầu tiên để kết nối tài liệu, dữ liệu và lộ trình thực nghiệm.</p>
+                <button type="button" onClick={() => setDrawer("project")} className="river-cta-pill">
+                  <MaterialIcon name="add" size={15} />
+                  <span>Khởi tạo đề tài</span>
+                </button>
+              </div>
             )}
           </div>
-        </aside>
 
-        {/* Connected Spatial Editorial Graph */}
-        <section ref={stageRef} className="spatial-stage" aria-label="Không gian liên kết nghiên cứu">
-          {/* Mathematical Surrealism Coordinate Grid & Orbital Backdrop */}
-          <svg className="spatial-backdrop-svg" viewBox="0 0 960 560" preserveAspectRatio="none" aria-hidden="true">
-            <circle cx="580" cy="280" r="210" fill="none" stroke="rgba(42,40,173,0.08)" strokeWidth="1" strokeDasharray="4 6" />
-            <ellipse cx="580" cy="280" rx="340" ry="125" transform="rotate(-11 580 280)" fill="none" stroke="rgba(93,234,144,0.18)" strokeWidth="1.2" />
-          </svg>
-
-          {/* Dynamic Semantic S-Curve Connectors */}
-          <svg key={`${activeId}-${pov}-${horizon}`} className="spatial-wires-svg" viewBox={`0 0 ${wires.w} ${wires.h}`} aria-hidden="true">
-            {wires.edges.map((edge) => (
-              <g key={edge.id}>
-                <path d={edge.d} fill="none" stroke={edge.color} strokeWidth="1.6" className="spatial-wire-draw" />
-                <circle cx={edge.x1} cy={edge.y1} r="3.5" fill={edge.color} />
-                <circle cx={edge.x2} cy={edge.y2} r="4" fill="#5DEA90" stroke="#151525" strokeWidth="1.2" />
-              </g>
-            ))}
-          </svg>
-
-          <div className="spatial-grid">
-            {/* Top Row (Approved): Library DOI · Calendar · Inbox */}
-            <div className="sp-top-1">
-              <Link ref={setNodeRef("lib")} to={`/library${pq}`} className="spatial-pill-node">
-                <span className="spatial-badge spatial-badge-soft"><MaterialIcon name="library" size={14} /></span>
-                <div className="min-w-0">
-                  <div className="text-xs font-semibold truncate">Thư viện DOI</div>
-                  <div className="text-[10px] text-[var(--text-muted)]">{papers.length} ấn phẩm</div>
-                </div>
-                <span className="spatial-code">M01</span>
-              </Link>
-            </div>
-
-            <div className="sp-top-2">
-              <Link ref={setNodeRef("cal")} to={`/calendar${pq}`} className="spatial-pill-node">
-                <span className="spatial-badge spatial-badge-soft"><MaterialIcon name="calendar" size={14} /></span>
-                <div className="min-w-0">
-                  <div className="text-xs font-semibold truncate">
-                    {firstEvent ? firstEvent.title : "Lịch họp nhóm"}
-                  </div>
-                  <div className="text-[10px] text-[var(--text-muted)]">
-                    {firstEvent ? shortDay(firstEvent.start_at) : `${eventsToday.length} hôm nay`}
-                  </div>
-                </div>
-                <span className="spatial-code">M04</span>
-              </Link>
-            </div>
-
-            <div className="sp-top-3">
-              <Link ref={setNodeRef("inbox")} to="/notifications" className="spatial-pill-node">
-                <span className="spatial-badge spatial-badge-navy"><MaterialIcon name="notifications" size={14} /></span>
-                <div className="min-w-0">
-                  <div className="text-xs font-semibold truncate">
-                    {recentNotifications[0]?.title ?? "Hộp thư thông báo"}
-                  </div>
-                  <div className="text-[10px] text-[var(--text-muted)]">
-                    {unread.length > 0 ? `${unread.length} chưa đọc` : "Đã đọc hết"}
-                  </div>
-                </div>
-                <span className="spatial-code">M05</span>
-              </Link>
-            </div>
-
-            {/* Middle Left: Connected Resource Cluster (Papers, Proposals, Data, Notebooks) */}
-            <div className="sp-mid-left">
-              <div ref={setNodeRef("resources")} className="spatial-cluster-card">
-                <div className="spatial-cluster-head">
-                  <strong>Tài nguyên liên kết</strong>
-                  <Link to={`/workspace${pq}`} className="spatial-link-btn">Mở kho →</Link>
-                </div>
-                <div className="spatial-mini-list">
-                  {visibleResources.slice(0, 3).map((r) => (
-                    <Link key={r.id} to={`/workspace${pq}`} className="spatial-mini-row">
-                      <span className="spatial-dot-mint" />
-                      <span className="truncate">{r.title}</span>
-                      <span className="spatial-row-meta">{r.resource_type}</span>
-                    </Link>
-                  ))}
-                  {papers.slice(0, Math.max(0, 3 - visibleResources.length)).map((p) => (
-                    <Link key={p.id} to={`/library${pq}`} className="spatial-mini-row">
-                      <span className="spatial-dot-navy" />
-                      <span className="truncate">{p.title}</span>
-                      <span className="spatial-row-meta">{p.published_year ?? "DOI"}</span>
-                    </Link>
-                  ))}
-                  {visibleResources.length === 0 && papers.length === 0 && (
-                    <Link to={`/workspace${pq}`} className="spatial-mini-row">
-                      <span>+ Thêm báo, thuyết minh, dữ liệu hoặc notebook</span>
-                    </Link>
-                  )}
-                </div>
+          {/* Station 02 (Mid-Left): Connected Resources (Borderless Hairlines) */}
+          <div className="river-station river-pos-2">
+            <span ref={setNodeRef("s2")} className="river-node-orb river-orb-mint">02</span>
+            <div className="river-station-content">
+              <div className="river-station-head">
+                <h2>Tài nguyên &amp; Tài liệu</h2>
+                <Link to={`/workspace${pq}`} className="river-inline-action">Mở kho →</Link>
               </div>
-            </div>
-
-            {/* Middle Right: Focal Pinned Project Anchor */}
-            <div className="sp-mid-center">
-              <div ref={setNodeRef("anchor")} className="spatial-anchor-card">
-                <div className="spatial-anchor-top">
-                  <span className="spatial-anchor-tag">
-                    {activeFocusProject ? (pinnedIds.includes(activeId) ? "Dự án đã ghim" : "Dự án trọng tâm") : "ResearchOS"}
-                  </span>
-                  {activeFocusProject && (
-                    <button
-                      type="button"
-                      onClick={() => togglePinProject(activeFocusProject.id)}
-                      className="spatial-pin-toggle"
-                    >
-                      {pinnedIds.includes(activeId) ? "Đã ghim" : "Ghim dự án"}
-                    </button>
-                  )}
-                </div>
-
-                <h2 className="font-display text-3xl font-semibold m-0 leading-tight">
-                  {activeFocusProject ? activeFocusProject.title : "Khởi tạo đề tài đầu tiên"}
-                </h2>
-                <p className="text-xs opacity-85 m-0 leading-relaxed">
-                  {activeFocusProject?.description ||
-                    "Trung tâm kết nối tài nguyên, nhiệm vụ theo nhịp thời gian và luồng phản hồi của đề tài."}
-                </p>
-
-                <div className="spatial-anchor-metrics">
-                  <Link to={`/tasks${pq}`} className="spatial-anchor-stat">
-                    <strong>{tasksToday.length}</strong>
-                    <span>Hôm nay</span>
+              <div className="river-hairline-rows">
+                {visibleResources.slice(0, 3).map((r) => (
+                  <Link key={r.id} to={`/workspace${pq}`} className="river-row-link">
+                    <span className="truncate">{r.title}</span>
+                    <span className="river-row-tag">{r.resource_type}</span>
                   </Link>
-                  <Link to={`/tasks${pq}`} className="spatial-anchor-stat">
-                    <strong>{completionPct}%</strong>
-                    <span>Hiệu suất</span>
+                ))}
+                {papers.slice(0, Math.max(0, 3 - visibleResources.length)).map((p) => (
+                  <Link key={p.id} to={`/library${pq}`} className="river-row-link">
+                    <span className="truncate">{p.title}</span>
+                    <span className="river-row-tag">{p.published_year ?? "DOI"}</span>
                   </Link>
-                  <Link to={`/workspace${pq}`} className="spatial-anchor-stat">
-                    <strong>{visibleResources.length + papers.length}</strong>
-                    <span>Tài nguyên</span>
+                ))}
+                {visibleResources.length === 0 && papers.length === 0 && (
+                  <Link to={`/library${pq}`} className="river-row-link river-row-muted">
+                    <span>Chưa có báo, thuyết minh hoặc dữ liệu nào</span>
+                    <span className="river-row-tag">+ Thêm</span>
                   </Link>
-                </div>
-              </div>
-            </div>
-
-            {/* Bottom Left: Timeline Tasks + Weekly Sparkline */}
-            <div className="sp-bot-left">
-              <div ref={setNodeRef("tasks")} className="spatial-cluster-card">
-                <div className="spatial-cluster-head">
-                  <strong>Nhiệm vụ theo nhịp</strong>
-                  <div className="spatial-horizon-tabs">
-                    {(
-                      [
-                        { id: "day", label: "Ngày" },
-                        { id: "week", label: "Tuần" },
-                        { id: "month", label: "Tháng" },
-                      ] as const
-                    ).map((h) => (
-                      <button
-                        key={h.id}
-                        type="button"
-                        onClick={() => setHorizon(h.id)}
-                        data-active={horizon === h.id}
-                      >
-                        {h.label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                <svg viewBox="0 0 168 48" className="spatial-spark-svg" aria-hidden="true">
-                  <defs>
-                    <linearGradient id="spatialSpark" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="0%" stopColor="#5DEA90" stopOpacity="0.42" />
-                      <stop offset="100%" stopColor="#5DEA90" stopOpacity="0.02" />
-                    </linearGradient>
-                  </defs>
-                  <path d={sparkArea} fill="url(#spatialSpark)" />
-                  <path d={sparkPath} fill="none" stroke="#2A28AD" strokeWidth="2" strokeLinecap="round" />
-                </svg>
-
-                <div className="spatial-mini-list">
-                  {horizonTasks.slice(0, 3).map((t) => (
-                    <Link key={t.id} to={`/tasks${pq}`} className="spatial-mini-row">
-                      <span className={t.is_overdue ? "spatial-dot-pink" : "spatial-dot-navy"} />
-                      <span className="truncate">{t.title}</span>
-                      <span className="spatial-row-meta">{t.due_at ? shortDay(t.due_at) : t.priority}</span>
-                    </Link>
-                  ))}
-                  {horizonTasks.length === 0 && (
-                    <Link to={`/tasks${pq}`} className="spatial-mini-row">
-                      <span>Không có đầu việc mở trong khung {horizon === "day" ? "hôm nay" : horizon === "week" ? "tuần này" : "tháng này"}</span>
-                    </Link>
-                  )}
-                </div>
-              </div>
-            </div>
-
-            {/* Bottom Right: Feedback & Tagged Updates */}
-            <div className="sp-bot-right">
-              <div ref={setNodeRef("feedback")} className="spatial-cluster-card">
-                <div className="spatial-cluster-head">
-                  <strong>Cập nhật &amp; Chờ Feedback</strong>
-                  <Link to={`/workspace${pq}`} className="spatial-link-btn">Phản biện →</Link>
-                </div>
-                <div className="spatial-mini-list">
-                  {feedbackIssues.slice(0, 2).map((iss) => (
-                    <Link key={iss.id} to={`/workspace${pq}`} className="spatial-mini-row">
-                      <span className="spatial-dot-pink" />
-                      <span className="truncate">{iss.code}: {iss.title}</span>
-                      <span className="spatial-row-meta">{iss.status}</span>
-                    </Link>
-                  ))}
-                  {recentNotifications.slice(0, 2).map((n) => (
-                    <Link key={n.id} to="/notifications" className="spatial-mini-row">
-                      <span className={!n.read_at ? "spatial-dot-pink" : "spatial-dot-mint"} />
-                      <span className="truncate">{n.title}</span>
-                    </Link>
-                  ))}
-                  {feedbackIssues.length === 0 && recentNotifications.length === 0 && (
-                    <Link to={`/workspace${pq}`} className="spatial-mini-row">
-                      <span>Chưa có yêu cầu phản hồi mới</span>
-                    </Link>
-                  )}
-                </div>
+                )}
               </div>
             </div>
           </div>
-        </section>
-      </div>
+
+          {/* Station 03 (Mid-Right): Long Slim Horizon Task Bar + Real-Only Sparkline */}
+          <div className="river-station river-pos-3">
+            <span ref={setNodeRef("s3")} className="river-node-orb river-orb-dark">03</span>
+            <div className="river-station-content">
+              <div className="river-station-head">
+                <h2>Nhiệm vụ</h2>
+                <div className="river-horizon-switch">
+                  {(
+                    [
+                      { id: "day", label: "Ngày" },
+                      { id: "week", label: "Tuần" },
+                      { id: "month", label: "Tháng" },
+                    ] as const
+                  ).map((h) => (
+                    <button key={h.id} type="button" onClick={() => setHorizon(h.id)} data-active={horizon === h.id}>
+                      {h.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {hasTaskData && (
+                <div className="river-progress-strip">
+                  <svg viewBox="0 0 168 42" className="w-28 h-8 shrink-0" aria-hidden="true">
+                    <path d={sparkPath} fill="none" stroke="#2A28AD" strokeWidth="1.75" strokeLinecap="round" />
+                  </svg>
+                  <span className="text-xs font-semibold tabular-nums text-[#2A28AD]">
+                    {doneTasksCount}/{totalTasksCount} hoàn thành ({completionPct}%)
+                  </span>
+                </div>
+              )}
+
+              <div className="river-hairline-rows">
+                {horizonTasks.slice(0, 3).map((t) => (
+                  <Link key={t.id} to={`/tasks${pq}`} className="river-row-link">
+                    <span className="truncate">{t.title}</span>
+                    <span className="river-row-tag">{t.is_overdue ? "Quá hạn" : t.due_at ? shortDay(t.due_at) : t.priority}</span>
+                  </Link>
+                ))}
+                {horizonTasks.length === 0 && (
+                  <Link to={`/tasks${pq}`} className="river-row-link river-row-muted">
+                    <span>Không có việc đến hạn trong khung {horizon === "day" ? "hôm nay" : horizon === "week" ? "tuần này" : "tháng này"}</span>
+                    <span className="river-row-tag">Mở M03</span>
+                  </Link>
+                )}
+              </div>
+            </div>
+          </div>
+
+          {/* Station 04 (Lower-Right Terminus): Feedback & Tagged Updates */}
+          <div className="river-station river-pos-4">
+            <span ref={setNodeRef("s4")} className="river-node-orb river-orb-pink">04</span>
+            <div className="river-station-content">
+              <div className="river-station-head">
+                <h2>Chờ Feedback &amp; Cập nhật</h2>
+                <Link to={`/workspace${pq}`} className="river-inline-action">Phản biện →</Link>
+              </div>
+              <div className="river-hairline-rows">
+                {feedbackIssues.slice(0, 2).map((iss) => (
+                  <Link key={iss.id} to={`/workspace${pq}`} className="river-row-link">
+                    <span className="truncate">{iss.code}: {iss.title}</span>
+                    <span className="river-row-tag">{iss.status}</span>
+                  </Link>
+                ))}
+                {recentNotifications.slice(0, 2).map((n) => (
+                  <Link key={n.id} to="/notifications" className="river-row-link">
+                    <span className="truncate">{n.title}</span>
+                    <span className="river-row-tag">{!n.read_at ? "Mới" : "Đã xem"}</span>
+                  </Link>
+                ))}
+                {feedbackIssues.length === 0 && recentNotifications.length === 0 && (
+                  <Link to={`/workspace${pq}`} className="river-row-link river-row-muted">
+                    <span>Chưa có thảo luận hoặc thông báo chờ phản hồi</span>
+                  </Link>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
 
       {/* Dedicated Project Management Drawer (Moved off main canvas) */}
       <SlideDrawer
