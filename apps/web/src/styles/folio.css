@@ -725,8 +725,8 @@
 .mp-pill-select select { border: none; background: transparent; color: inherit; font-size: 12px; font-weight: 500; outline: none; cursor: pointer; }
 .mp-pill-select select option { background: #181728; color: #F6FBFA; }
 
-.mp-manage-pill { padding: 6px 12px; border-radius: 8px; border: 1px solid rgba(192, 132, 252, 0.35); background: rgba(192, 132, 252, 0.08); color: #E9D5FF; font-size: 12px; font-weight: 500; cursor: pointer; }
-.mp-manage-pill:hover { background: rgba(192, 132, 252, 0.16); }
+.mp-manage-icon-btn { width: 32px; height: 32px; border-radius: 8px; border: 1px solid rgba(192, 132, 252, 0.35); background: rgba(192, 132, 252, 0.08); color: #E9D5FF; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; transition: background .14s, border-color .14s; }
+.mp-manage-icon-btn:hover { background: rgba(192, 132, 252, 0.18); border-color: #C084FC; }
 
 .mp-date-nav { display: inline-flex; align-items: center; gap: 10px; font-size: 12px; color: rgba(246, 251, 250, 0.82); }
 .mp-date-nav button { width: 28px; height: 28px; border-radius: 8px; border: 1px solid rgba(246, 251, 250, 0.14); background: #181728; color: #F6FBFA; font-size: 14px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }

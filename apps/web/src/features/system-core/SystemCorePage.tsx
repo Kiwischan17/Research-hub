@@ -394,8 +394,14 @@ export function SystemCorePage() {
             </select>
           </div>
 
-          <button type="button" onClick={() => setDrawer("manage")} className="mp-manage-pill">
-            <span>Quản lý dự án ({projectList.length})</span>
+          <button
+            type="button"
+            onClick={() => setDrawer("manage")}
+            className="mp-manage-icon-btn"
+            title={`Quản lý dự án (${projectList.length})`}
+            aria-label={`Quản lý dự án (${projectList.length})`}
+          >
+            <MaterialIcon name="add" size={16} />
           </button>
         </div>
 
