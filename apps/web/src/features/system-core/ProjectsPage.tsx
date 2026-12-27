@@ -2,6 +2,7 @@ import { FormEvent, useLayoutEffect, useRef, useState } from "react";
 import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "react-router-dom";
 import { ProjectMember, ProjectSummary, researchApi } from "../../shared/api/client";
+import { DEMO_EVENTS, DEMO_MEMBERS, DEMO_PROJECTS, DEMO_RESOURCES, DEMO_TASKS, DEMO_WORKSPACES } from "../../shared/api/demoData";
 import { MaterialIcon } from "../../shared/ui/MaterialIcon";
 
 type ProjectTab = "projects" | "members" | "resources" | "meetings";
@@ -17,7 +18,18 @@ export function ProjectsPage() {
   const [tab, setTab] = useState<ProjectTab>("projects");
   const [modal, setModal] = useState<ActiveModal>(null);
   const [inviteTab, setInviteTab] = useState<"email" | "link">("email");
+  const [demoMode, setDemoMode] = useState(() => localStorage.getItem("ros-demo-mode") === "1");
   const [feedback, setFeedback] = useState<string | null>(null);
+
+  function toggleDemoMode() {
+    setDemoMode((prev) => {
+      const next = !prev;
+      localStorage.setItem("ros-demo-mode", next ? "1" : "0");
+      setSelectedWsId("all");
+      setSelectedProjectId(null);
+      return next;
+    });
+  }
 
   // Forms
   const [wsName, setWsName] = useState("");
@@ -33,8 +45,8 @@ export function ProjectsPage() {
   const workspaces = useQuery({ queryKey: ["workspaces"], queryFn: researchApi.listWorkspaces, retry: false });
   const projects = useQuery({ queryKey: ["projects"], queryFn: () => researchApi.listProjects(), retry: false });
 
-  const wsList = workspaces.data ?? [];
-  const projectList = projects.data ?? [];
+  const wsList = demoMode ? DEMO_WORKSPACES : workspaces.data ?? [];
+  const projectList = demoMode ? DEMO_PROJECTS : projects.data ?? [];
 
   const activeWsId = selectedWsId === "all" ? (wsList[0]?.id ?? "standalone") : selectedWsId;
   const activeWs = wsList.find((w) => w.id === activeWsId) ?? null;
@@ -49,26 +61,26 @@ export function ProjectsPage() {
   const activeProject: ProjectSummary | null =
     projectList.find((p) => p.id === selectedProjectId) ?? scopedProjects[0] ?? projectList[0] ?? null;
   const activeId = activeProject?.id ?? "";
-  const pq = activeId ? `?project=${activeId}` : "";
+  const pq = activeId && !demoMode ? `?project=${activeId}` : "";
 
   const membersQuery = useQuery({
     queryKey: ["project-members", activeId],
     queryFn: () => researchApi.listProjectMembers(activeId),
-    enabled: Boolean(activeId),
+    enabled: Boolean(activeId) && !demoMode,
     retry: false,
   });
 
   const resourcesQuery = useQuery({
     queryKey: ["resources", activeId],
     queryFn: () => researchApi.listResources(activeId),
-    enabled: Boolean(activeId),
+    enabled: Boolean(activeId) && !demoMode,
     retry: false,
   });
 
   const eventsQuery = useQuery({
     queryKey: ["events", activeId],
     queryFn: () => researchApi.listEvents(activeId),
-    enabled: Boolean(activeId),
+    enabled: Boolean(activeId) && !demoMode,
     retry: false,
   });
 
@@ -76,6 +88,7 @@ export function ProjectsPage() {
     queries: scopedProjects.slice(0, 6).map((p) => ({
       queryKey: ["tasks", p.id],
       queryFn: () => researchApi.listTasks(p.id),
+      enabled: !demoMode,
       retry: false,
     })),
   });
@@ -152,13 +165,13 @@ export function ProjectsPage() {
     inviteMut.mutate({ projectId: targetId, email: memberEmail.trim(), role: memberRole });
   }
 
-  const members = membersQuery.data ?? [];
-  const resources = resourcesQuery.data ?? [];
-  const events = eventsQuery.data ?? [];
+  const members = demoMode ? DEMO_MEMBERS : membersQuery.data ?? [];
+  const resources = demoMode ? DEMO_RESOURCES : resourcesQuery.data ?? [];
+  const events = demoMode ? DEMO_EVENTS : eventsQuery.data ?? [];
   const pendingTasks = scopedProjects
     .slice(0, 6)
     .flatMap((p, idx) =>
-      (taskQueries[idx]?.data ?? [])
+      (demoMode ? (DEMO_TASKS[p.id] ?? []) : (taskQueries[idx]?.data ?? []))
         .filter((t) => t.status !== "done" && t.status !== "cancelled")
         .map((t) => ({ ...t, projectTitle: p.title, projectId: p.id }))
     )
@@ -311,6 +324,15 @@ export function ProjectsPage() {
           </div>
 
           <div className="pm-header-actions">
+            <button
+              type="button"
+              className="mp-demo-btn"
+              data-active={demoMode}
+              onClick={toggleDemoMode}
+              title="Bật/tắt dữ liệu minh họa để test giao diện và tương tác"
+            >
+              {demoMode ? "Đang xem mẫu" : "Xem mẫu"}
+            </button>
             {members.length > 0 && (
               <div className="pm-avatar-stack" aria-label="Thành viên">
                 {members.slice(0, 3).map((m, idx) => (

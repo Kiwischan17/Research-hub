@@ -2,6 +2,7 @@ import { FormEvent, useLayoutEffect, useRef, useState } from "react";
 import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { ProjectMember, ProjectSummary, researchApi } from "../../shared/api/client";
+import { DEMO_ISSUES, DEMO_MILESTONES, DEMO_PAPERS, DEMO_PROJECTS, DEMO_RESOURCES, DEMO_TASKS } from "../../shared/api/demoData";
 import { CopyChip, SlideDrawer, StatusPill } from "../../shared/ui/EditorialPrimitives";
 import { MaterialIcon } from "../../shared/ui/MaterialIcon";
 
@@ -37,7 +38,18 @@ export function SystemCorePage() {
   });
   const [focusedTaskId, setFocusedTaskId] = useState<string | null>(null);
   const [zoom, setZoom] = useState(1);
+  const [demoMode, setDemoMode] = useState(() => localStorage.getItem("ros-demo-mode") === "1");
   const [inspected, setInspected] = useState<InspectorItem | null>(null);
+
+  function toggleDemoMode() {
+    setDemoMode((prev) => {
+      const next = !prev;
+      localStorage.setItem("ros-demo-mode", next ? "1" : "0");
+      setSelectedProject(null);
+      setFocusedTaskId(null);
+      return next;
+    });
+  }
 
   const [wsName, setWsName] = useState("");
   const [wsSlug, setWsSlug] = useState("");
@@ -79,17 +91,17 @@ export function SystemCorePage() {
     retry: false,
   });
   const allProjects = useQuery({ queryKey: ["projects", "all"], queryFn: () => researchApi.listProjects(), retry: false });
-  const projectList = allProjects.data ?? [];
+  const projectList = demoMode ? DEMO_PROJECTS : allProjects.data ?? [];
   const pinnedProjects = projectList.filter((p) => pinnedIds.includes(p.id));
   const activeFocusProject = selectedProject ?? pinnedProjects[0] ?? projectList[0] ?? null;
   const activeId = activeFocusProject?.id ?? "";
-  const pq = activeId ? `?project=${encodeURIComponent(activeId)}` : "";
+  const pq = activeId && !demoMode ? `?project=${encodeURIComponent(activeId)}` : "";
 
   const taskQueries = useQueries({
     queries: projectList.map((p) => ({
       queryKey: ["tasks", p.id],
       queryFn: () => researchApi.listTasks(p.id),
-      enabled: Boolean(profile.data),
+      enabled: Boolean(profile.data) && !demoMode,
       retry: false,
     })),
   });
@@ -97,6 +109,7 @@ export function SystemCorePage() {
     queries: projectList.map((p) => ({
       queryKey: ["milestones", p.id],
       queryFn: () => researchApi.listMilestones(p.id),
+      enabled: !demoMode,
       retry: false,
     })),
   });
@@ -104,25 +117,25 @@ export function SystemCorePage() {
   const focusMembers = useQuery({
     queryKey: ["project-members", activeId],
     queryFn: () => researchApi.listProjectMembers(activeId),
-    enabled: Boolean(activeId),
+    enabled: Boolean(activeId) && !demoMode,
     retry: false,
   });
   const focusResources = useQuery({
     queryKey: ["resources", activeId],
     queryFn: () => researchApi.listResources(activeId),
-    enabled: Boolean(activeId),
+    enabled: Boolean(activeId) && !demoMode,
     retry: false,
   });
   const focusLibrary = useQuery({
     queryKey: ["library", activeId],
     queryFn: () => researchApi.listLibrary(activeId),
-    enabled: Boolean(activeId),
+    enabled: Boolean(activeId) && !demoMode,
     retry: false,
   });
   const focusIssues = useQuery({
     queryKey: ["issues", activeId],
     queryFn: () => researchApi.listIssues(activeId),
-    enabled: Boolean(activeId),
+    enabled: Boolean(activeId) && !demoMode,
     retry: false,
   });
 
@@ -207,11 +220,11 @@ export function SystemCorePage() {
   const rangeEndMs = rangeEnd.getTime() + 86400000 - 1;
 
   const activeIdx = projectList.findIndex((p) => p.id === activeId);
-  const projectTasks = activeIdx >= 0 ? taskQueries[activeIdx]?.data ?? [] : [];
-  const projectMilestones = activeIdx >= 0 ? milestoneQueries[activeIdx]?.data ?? [] : [];
+  const projectTasks = demoMode ? (DEMO_TASKS[activeId] ?? []) : activeIdx >= 0 ? taskQueries[activeIdx]?.data ?? [] : [];
+  const projectMilestones = demoMode ? DEMO_MILESTONES : activeIdx >= 0 ? milestoneQueries[activeIdx]?.data ?? [] : [];
 
   const scopedTasks =
-    pov === "member" && profile.data
+    pov === "member" && profile.data && !demoMode
       ? projectTasks.filter((t) => t.assignee_id === profile.data?.id || t.assignee_id === null)
       : projectTasks;
   const openTasks = scopedTasks.filter((t) => t.status !== "done" && t.status !== "cancelled");
@@ -221,11 +234,11 @@ export function SystemCorePage() {
     .sort((a, b) => (a.due_at ? new Date(a.due_at).getTime() : Infinity) - (b.due_at ? new Date(b.due_at).getTime() : Infinity))
     .slice(0, 5);
 
-  const allResources = focusResources.data ?? [];
+  const allResources = demoMode ? DEMO_RESOURCES : focusResources.data ?? [];
   const visibleResources =
     pov === "supervisor" ? allResources.filter((r) => r.share_scope === "shared_with_supervisor") : allResources;
-  const papers = focusLibrary.data ?? [];
-  const allIssues = focusIssues.data ?? [];
+  const papers = demoMode ? DEMO_PAPERS : focusLibrary.data ?? [];
+  const allIssues = demoMode ? DEMO_ISSUES : focusIssues.data ?? [];
   const feedbackIssues =
     pov === "supervisor"
       ? allIssues.filter((i) => i.status === "waiting_supervisor" || i.status === "discussing")
@@ -425,6 +438,16 @@ export function SystemCorePage() {
           >
             <MaterialIcon name="folder" size={16} />
           </Link>
+
+          <button
+            type="button"
+            className="mp-demo-btn"
+            data-active={demoMode}
+            onClick={toggleDemoMode}
+            title="Bật/tắt dữ liệu minh họa để test giao diện và tương tác"
+          >
+            {demoMode ? "Đang xem mẫu" : "Xem mẫu"}
+          </button>
         </div>
 
         <div className="mp-subbar-right">
