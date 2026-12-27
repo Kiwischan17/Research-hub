@@ -3,6 +3,29 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ResourceItem, researchApi } from "../../shared/api/client";
 import { SlideDrawer, StatusPill } from "../../shared/ui/EditorialPrimitives";
 import { MaterialIcon } from "../../shared/ui/MaterialIcon";
+import bookcaseImg from "../../assets/studio/bookcaseOpen.png";
+import chairDeskImg from "../../assets/studio/chairDesk.png";
+import charFemaleA from "../../assets/studio/character-female-a.png";
+import charFemaleC from "../../assets/studio/character-female-c.png";
+import charMaleA from "../../assets/studio/character-male-a.png";
+import charMaleC from "../../assets/studio/character-male-c.png";
+import computerScreenImg from "../../assets/studio/computerScreen.png";
+import deskImg from "../../assets/studio/desk.png";
+import laptopImg from "../../assets/studio/laptop.png";
+import loungeSofaImg from "../../assets/studio/loungeSofa.png";
+import pottedPlantImg from "../../assets/studio/pottedPlant.png";
+import tableRoundImg from "../../assets/studio/tableRound.png";
+
+const CHAR_SPRITES = [charFemaleA, charMaleA, charFemaleC, charMaleC];
+
+const DESK_SLOTS = [
+  { left: "34%", top: "24%", z: 20 },
+  { left: "53%", top: "36%", z: 30 },
+  { left: "21%", top: "42%", z: 32 },
+  { left: "58%", top: "18%", z: 18 },
+  { left: "16%", top: "26%", z: 16 },
+  { left: "41%", top: "54%", z: 40 },
+];
 
 const SCOPE_LABELS: Record<ResourceItem["share_scope"], string> = {
   project: "Nội bộ đề tài",
@@ -15,15 +38,6 @@ const ROLE_COLORS = [
   { bg: "var(--data-fill)", fg: "var(--data-text)", suit: "#5DEA90" },
   { bg: "var(--review-fill)", fg: "var(--review-text)", suit: "#E23D8B" },
   { bg: "var(--paper-fill)", fg: "var(--paper-text)", suit: "#45214D" },
-];
-
-const DESK_COORDS = [
-  { x: 335, y: 145 },
-  { x: 465, y: 210 },
-  { x: 225, y: 235 },
-  { x: 565, y: 140 },
-  { x: 145, y: 175 },
-  { x: 375, y: 295 },
 ];
 
 type RoomView = "studio" | "files" | "issues" | "supervisor";
@@ -333,88 +347,72 @@ export function WorkspacePage() {
               </div>
             )}
 
-            <svg className="m02-iso-svg" viewBox="0 0 820 500" fill="none" aria-label="Bản đồ 2.5D Studio nghiên cứu">
-              <defs>
-                <filter id="m02Shadow" x="-10%" y="-10%" width="120%" height="130%">
-                  <feDropShadow dx="0" dy="10" stdDeviation="12" floodColor="#151525" floodOpacity="0.08" />
-                </filter>
-              </defs>
+            {/* Layered Pre-rendered 2.5D Studio Scene (Kenney CC0 Assets) */}
+            <div className="m02-scene-box" aria-label="Bản đồ 2.5D Studio nghiên cứu">
+              {/* Layer 1: Raised Architectural Floor Platform */}
+              <svg className="m02-floor-svg" viewBox="0 0 820 500" fill="none" aria-hidden="true">
+                <defs>
+                  <filter id="m02FloorShadow" x="-10%" y="-10%" width="120%" height="130%">
+                    <feDropShadow dx="0" dy="14" stdDeviation="16" floodColor="#151525" floodOpacity="0.09" />
+                  </filter>
+                </defs>
+                <g filter="url(#m02FloorShadow)">
+                  <path d="M410 72 L770 252 L410 432 L50 252 Z" fill="var(--canvas)" stroke="var(--border-subtle)" strokeWidth="1.5" />
+                  <path d="M50 252 L410 432 L410 450 L50 270 Z" fill="var(--border-subtle)" />
+                  <path d="M770 252 L410 432 L410 450 L770 270 Z" fill="var(--surface-muted)" />
+                  <path d="M230 162 L590 342 M320 117 L680 297 M140 207 L500 387" stroke="var(--border-subtle)" strokeWidth="0.9" opacity="0.55" />
+                  <path d="M590 162 L230 342 M500 117 L140 297 M680 207 L320 387" stroke="var(--border-subtle)" strokeWidth="0.9" opacity="0.55" />
+                </g>
+              </svg>
 
-              {/* Layer 1: Raised Floor Platform */}
-              <g filter="url(#m02Shadow)">
-                <path d="M410 74 L760 250 L410 426 L60 250 Z" fill="var(--surface-panel)" stroke="var(--border-subtle)" strokeWidth="1.5" />
-                <path d="M60 250 L410 426 L410 444 L60 268 Z" fill="var(--border-subtle)" />
-                <path d="M760 250 L410 426 L410 444 L760 268 Z" fill="var(--surface-muted)" />
-                <path d="M235 162 L585 338 M322 118 L672 294 M148 206 L498 382" stroke="var(--border-subtle)" strokeWidth="1" opacity="0.7" />
-                <path d="M585 162 L235 338 M498 118 L148 294 M672 206 L322 382" stroke="var(--border-subtle)" strokeWidth="1" opacity="0.7" />
-              </g>
+              {/* Layer 2: Pre-rendered Architecture & Environment Props */}
+              <img src={bookcaseImg} alt="" className="m02-prop" style={{ left: "42%", top: "10%", width: "12%", zIndex: 10 }} />
+              <button
+                type="button"
+                className="m02-prop-btn"
+                style={{ left: "16%", top: "48%", width: "12%", zIndex: 35 }}
+                onClick={() => setInspTab("output")}
+                title="Xem kết quả thảo luận (Output)"
+              >
+                <img src={tableRoundImg} alt="Bàn thảo luận" className="w-full h-auto" />
+              </button>
+              <img src={loungeSofaImg} alt="" className="m02-prop" style={{ left: "58%", top: "55%", width: "15%", zIndex: 45 }} />
+              <img src={pottedPlantImg} alt="" className="m02-prop" style={{ left: "38%", top: "67%", width: "8%", zIndex: 50 }} />
+              <img src={pottedPlantImg} alt="" className="m02-prop" style={{ left: "73%", top: "36%", width: "7.5%", zIndex: 25 }} />
 
-              {/* Layer 2: Back Presentation Screen */}
-              <g transform="translate(155, 118)" className="cursor-pointer" onClick={() => setInspTab("output")}>
-                <polygon points="0,42 120,-18 120,54 0,114" fill="var(--canvas)" stroke="var(--border-input)" strokeWidth="1.5" />
-                <polygon points="8,44 112,-8 112,48 8,100" fill="var(--surface-panel)" />
-                <path d="M20 76 L44 52 L68 58 L98 22" stroke="#2A28AD" strokeWidth="2.5" strokeLinecap="round" />
-                <circle cx="98" cy="22" r="4" fill="#5DEA90" />
-                <line x1="58" y1="86" x2="58" y2="112" stroke="var(--border-input)" strokeWidth="3" />
-                <ellipse cx="58" cy="113" rx="22" ry="9" fill="var(--border-subtle)" />
-              </g>
-
-              {/* Layer 3: Member Desks mapped 1:1 to real project members */}
-              {memberList.slice(0, DESK_COORDS.length).map((m, idx) => {
-                const pos = DESK_COORDS[idx];
-                const palette = ROLE_COLORS[idx % ROLE_COLORS.length];
+              {/* Layer 3: Member Desks (1:1 mapped to real project members) */}
+              {memberList.slice(0, DESK_SLOTS.length).map((m, idx) => {
+                const slot = DESK_SLOTS[idx];
+                const charImg = CHAR_SPRITES[idx % CHAR_SPRITES.length];
                 const isSelected = activeMember?.user_id === m.user_id;
-                const firstName = m.full_name.split(" ").slice(-2).join(" ");
+                const shortName = m.full_name.split(" ").slice(-2).join(" ");
                 return (
-                  <g
+                  <button
                     key={m.user_id}
-                    className="m02-desk-group"
+                    type="button"
+                    className="m02-desk-hotspot"
                     data-selected={isSelected}
-                    transform={`translate(${pos.x}, ${pos.y})`}
+                    style={{ left: slot.left, top: slot.top, zIndex: slot.z }}
                     onClick={() => {
                       setSelectedMemberId(m.user_id);
                       setInspTab("inspector");
                     }}
                   >
-                    <ellipse
-                      className="m02-desk-ring"
-                      cx="46"
-                      cy="56"
-                      rx="68"
-                      ry="34"
-                      fill="none"
-                      stroke={palette.suit}
-                      strokeWidth="2"
-                      strokeDasharray="5 4"
-                    />
-                    <polygon points="0,24 56,-4 104,20 48,48" fill="var(--canvas)" stroke="var(--border-input)" strokeWidth="1.4" />
-                    <polygon points="0,24 48,48 48,55 0,31" fill="var(--border-subtle)" />
-                    <polygon points="48,48 104,20 104,27 48,55" fill="var(--surface-muted)" />
-                    <polygon points="36,12 64,-2 64,18 36,32" fill="#222174" />
-                    <polygon points="39,13 61,2 61,16 39,27" fill="#5DEA90" fillOpacity="0.32" />
-                    <circle cx="24" cy="4" r="11" fill={palette.bg} stroke="var(--text-primary)" strokeWidth="1.2" />
-                    <path d="M13 4 C13 -6, 35 -6, 35 4" fill={palette.suit} />
-                    <rect x="16" y="15" width="16" height="16" rx="6" fill={palette.suit} />
-                    <rect x="4" y="38" width="84" height="18" rx="9" fill="var(--canvas)" stroke="var(--border-subtle)" />
-                    <text x="46" y="50" textAnchor="middle" fill="var(--text-primary)" fontSize="9" fontWeight="600">
-                      {firstName} · {roleLabel(m.role)}
-                    </text>
-                  </g>
+                    <img src={chairDeskImg} alt="" className="m02-sprite-chair" />
+                    <img src={deskImg} alt="" className="m02-sprite-desk" />
+                    <img src={idx % 2 === 0 ? computerScreenImg : laptopImg} alt="" className="m02-sprite-screen" />
+                    <img src={charImg} alt={m.full_name} className="m02-sprite-char" />
+                    <span className="m02-desk-pill" data-role={m.role}>
+                      {shortName} · {roleLabel(m.role)}
+                    </span>
+                  </button>
                 );
               })}
+            </div>
 
-              {/* Layer 4: Ceramic Plant Accent */}
-              <g transform="translate(390, 325)">
-                <ellipse cx="18" cy="36" rx="14" ry="7" fill="var(--border-subtle)" />
-                <rect x="8" y="16" width="20" height="20" rx="5" fill="var(--surface-muted)" stroke="var(--border-input)" />
-                <path d="M18 18 C8 6, 4 0, 14 -6 C18 2, 18 10, 18 18 Z" fill="#5DEA90" />
-                <path d="M18 18 C28 6, 34 2, 24 -8 C18 0, 18 10, 18 18 Z" fill="#21543D" />
-              </g>
-            </svg>
-
-            {memberList.length > DESK_COORDS.length && (
+            {memberList.length > DESK_SLOTS.length && (
               <div className="text-xs text-[var(--text-secondary)] mt-2">
-                Đang hiển thị {DESK_COORDS.length}/{memberList.length} bàn trên sơ đồ; xem đầy đủ ở cột Thành viên bên trái.
+                Đang hiển thị {DESK_SLOTS.length}/{memberList.length} bàn trên sơ đồ; xem đầy đủ ở cột Thành viên bên trái.
               </div>
             )}
           </div>
