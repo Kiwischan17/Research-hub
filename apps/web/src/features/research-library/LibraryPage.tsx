@@ -600,12 +600,9 @@ export function LibraryPage() {
           </div>
         ) : allEntries.length === 0 ? (
           <div className="m01-empty">
-            <svg width="112" height="112" viewBox="0 0 120 120" fill="none" aria-hidden="true">
-              <path d="M26 32L60 16L94 32V88L60 104L26 88V32Z" stroke="var(--text-secondary)" strokeWidth="1.2" />
-              <path d="M26 32L60 48L94 32" stroke="var(--text-secondary)" strokeWidth="1.2" />
-              <path d="M60 48V104" stroke="var(--text-secondary)" strokeWidth="1.2" />
-              <path d="M18 62L52 78L76 66" stroke="var(--action-primary)" strokeWidth="1.3" />
-            </svg>
+            <div className="w-12 h-12 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-panel)] text-[var(--text-secondary)] flex items-center justify-center">
+              <MaterialIcon name="library" size={22} />
+            </div>
             <h2 className="font-display">Chưa có tài liệu nào trong kho lưu trữ</h2>
             <p>Nhập mã DOI để tự động trích xuất thông tin học thuật từ Crossref hoặc thêm tài liệu đầu tiên.</p>
             <button type="button" className="pm-invite-btn" onClick={() => setAddOpen(true)}>
