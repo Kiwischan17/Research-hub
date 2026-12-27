@@ -582,8 +582,7 @@ export function SystemCorePage() {
           )}
         </div>
 
-        {/* Bottom-Left Subtle Caption & Bottom-Right Zoom Pill */}
-        <div className="mp-canvas-note">Dữ liệu thực tế từ đề tài · Bấm node để xem chi tiết</div>
+        {/* Bottom-Right Zoom Pill */}
         <div className="mp-zoom-pill" aria-label="Thu phóng">
           <button type="button" onClick={() => setZoom((z) => Math.max(0.8, +(z - 0.1).toFixed(2)))} aria-label="Thu nhỏ">
             −
