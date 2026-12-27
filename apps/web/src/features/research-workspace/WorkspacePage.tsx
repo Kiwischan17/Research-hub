@@ -535,7 +535,7 @@ export function WorkspacePage() {
             </div>
 
             {/* Studio Zoom & Preset Controls */}
-            <div className="m02-stage-dock" role="toolbar" aria-label="Điều khiển không gian Studio">
+            <div className="m02-zoom-dock" role="toolbar" aria-label="Điều khiển không gian Studio">
               <button type="button" className="m02-dock-pill" onClick={() => setStudioZoom((z) => Math.min(1.75, +(z + 0.15).toFixed(2)))}>+</button>
               <button type="button" className="m02-dock-pill" onClick={() => setStudioZoom((z) => Math.max(0.75, +(z - 0.15).toFixed(2)))}>−</button>
               <button type="button" className="m02-dock-pill" onClick={() => { setStudioZoom(1); setStudioPan({ x: 0, y: 0 }); }}>Reset</button>
@@ -677,21 +677,6 @@ export function WorkspacePage() {
           </div>
         )}
 
-        {/* Bottom Floating Dock */}
-        <div className="m02-stage-dock">
-          <button type="button" className="m02-dock-pill" data-active={room === "studio"} onClick={() => setRoom("studio")}>
-            Studio 2.5D
-          </button>
-          <button type="button" className="m02-dock-pill" data-active={room === "files"} onClick={() => setRoom("files")}>
-            Tệp &amp; Thư mục
-          </button>
-          <button type="button" className="m02-dock-pill" data-active={room === "issues"} onClick={() => setRoom("issues")}>
-            Phản biện
-          </button>
-          <button type="button" className="m02-dock-pill" onClick={() => setDrawer("resource")}>
-            + Tài nguyên
-          </button>
-        </div>
       </section>
 
       {/* Right Inspector */}
