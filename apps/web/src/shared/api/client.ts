@@ -31,7 +31,7 @@ export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise
       const problem = (await response.json()) as ApiProblemDetail;
       message = problem.detail ?? problem.title ?? message;
     } catch {
-      // ignore non-JSON error body
+      // ignore
     }
     throw new Error(message);
   }
@@ -145,6 +145,47 @@ export interface TaskItem {
   is_overdue: boolean;
 }
 
+export interface LibraryEntryItem {
+  id: string;
+  project_id: string;
+  paper_id: string;
+  doi: string | null;
+  title: string;
+  authors: string[];
+  venue: string | null;
+  published_year: number | null;
+  reading_status: "unread" | "reading" | "synthesized";
+  tags: string[];
+  is_pinned: boolean;
+  research_gap: string | null;
+  methodology: string | null;
+  dataset_used: string | null;
+  key_findings: string | null;
+}
+
+export interface NotificationItem {
+  id: string;
+  project_id: string | null;
+  category: "inbox_action" | "update";
+  event_type: string;
+  title: string;
+  body: string | null;
+  target_type: string | null;
+  target_id: string | null;
+  read_at: string | null;
+  resolved_at: string | null;
+  created_at: string;
+}
+
+export interface SearchHit {
+  entity_type: string;
+  entity_id: string;
+  project_id: string | null;
+  title: string;
+  snippet: string;
+  score: number;
+}
+
 export const researchApi = {
   health: () => apiFetch<{ status: string; service: string; version: string }>("/health"),
   getMe: () => apiFetch<UserProfile>("/me"),
@@ -168,6 +209,29 @@ export const researchApi = {
   removeProjectMember: (projectId: string, userId: string) =>
     apiFetch<void>(`/projects/${projectId}/members/${userId}`, { method: "DELETE" }),
 
+  // M01 — Research Library
+  lookupDoi: (projectId: string, doi: string) =>
+    apiFetch<{ doi: string; title: string; authors: string[]; venue: string | null; published_year: number | null; source_url: string }>(
+      `/projects/${projectId}/library/lookup-doi`,
+      { method: "POST", body: JSON.stringify({ doi }) }
+    ),
+  listLibrary: (projectId: string) => apiFetch<LibraryEntryItem[]>(`/projects/${projectId}/library`),
+  addPaperToLibrary: (
+    projectId: string,
+    payload: { doi?: string; title: string; authors?: string[]; venue?: string | null; published_year?: number | null; source_url?: string }
+  ) => apiFetch<LibraryEntryItem>(`/projects/${projectId}/library`, { method: "POST", body: JSON.stringify(payload) }),
+  updateMatrix: (
+    projectId: string,
+    entryId: string,
+    payload: {
+      reading_status?: LibraryEntryItem["reading_status"];
+      research_gap?: string;
+      methodology?: string;
+      dataset_used?: string;
+      key_findings?: string;
+    }
+  ) => apiFetch<LibraryEntryItem>(`/projects/${projectId}/library/${entryId}/matrix`, { method: "PATCH", body: JSON.stringify(payload) }),
+
   // M02 — Research Workspace
   listResources: (projectId: string) => apiFetch<ResourceItem[]>(`/projects/${projectId}/resources`),
   createResource: (
@@ -182,11 +246,6 @@ export const researchApi = {
       parsed_preview?: Record<string, unknown>;
     }
   ) => apiFetch<ResourceItem>(`/projects/${projectId}/resources`, { method: "POST", body: JSON.stringify(payload) }),
-  updateResourceShare: (
-    projectId: string,
-    resourceId: string,
-    payload: { share_scope?: ResourceItem["share_scope"]; is_pinned?: boolean }
-  ) => apiFetch<ResourceItem>(`/projects/${projectId}/resources/${resourceId}/share`, { method: "PATCH", body: JSON.stringify(payload) }),
   listResourceVersions: (projectId: string, resourceId: string) =>
     apiFetch<ResourceVersionItem[]>(`/projects/${projectId}/resources/${resourceId}/versions`),
   listIssues: (projectId: string) => apiFetch<ResearchIssueItem[]>(`/projects/${projectId}/issues`),
@@ -218,14 +277,17 @@ export const researchApi = {
   listTasks: (projectId: string) => apiFetch<TaskItem[]>(`/projects/${projectId}/tasks`),
   createTask: (
     projectId: string,
-    payload: {
-      title: string;
-      priority?: TaskItem["priority"];
-      size?: TaskItem["size"];
-      milestone_id?: string | null;
-      due_at?: string;
-    }
+    payload: { title: string; priority?: TaskItem["priority"]; size?: TaskItem["size"]; milestone_id?: string | null; due_at?: string }
   ) => apiFetch<TaskItem>(`/projects/${projectId}/tasks`, { method: "POST", body: JSON.stringify(payload) }),
   updateTask: (projectId: string, taskId: string, payload: { status?: TaskItem["status"] }) =>
     apiFetch<TaskItem>(`/projects/${projectId}/tasks/${taskId}`, { method: "PATCH", body: JSON.stringify(payload) }),
+
+  // M05 — Notifications
+  listNotifications: (category?: "inbox_action" | "update") =>
+    apiFetch<NotificationItem[]>(`/notifications${category ? `?category=${category}` : ""}`),
+  markNotificationRead: (id: string) => apiFetch<NotificationItem>(`/notifications/${id}/read`, { method: "PATCH" }),
+  resolveNotification: (id: string) => apiFetch<NotificationItem>(`/notifications/${id}/resolve`, { method: "PATCH" }),
+
+  // M06 — Global Search
+  globalSearch: (q: string) => apiFetch<SearchHit[]>(`/search?q=${encodeURIComponent(q)}`),
 };
