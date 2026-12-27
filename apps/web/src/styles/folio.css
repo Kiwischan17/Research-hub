@@ -29,14 +29,14 @@
 .folio-unfold-play{animation:folio-unfold .85s cubic-bezier(.2,.7,.25,1) both;transform-origin:center}
 @keyframes folio-unfold {from{clip-path:inset(0 50% 0 50%);transform:scale(.92)}to{clip-path:inset(0);transform:scale(1)}}
 .folio-login-caption {position:relative;margin-top:auto;padding-top:34px;max-width:560px;z-index:1}
-.folio-login-caption h1{font-family:var(--font-display);font-size:clamp(44px,5.05vw,75px);font-weight:600;line-height:.95;letter-spacing:-.035em;margin:0 0 20px}
+.folio-login-caption h1{font-family:var(--font-display);font-size:clamp(42px,4.8vw,68px);font-weight:600;line-height:1.1;letter-spacing:-.015em;margin:0 0 20px}
 .folio-login-caption h1 em{font-style:italic;color:#FBF09E}
 .folio-login-caption p {color:#F6FBFA;font-size:14px;line-height:1.6;max-width:380px;margin:0}
 .folio-skip{position:absolute;top:33px;right:32px;z-index:4;background:#151525;border:1px solid #F6FBFA80;border-radius:4px;color:#F6FBFA;font-size:11px;padding:9px 12px}
 .folio-login-main{padding:clamp(30px,5vw,88px);display:flex;align-items:center;justify-content:center;position:relative;background:#F6FBFA}
 .folio-login-smallmark{display:none}
 .folio-login-form{width:min(100%,400px);margin:auto}
-.folio-login-form h2{font-family:var(--font-display);font-size:clamp(49px,5vw,78px);font-weight:600;line-height:.89;letter-spacing:-.036em;margin:0 0 24px}
+.folio-login-form h2{font-family:var(--font-display);font-size:clamp(44px,4.6vw,68px);font-weight:600;line-height:1.08;letter-spacing:-.015em;margin:0 0 24px}
 .folio-login-form .folio-muted{font-size:14px;max-width:340px;margin:0 0 43px}
 .folio-login-fields{display:grid;gap:21px}
 .folio-login-fields label{font-size:13px;font-weight:600;display:grid;gap:10px}
@@ -54,7 +54,7 @@
 /* App shell: aligned masthead and real adaptive navigation, not a floating dashboard dock. */
 .folio-shell {min-height:100svh;background:var(--surface);display:grid;grid-template-rows:auto auto 1fr;grid-template-columns:1fr}
 .folio-header {position:relative;z-index:20;display:flex;align-items:center;gap:22px;padding:19px clamp(24px,4.2vw,76px);border-bottom:1px solid var(--folio-rule);background:var(--surface);min-height:72px}
-.folio-brand{font-family:var(--font-display);font-size:32px;letter-spacing:-.05em;line-height:1;font-weight:600;color:var(--text);flex-shrink:0}
+.folio-brand{font-family:var(--font-display);font-size:30px;letter-spacing:-.015em;line-height:1.05;font-weight:600;color:var(--text);flex-shrink:0}
 .folio-context{font-size:12px;white-space:nowrap;color:var(--text-muted);padding-left:20px;border-left:1px solid var(--folio-rule)}
 .folio-search {margin-left:auto;display:flex;align-items:center;gap:10px;color:var(--text-muted);background:transparent;border:1px solid var(--folio-rule);min-height:40px;padding:8px 12px;border-radius:5px;font-size:12px;min-width:220px}
 .folio-search span:nth-child(2){text-align:left;flex:1}
@@ -106,7 +106,7 @@
 .folio-spread{display:grid;grid-template-columns:minmax(0,2.4fr) minmax(255px,1fr);gap:32px;align-items:stretch;min-height:330px}
 .folio-lead-story{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.18fr);position:relative;isolation:isolate;align-items:center;min-height:330px;border-bottom:1px solid var(--folio-rule)}
 .folio-story-copy{position:relative;z-index:2;padding:24px 0 30px}
-.folio-story-copy h1{font-family:var(--font-display);font-weight:600;font-size:clamp(47px,4.6vw,76px);letter-spacing:-.045em;line-height:.90;margin:0 0 27px;color:var(--text)}
+.folio-story-copy h1{font-family:var(--font-display);font-weight:600;font-size:clamp(42px,4.3vw,68px);letter-spacing:-.015em;line-height:1.1;margin:0 0 24px;color:var(--text)}
 .folio-story-copy h1 em{font-weight:600;color:var(--folio-accent)}
 .folio-story-copy p{color:var(--text-muted);font-size:13px;line-height:1.65;max-width:270px;margin:0 20px 24px 0}
 .folio-story-link{display:inline-flex;align-items:center;gap:25px;font-weight:600;font-size:13px;color:var(--action);padding:10px 0;border-bottom:1px solid var(--action)}
@@ -118,7 +118,7 @@
 @keyframes folio-reveal{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:translateY(0)}}
 .folio-agenda{border-left:1px solid var(--folio-rule);padding-left:26px;display:flex;flex-direction:column;min-width:0}
 .folio-section-title{display:flex;align-items:baseline;justify-content:space-between;gap:9px}
-.folio-section-title h2,.folio-projects-heading h2{font-family:var(--font-display);font-size:32px;font-weight:600;letter-spacing:-.025em;line-height:1.05;margin:0}
+.folio-section-title h2,.folio-projects-heading h2{font-family:var(--font-display);font-size:30px;font-weight:600;letter-spacing:-.012em;line-height:1.15;margin:0}
 .folio-section-title a{font-size:12px;color:var(--action);font-weight:600}
 .folio-agenda-hint{font-size:12px;color:var(--text-muted);margin:8px 0 18px}
 .folio-timeline{display:grid;gap:0;flex:1}

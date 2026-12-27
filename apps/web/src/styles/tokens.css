@@ -1,5 +1,11 @@
 @import "tailwindcss";
 
+@theme {
+  --font-sans: "Be Vietnam Pro", system-ui, sans-serif;
+  --font-serif: "Cormorant Garamond", Georgia, serif;
+  --font-mono: "IBM Plex Mono", Consolas, monospace;
+}
+
 :root {
   /* Phase 03 v1.0 Official Brand Tokens — Electric Poetry 2.0 */
   --brand-electric-navy: #2A28AD;
@@ -61,12 +67,23 @@
   --pill-neutral-fg: #C8D0CE;
 }
 
+html,
 body {
   margin: 0;
   background-color: var(--surface);
   color: var(--text);
   font-family: var(--font-functional);
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+button,
+input,
+select,
+textarea {
+  font-family: inherit;
 }
 
 .font-display {
