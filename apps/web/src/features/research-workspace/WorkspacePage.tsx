@@ -30,7 +30,8 @@ export function WorkspacePage() {
 
   useEffect(() => {
     if (!projectId && projects.data && projects.data.length > 0) {
-      setProjectId(projects.data[0].id);
+      const requested = new URLSearchParams(window.location.search).get("project");
+      setProjectId(projects.data.find(p => p.id === requested)?.id ?? projects.data[0].id);
     }
   }, [projects.data, projectId]);
 
@@ -538,3 +539,4 @@ export function WorkspacePage() {
     </div>
   );
 }
+
