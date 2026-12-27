@@ -1,7 +1,10 @@
 import { FormEvent, useState } from "react";
+import { useNavigate } from "react-router-dom";
+import { researchApi } from "../../shared/api/client";
 import { isSupabaseConfigured, supabase } from "../../shared/api/supabase";
 
 export function LoginPage() {
+  const navigate = useNavigate();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [status, setStatus] = useState<string | null>(null);
@@ -10,19 +13,28 @@ export function LoginPage() {
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
     if (!supabase) {
-      setStatus("Chưa cấu hình VITE_SUPABASE_URL / VITE_SUPABASE_PUBLISHABLE_KEY trong .env.");
+      setStatus("Chưa cấu hình VITE_SUPABASE_URL / VITE_SUPABASE_PUBLISHABLE_KEY trong apps/web/.env.");
       return;
     }
     setLoading(true);
     setStatus(null);
     const { error } = await supabase.auth.signInWithPassword({ email, password });
+    if (error) {
+      setLoading(false);
+      setStatus(error.message);
+      return;
+    }
+    try {
+      await researchApi.syncAuth();
+    } catch {
+      // Backend sync will retry on AppShell load
+    }
     setLoading(false);
-    setStatus(error ? error.message : "Đăng nhập thành công.");
+    navigate("/");
   }
 
   return (
     <div style={{ minHeight: "100vh", display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(340px, 1fr))" }}>
-      {/* Left Split — Editorial Split × The Unfolding Book (Surreal Tech) */}
       <section
         style={{
           background: "var(--brand-electric-navy)",
@@ -35,7 +47,7 @@ export function LoginPage() {
         }}
       >
         <div className="font-technical" style={{ fontSize: 12, letterSpacing: "0.08em", color: "var(--brand-electric-yellow)" }}>
-          RESEARCHOS · PHASE 07 FOUNDATION
+          RESEARCHOS · INVITE-ONLY
         </div>
 
         <div style={{ maxWidth: 480 }}>
@@ -57,11 +69,10 @@ export function LoginPage() {
         </div>
 
         <div className="font-technical" style={{ fontSize: 11, color: "var(--brand-digital-mint)" }}>
-          INVITE-ONLY ACCESS · V1.0 INTERNAL
+          V1.0 · INTERNAL RESEARCH WORKSPACE
         </div>
       </section>
 
-      {/* Right Split — Clean Auth Form */}
       <main
         style={{
           background: "var(--surface)",
@@ -132,7 +143,7 @@ export function LoginPage() {
 
           {!isSupabaseConfigured && (
             <p className="font-technical" style={{ fontSize: 11, color: "var(--text-muted)" }}>
-              Chưa cấu hình biến môi trường Supabase trong .env.
+              Chưa cấu hình biến môi trường VITE_SUPABASE_* trong apps/web/.env.
             </p>
           )}
           {status && <p style={{ fontSize: 13, margin: 0 }}>{status}</p>}

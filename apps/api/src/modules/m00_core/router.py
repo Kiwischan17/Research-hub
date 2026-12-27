@@ -1,14 +1,36 @@
+from datetime import datetime, timezone
+from typing import Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from core.security import AuthenticatedUser, get_current_user, get_db_session
-from modules.m00_core.models import Project, ProjectMember, Workspace, WorkspaceMember
+from core.errors import ProblemDetailException
+from core.security import AuthenticatedUser, get_current_user, get_db_session, require_project_role
+from modules.m00_core.models import AuditLog, Project, ProjectMember, User, Workspace, WorkspaceMember
 
 router = APIRouter(tags=["M00 System Core"])
+
+
+class UserProfileOut(BaseModel):
+    id: UUID
+    email: str
+    full_name: str
+    avatar_url: str | None = None
+    is_system_admin: bool
+
+
+class UserSyncIn(BaseModel):
+    full_name: str | None = None
+    avatar_url: str | None = None
+
+
+class WorkspaceCreate(BaseModel):
+    name: str = Field(min_length=2, max_length=120)
+    slug: str = Field(min_length=2, max_length=80, pattern=r"^[a-z0-9-]+$")
+    description: str | None = None
 
 
 class WorkspaceOut(BaseModel):
@@ -16,12 +38,18 @@ class WorkspaceOut(BaseModel):
     name: str
     slug: str
     description: str | None = None
+    my_role: str
+
+
+class WorkspaceMemberAdd(BaseModel):
+    email: str
+    role: Literal["owner", "member"] = "member"
 
 
 class ProjectCreate(BaseModel):
     workspace_id: UUID | None = None
-    title: str
-    slug: str
+    title: str = Field(min_length=2, max_length=160)
+    slug: str = Field(min_length=2, max_length=80, pattern=r"^[a-z0-9-]+$")
     description: str | None = None
 
 
@@ -32,70 +60,248 @@ class ProjectOut(BaseModel):
     slug: str
     description: str | None = None
     status: str
+    my_role: str
 
 
-@router.get("/me")
-def get_me(user: AuthenticatedUser = Depends(get_current_user)) -> dict:
-    return {"user_id": str(user.user_id), "email": user.email}
+class ProjectMemberOut(BaseModel):
+    user_id: UUID
+    email: str
+    full_name: str
+    role: str
+
+
+class ProjectMemberUpsert(BaseModel):
+    email: str
+    role: Literal["lead", "member", "supervisor", "viewer"] = "member"
+
+
+def _ensure_user_row(db: Session, auth_user: AuthenticatedUser, full_name: str | None = None, avatar_url: str | None = None) -> User:
+    user = db.get(User, auth_user.user_id)
+    if user is None:
+        email = auth_user.email or f"{auth_user.user_id}@unknown.local"
+        display = full_name or (email.split("@")[0] if "@" in email else "Researcher")
+        user = User(id=auth_user.user_id, email=email, full_name=display, avatar_url=avatar_url)
+        db.add(user)
+        db.flush()
+    else:
+        if full_name:
+            user.full_name = full_name
+        if avatar_url is not None:
+            user.avatar_url = avatar_url
+    return user
+
+
+def _record_audit(
+    db: Session,
+    actor_id: UUID,
+    action: str,
+    target_type: str,
+    target_id: UUID | None = None,
+    workspace_id: UUID | None = None,
+    project_id: UUID | None = None,
+    metadata: dict | None = None,
+) -> None:
+    db.add(
+        AuditLog(
+            actor_id=actor_id,
+            workspace_id=workspace_id,
+            project_id=project_id,
+            action=action,
+            target_type=target_type,
+            target_id=target_id,
+            metadata_json=metadata or {},
+        )
+    )
+
+
+@router.get("/me", response_model=UserProfileOut)
+def get_me(
+    auth_user: AuthenticatedUser = Depends(get_current_user),
+    db: Session = Depends(get_db_session),
+) -> UserProfileOut:
+    user = _ensure_user_row(db, auth_user)
+    db.commit()
+    db.refresh(user)
+    return UserProfileOut(
+        id=user.id,
+        email=user.email,
+        full_name=user.full_name,
+        avatar_url=user.avatar_url,
+        is_system_admin=user.is_system_admin,
+    )
+
+
+@router.post("/auth/sync", response_model=UserProfileOut)
+def sync_user_profile(
+    body: UserSyncIn,
+    auth_user: AuthenticatedUser = Depends(get_current_user),
+    db: Session = Depends(get_db_session),
+) -> UserProfileOut:
+    user = _ensure_user_row(db, auth_user, full_name=body.full_name, avatar_url=body.avatar_url)
+    db.commit()
+    db.refresh(user)
+    return UserProfileOut(
+        id=user.id,
+        email=user.email,
+        full_name=user.full_name,
+        avatar_url=user.avatar_url,
+        is_system_admin=user.is_system_admin,
+    )
 
 
 @router.get("/workspaces", response_model=list[WorkspaceOut])
 def list_my_workspaces(
-    user: AuthenticatedUser = Depends(get_current_user),
+    auth_user: AuthenticatedUser = Depends(get_current_user),
     db: Session = Depends(get_db_session),
 ) -> list[WorkspaceOut]:
     stmt = (
-        select(Workspace)
+        select(Workspace, WorkspaceMember.role)
         .join(WorkspaceMember, WorkspaceMember.workspace_id == Workspace.id)
-        .where(WorkspaceMember.user_id == user.user_id, Workspace.archived_at.is_(None))
+        .where(WorkspaceMember.user_id == auth_user.user_id, Workspace.archived_at.is_(None))
+        .order_by(Workspace.created_at.desc())
     )
-    rows = db.execute(stmt).scalars().all()
-    return [WorkspaceOut(id=r.id, name=r.name, slug=r.slug, description=r.description) for r in rows]
+    rows = db.execute(stmt).all()
+    return [
+        WorkspaceOut(id=ws.id, name=ws.name, slug=ws.slug, description=ws.description, my_role=role)
+        for ws, role in rows
+    ]
+
+
+@router.post("/workspaces", response_model=WorkspaceOut, status_code=201)
+def create_workspace(
+    body: WorkspaceCreate,
+    auth_user: AuthenticatedUser = Depends(get_current_user),
+    db: Session = Depends(get_db_session),
+) -> WorkspaceOut:
+    _ensure_user_row(db, auth_user)
+    existing = db.execute(select(Workspace.id).where(Workspace.slug == body.slug)).scalar_one_or_none()
+    if existing is not None:
+        raise ProblemDetailException(409, "Conflict", f"Workspace slug '{body.slug}' already exists.")
+
+    ws = Workspace(name=body.name, slug=body.slug, description=body.description, owner_id=auth_user.user_id)
+    db.add(ws)
+    db.flush()
+    db.add(WorkspaceMember(workspace_id=ws.id, user_id=auth_user.user_id, role="owner"))
+    _record_audit(db, auth_user.user_id, "workspace.created", "workspace", ws.id, workspace_id=ws.id)
+    db.commit()
+    db.refresh(ws)
+    return WorkspaceOut(id=ws.id, name=ws.name, slug=ws.slug, description=ws.description, my_role="owner")
+
+
+@router.post("/workspaces/{workspace_id}/members", status_code=201)
+def add_workspace_member(
+    workspace_id: UUID,
+    body: WorkspaceMemberAdd,
+    auth_user: AuthenticatedUser = Depends(get_current_user),
+    db: Session = Depends(get_db_session),
+) -> dict:
+    caller_role = db.execute(
+        select(WorkspaceMember.role).where(
+            WorkspaceMember.workspace_id == workspace_id,
+            WorkspaceMember.user_id == auth_user.user_id,
+        )
+    ).scalar_one_or_none()
+    if caller_role != "owner":
+        raise ProblemDetailException(403, "Forbidden", "Only workspace owners can invite members.")
+
+    target = db.execute(select(User).where(User.email == body.email)).scalar_one_or_none()
+    if target is None:
+        raise ProblemDetailException(404, "User Not Found", "User must sign in at least once or be invited via Supabase Auth.")
+
+    existing = db.execute(
+        select(WorkspaceMember).where(
+            WorkspaceMember.workspace_id == workspace_id,
+            WorkspaceMember.user_id == target.id,
+        )
+    ).scalar_one_or_none()
+    if existing:
+        existing.role = body.role
+    else:
+        db.add(WorkspaceMember(workspace_id=workspace_id, user_id=target.id, role=body.role))
+    _record_audit(
+        db,
+        auth_user.user_id,
+        "workspace.member_upserted",
+        "user",
+        target.id,
+        workspace_id=workspace_id,
+        metadata={"role": body.role},
+    )
+    db.commit()
+    return {"workspace_id": str(workspace_id), "user_id": str(target.id), "role": body.role}
 
 
 @router.get("/projects", response_model=list[ProjectOut])
 def list_my_projects(
     workspace_id: UUID | None = None,
-    user: AuthenticatedUser = Depends(get_current_user),
+    standalone: bool = False,
+    include_archived: bool = False,
+    auth_user: AuthenticatedUser = Depends(get_current_user),
     db: Session = Depends(get_db_session),
 ) -> list[ProjectOut]:
     stmt = (
-        select(Project)
+        select(Project, ProjectMember.role)
         .join(ProjectMember, ProjectMember.project_id == Project.id)
-        .where(ProjectMember.user_id == user.user_id, Project.archived_at.is_(None))
+        .where(ProjectMember.user_id == auth_user.user_id)
     )
-    if workspace_id is not None:
+    if not include_archived:
+        stmt = stmt.where(Project.archived_at.is_(None))
+    if standalone:
+        stmt = stmt.where(Project.workspace_id.is_(None))
+    elif workspace_id is not None:
         stmt = stmt.where(Project.workspace_id == workspace_id)
-    rows = db.execute(stmt).scalars().all()
+
+    rows = db.execute(stmt.order_by(Project.created_at.desc())).all()
     return [
         ProjectOut(
-            id=r.id,
-            workspace_id=r.workspace_id,
-            title=r.title,
-            slug=r.slug,
-            description=r.description,
-            status=r.status,
+            id=p.id,
+            workspace_id=p.workspace_id,
+            title=p.title,
+            slug=p.slug,
+            description=p.description,
+            status=p.status,
+            my_role=role,
         )
-        for r in rows
+        for p, role in rows
     ]
 
 
 @router.post("/projects", response_model=ProjectOut, status_code=201)
 def create_project(
     body: ProjectCreate,
-    user: AuthenticatedUser = Depends(get_current_user),
+    auth_user: AuthenticatedUser = Depends(get_current_user),
     db: Session = Depends(get_db_session),
 ) -> ProjectOut:
+    _ensure_user_row(db, auth_user)
+    if body.workspace_id is not None:
+        ws_role = db.execute(
+            select(WorkspaceMember.role).where(
+                WorkspaceMember.workspace_id == body.workspace_id,
+                WorkspaceMember.user_id == auth_user.user_id,
+            )
+        ).scalar_one_or_none()
+        if ws_role is None:
+            raise ProblemDetailException(403, "Forbidden", "You must belong to the workspace to create a project in it.")
+
     project = Project(
         workspace_id=body.workspace_id,
         title=body.title,
         slug=body.slug,
         description=body.description,
-        created_by=user.user_id,
+        created_by=auth_user.user_id,
     )
     db.add(project)
     db.flush()
-    db.add(ProjectMember(project_id=project.id, user_id=user.user_id, role="lead", invited_by=user.user_id))
+    db.add(ProjectMember(project_id=project.id, user_id=auth_user.user_id, role="lead", invited_by=auth_user.user_id))
+    _record_audit(
+        db,
+        auth_user.user_id,
+        "project.created",
+        "project",
+        project.id,
+        workspace_id=project.workspace_id,
+        project_id=project.id,
+    )
     db.commit()
     db.refresh(project)
     return ProjectOut(
@@ -105,4 +311,108 @@ def create_project(
         slug=project.slug,
         description=project.description,
         status=project.status,
+        my_role="lead",
+    )
+
+
+@router.get("/projects/{project_id}/members", response_model=list[ProjectMemberOut])
+def list_project_members(
+    project_id: UUID,
+    auth_user: AuthenticatedUser = Depends(get_current_user),
+    db: Session = Depends(get_db_session),
+) -> list[ProjectMemberOut]:
+    require_project_role(db, project_id, auth_user.user_id)
+    stmt = (
+        select(User, ProjectMember.role)
+        .join(ProjectMember, ProjectMember.user_id == User.id)
+        .where(ProjectMember.project_id == project_id)
+    )
+    rows = db.execute(stmt).all()
+    return [ProjectMemberOut(user_id=u.id, email=u.email, full_name=u.full_name, role=role) for u, role in rows]
+
+
+@router.post("/projects/{project_id}/members", response_model=ProjectMemberOut, status_code=201)
+def upsert_project_member(
+    project_id: UUID,
+    body: ProjectMemberUpsert,
+    auth_user: AuthenticatedUser = Depends(get_current_user),
+    db: Session = Depends(get_db_session),
+) -> ProjectMemberOut:
+    require_project_role(db, project_id, auth_user.user_id, allowed_roles=("lead",))
+    target = db.execute(select(User).where(User.email == body.email)).scalar_one_or_none()
+    if target is None:
+        raise ProblemDetailException(404, "User Not Found", "Target user has not signed in to ResearchOS yet.")
+
+    existing = db.execute(
+        select(ProjectMember).where(ProjectMember.project_id == project_id, ProjectMember.user_id == target.id)
+    ).scalar_one_or_none()
+    if existing:
+        existing.role = body.role
+    else:
+        db.add(ProjectMember(project_id=project_id, user_id=target.id, role=body.role, invited_by=auth_user.user_id))
+
+    _record_audit(
+        db,
+        auth_user.user_id,
+        "project.member_upserted",
+        "user",
+        target.id,
+        project_id=project_id,
+        metadata={"role": body.role},
+    )
+    db.commit()
+    return ProjectMemberOut(user_id=target.id, email=target.email, full_name=target.full_name, role=body.role)
+
+
+@router.delete("/projects/{project_id}/members/{member_user_id}", status_code=204)
+def remove_project_member(
+    project_id: UUID,
+    member_user_id: UUID,
+    auth_user: AuthenticatedUser = Depends(get_current_user),
+    db: Session = Depends(get_db_session),
+) -> None:
+    require_project_role(db, project_id, auth_user.user_id, allowed_roles=("lead",))
+    target_member = db.execute(
+        select(ProjectMember).where(ProjectMember.project_id == project_id, ProjectMember.user_id == member_user_id)
+    ).scalar_one_or_none()
+    if target_member is None:
+        raise ProblemDetailException(404, "Member Not Found", "User is not a member of this project.")
+
+    if target_member.role == "lead":
+        lead_count = len(
+            db.execute(
+                select(ProjectMember.user_id).where(ProjectMember.project_id == project_id, ProjectMember.role == "lead")
+            ).all()
+        )
+        if lead_count <= 1:
+            raise ProblemDetailException(409, "Conflict", "Cannot remove the last project lead.")
+
+    db.delete(target_member)
+    _record_audit(db, auth_user.user_id, "project.member_removed", "user", member_user_id, project_id=project_id)
+    db.commit()
+
+
+@router.patch("/projects/{project_id}/archive", response_model=ProjectOut)
+def archive_project(
+    project_id: UUID,
+    auth_user: AuthenticatedUser = Depends(get_current_user),
+    db: Session = Depends(get_db_session),
+) -> ProjectOut:
+    require_project_role(db, project_id, auth_user.user_id, allowed_roles=("lead",))
+    project = db.get(Project, project_id)
+    if project is None:
+        raise ProblemDetailException(404, "Not Found", "Project not found.")
+    project.status = "archived"
+    project.archived_at = datetime.now(timezone.utc)
+    _record_audit(db, auth_user.user_id, "project.archived", "project", project.id, project_id=project.id)
+    db.commit()
+    db.refresh(project)
+    return ProjectOut(
+        id=project.id,
+        workspace_id=project.workspace_id,
+        title=project.title,
+        slug=project.slug,
+        description=project.description,
+        status=project.status,
+        my_role="lead",
     )

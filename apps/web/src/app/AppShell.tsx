@@ -1,6 +1,8 @@
+import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Link, Outlet, useLocation } from "react-router-dom";
+import { Link, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { researchApi } from "../shared/api/client";
+import { supabase } from "../shared/api/supabase";
 import { MaterialIcon, MaterialIconName } from "../shared/ui/MaterialIcon";
 
 const NAV_ITEMS: Array<{ to: string; label: string; icon: MaterialIconName }> = [
@@ -14,11 +16,30 @@ const NAV_ITEMS: Array<{ to: string; label: string; icon: MaterialIconName }> = 
 
 export function AppShell() {
   const location = useLocation();
+  const navigate = useNavigate();
+  const [userEmail, setUserEmail] = useState<string | null>(null);
   const health = useQuery({ queryKey: ["api-health"], queryFn: researchApi.health, retry: false });
+
+  useEffect(() => {
+    if (!supabase) return;
+    supabase.auth.getSession().then(({ data }) => {
+      setUserEmail(data.session?.user?.email ?? null);
+    });
+    const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
+      setUserEmail(session?.user?.email ?? null);
+    });
+    return () => sub.subscription.unsubscribe();
+  }, []);
+
+  async function handleSignOut() {
+    if (supabase) {
+      await supabase.auth.signOut();
+    }
+    navigate("/login");
+  }
 
   return (
     <div style={{ minHeight: "100vh", display: "flex", flexDirection: "column", paddingBottom: 88 }}>
-      {/* Spatial Editorial Top Bar */}
       <header
         style={{
           borderBottom: "1px solid var(--border-subtle)",
@@ -37,27 +58,50 @@ export function AppShell() {
           </span>
         </div>
 
-        <Link
-          to="/login"
-          className="font-technical"
-          style={{
-            fontSize: 12,
-            padding: "6px 12px",
-            borderRadius: 6,
-            border: "1px solid var(--border)",
-            color: "var(--text)",
-            textDecoration: "none",
-          }}
-        >
-          Đăng nhập
-        </Link>
+        <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+          {userEmail ? (
+            <>
+              <span className="font-technical" style={{ fontSize: 11, color: "var(--text-muted)" }}>{userEmail}</span>
+              <button
+                type="button"
+                onClick={handleSignOut}
+                className="font-technical"
+                style={{
+                  fontSize: 12,
+                  padding: "6px 12px",
+                  borderRadius: 6,
+                  border: "1px solid var(--border)",
+                  background: "transparent",
+                  color: "var(--text)",
+                  cursor: "pointer",
+                }}
+              >
+                Đăng xuất
+              </button>
+            </>
+          ) : (
+            <Link
+              to="/login"
+              className="font-technical"
+              style={{
+                fontSize: 12,
+                padding: "6px 12px",
+                borderRadius: 6,
+                border: "1px solid var(--border)",
+                color: "var(--text)",
+                textDecoration: "none",
+              }}
+            >
+              Đăng nhập
+            </Link>
+          )}
+        </div>
       </header>
 
       <main style={{ flex: 1, maxWidth: 1200, width: "100%", margin: "0 auto", padding: "28px 24px" }}>
         <Outlet />
       </main>
 
-      {/* Adaptive Dock (Phase 06) */}
       <nav
         aria-label="Điều hướng chính"
         style={{
