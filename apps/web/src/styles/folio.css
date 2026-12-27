@@ -692,3 +692,77 @@
   .river-wire-anim { stroke-dasharray: none; stroke-dashoffset: 0; animation: none; }
   .river-row-link:hover { padding-left: 0; }
 }
+
+
+/* LINQ-INSPIRED DARK MATTE CONTEXTUAL TIMELINE (Flat Matte, Crisp 1px Borders, Zero Gradients/Glow) */
+.linq-shell { display: grid; gap: 14px; min-height: calc(100svh - 118px); align-content: start; max-width: 1540px; margin: 0 auto; }
+.linq-topbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding-bottom: 10px; border-bottom: 1px solid var(--border-subtle); }
+.linq-project-tabs, .linq-top-right { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.linq-kicker { font-size: 11px; font-weight: 600; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.06em; }
+.linq-tab-btn { padding: 5px 12px; border-radius: 6px; border: 1px solid var(--border-subtle); background: var(--surface-elevated); color: var(--text-muted); font-size: 12px; font-weight: 500; }
+.linq-tab-btn[data-active="true"] { background: #2A28AD; color: #F6FBFA; border-color: #2A28AD; font-weight: 600; }
+.linq-inbox-badge { display: inline-flex; align-items: center; gap: 6px; padding: 5px 11px; border-radius: 6px; border: 1px solid var(--border-subtle); background: var(--surface-elevated); color: var(--text); font-size: 12px; }
+.linq-inbox-badge strong { color: #5DEA90; }
+.linq-manage-btn { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 6px; border: 1px solid #5DEA90; background: #5DEA90; color: #151525; font-size: 12px; font-weight: 700; }
+
+.linq-workspace { display: grid; grid-template-columns: 205px minmax(0, 1fr) 285px; gap: 16px; align-items: stretch; min-height: 575px; }
+.linq-palette, .linq-inspector { background: var(--surface-elevated); border: 1px solid var(--border-subtle); border-radius: 10px; padding: 14px; display: grid; gap: 16px; align-content: start; }
+.linq-palette-section { display: grid; gap: 6px; }
+.linq-palette-head { display: flex; align-items: center; justify-content: space-between; }
+.linq-palette-label { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; color: var(--text-muted); }
+.linq-inline-link { border: none; background: transparent; color: #5DEA90; font-size: 11px; font-weight: 600; padding: 0; }
+
+.linq-palette-item { text-align: left; padding: 8px 10px; border-radius: 6px; border: 1px solid var(--border-subtle); background: var(--surface); color: var(--text); display: grid; gap: 2px; }
+.linq-palette-item strong { font-size: 12px; font-weight: 600; }
+.linq-palette-item span { font-size: 10px; color: var(--text-muted); }
+.linq-palette-item[data-active="true"] { border-color: #5DEA90; background: #222238; }
+
+.linq-horizon-group { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
+.linq-horizon-btn { padding: 6px 4px; border-radius: 6px; border: 1px solid var(--border-subtle); background: var(--surface); color: var(--text-muted); font-size: 11px; font-weight: 600; }
+.linq-horizon-btn[data-active="true"] { background: #2A28AD; color: #F6FBFA; border-color: #2A28AD; }
+
+.linq-member-item { display: flex; align-items: center; gap: 8px; padding: 4px 0; }
+.linq-member-dot { width: 22px; height: 22px; border-radius: 50%; background: #2A28AD; color: #F6FBFA; display: inline-flex; align-items: center; justify-content: center; font-size: 9px; font-weight: 700; flex-shrink: 0; }
+
+/* Flat Matte Dot-Grid Graph Canvas */
+.linq-canvas { position: relative; border: 1px solid var(--border-subtle); border-radius: 10px; background-color: #151525; background-image: radial-gradient(rgba(246, 251, 250, 0.08) 1px, transparent 1px); background-size: 22px 22px; padding: 24px; overflow: hidden; min-height: 575px; }
+.linq-wires-svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 1; }
+.linq-graph-layout { position: relative; z-index: 2; display: grid; grid-template-columns: minmax(250px, 340px) minmax(220px, 1fr); gap: 64px; align-items: start; }
+.linq-spine-col, .linq-branch-col { display: grid; gap: 20px; align-content: start; }
+
+.linq-node-pill { display: flex; align-items: center; gap: 9px; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--border-subtle); background: #1B1B2E; color: #F6FBFA; font-size: 12px; text-align: left; width: 100%; transition: border-color .14s; }
+.linq-node-pill:hover { border-color: #5DEA90; }
+.linq-node-origin { border-color: #2A28AD; background: #1E1E38; }
+.linq-hex, .linq-orb { width: 24px; height: 24px; border-radius: 6px; background: #2A28AD; color: #F6FBFA; display: inline-flex; align-items: center; justify-content: center; font-size: 10px; font-weight: 700; flex-shrink: 0; }
+.linq-orb { border-radius: 50%; background: #222238; border: 1px solid rgba(246,251,250,0.22); }
+.linq-orb-yellow { background: #FBF09E; color: #151525; border-color: #FBF09E; }
+
+.linq-tag { padding: 2px 7px; border-radius: 4px; font-size: 10px; font-weight: 600; flex-shrink: 0; margin-left: auto; }
+.linq-branch-pill .linq-tag { margin-left: 0; }
+.linq-tag-navy { background: #2A28AD; color: #F6FBFA; }
+.linq-tag-mint { background: #5DEA90; color: #151525; }
+.linq-tag-pink { background: #E23D8B; color: #F6FBFA; }
+.linq-tag-yellow { background: #FBF09E; color: #151525; }
+
+.linq-calm-note { padding: 12px 14px; border-radius: 8px; border: 1px dashed var(--border-subtle); color: var(--text-muted); font-size: 12px; display: grid; gap: 4px; }
+.linq-calm-note strong { color: var(--text); }
+
+.linq-empty { max-width: 440px; margin: 90px auto; text-align: center; display: grid; gap: 10px; justify-items: center; }
+.linq-empty h2 { font-family: var(--font-display); font-size: 30px; margin: 0; line-height: 1.15; }
+.linq-empty p { font-size: 12px; color: var(--text-muted); margin: 0; line-height: 1.6; }
+
+/* Right Inspector */
+.linq-inspector-head { display: flex; align-items: center; justify-content: space-between; padding-bottom: 10px; border-bottom: 1px solid var(--border-subtle); font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-muted); }
+.linq-inspector-body { display: grid; gap: 12px; }
+.linq-inspector-meta { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; padding: 10px 0; border-top: 1px solid var(--border-subtle); border-bottom: 1px solid var(--border-subtle); }
+.linq-inspector-meta div { display: grid; gap: 2px; }
+.linq-inspector-meta span { font-size: 10px; color: var(--text-muted); }
+.linq-inspector-meta strong { font-size: 15px; font-weight: 700; color: #5DEA90; }
+.linq-cta-btn { padding: 9px 14px; border-radius: 6px; border: none; background: #5DEA90; color: #151525; font-size: 12px; font-weight: 700; cursor: pointer; }
+
+@media (max-width: 1120px) {
+  .linq-workspace { grid-template-columns: 1fr; }
+  .linq-wires-svg { display: none; }
+  .linq-graph-layout { grid-template-columns: 1fr; gap: 18px; }
+  .linq-canvas { min-height: auto; }
+}

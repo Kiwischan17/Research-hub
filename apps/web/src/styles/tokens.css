@@ -45,15 +45,15 @@
 }
 
 [data-theme="dark"] {
-  --surface: var(--brand-deep-ink);
-  --surface-elevated: #1B1B2D;
-  --surface-tint: #23233A;
-  --text: var(--brand-vapour);
-  --text-muted: #A2A2BE;
-  --border: #383857;
-  --border-subtle: #282842;
-  --action: var(--brand-digital-mint);
-  --on-action: var(--brand-deep-ink);
+  --surface: #151525;
+  --surface-elevated: #1B1B2E;
+  --surface-tint: #222238;
+  --text: #F6FBFA;
+  --text-muted: #9D9DB8;
+  --border: rgba(246, 251, 250, 0.22);
+  --border-subtle: rgba(246, 251, 250, 0.12);
+  --action: #5DEA90;
+  --on-action: #151525;
 
   --pill-navy-bg: rgba(129, 140, 248, 0.16);
   --pill-navy-fg: #C7D2FE;

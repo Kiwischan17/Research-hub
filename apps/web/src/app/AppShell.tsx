@@ -14,18 +14,10 @@ const NAV: { to: string; code: string; label: string; icon: MaterialIconName }[]
   { to:"/notifications", code:"M05", label:"Hộp thư", icon:"notifications" },
 ];
 const ENTITY_ROUTE: Record<string,string> = {paper:"/library",library_entry:"/library",resource:"/workspace",issue:"/workspace",task:"/tasks",event:"/calendar"};
-const ATMOSPHERES = [
-  { id:"silent", name:"Silent Minimal", color:"#F6FBFA" },
-  { id:"energy", name:"Creative Energy", color:"#2A28AD" },
-  { id:"focus", name:"Deep Focus", color:"#151525" },
-  { id:"cozy", name:"Cozy Research", color:"#FBF09E" },
-] as const;
 
 export function AppShell() {
   const location = useLocation(), navigate = useNavigate(), queryClient = useQueryClient();
   const [email,setEmail] = useState<string|null>(null);
-  const [atmosphere,setAtmosphere] = useState<string>(()=>{const a=localStorage.getItem("ros-atmosphere");return ATMOSPHERES.some(x=>x.id===a)?a!:"silent";});
-  const [showAtmosphere,setShowAtmosphere] = useState(false);
   const [searchOpen,setSearchOpen] = useState(false);
   const [term,setTerm] = useState("");
   const [result,setResult] = useState<SearchHit[]|null>(null);
@@ -35,10 +27,9 @@ export function AppShell() {
   const request=useRef(0), dialog=useRef<HTMLDialogElement>(null), input=useRef<HTMLInputElement>(null), trigger=useRef<HTMLButtonElement>(null);
   const health=useQuery({queryKey:["api-health"],queryFn:researchApi.health,retry:false});
   useEffect(()=>{
-    document.documentElement.dataset.atmosphere=atmosphere;
-    document.documentElement.dataset.theme=atmosphere==="focus"?"dark":"light";
-    localStorage.setItem("ros-atmosphere",atmosphere);
-  },[atmosphere]);
+    document.documentElement.dataset.theme="dark";
+    delete document.documentElement.dataset.atmosphere;
+  },[]);
   useEffect(()=>{
     if(!supabase)return;
     let mounted=true;
@@ -50,7 +41,7 @@ export function AppShell() {
     return ()=>{mounted=false;sub.subscription.unsubscribe()};
   },[queryClient]);
   useEffect(()=>{
-    const listener=(e:KeyboardEvent)=>{ if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="k"){e.preventDefault();setSearchOpen(x=>!x);} if(e.key==="Escape")setShowAtmosphere(false);};
+    const listener=(e:KeyboardEvent)=>{ if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="k"){e.preventDefault();setSearchOpen(x=>!x);} };
     window.addEventListener("keydown",listener);return()=>window.removeEventListener("keydown",listener);
   },[]);
   useEffect(()=>{
@@ -94,12 +85,6 @@ export function AppShell() {
           <kbd>Ctrl K</kbd>
         </button>
         <span className="ros-bezel-dot" role="status" data-connected={health.isSuccess} title={health.isSuccess?"API đã kết nối":"API mất kết nối"}/>
-        <div className="folio-atmosphere-wrap">
-          <button type="button" className="ros-bezel-atmo" aria-expanded={showAtmosphere} onClick={()=>setShowAtmosphere(v=>!v)} aria-label="Chọn bầu không khí">
-            <span className="folio-atmosphere-swatch" style={{background:ATMOSPHERES.find(x=>x.id===atmosphere)?.color}}/>
-          </button>
-          {showAtmosphere&&<div className="folio-atmosphere-menu">{ATMOSPHERES.map(a=><button key={a.id} type="button" aria-pressed={a.id===atmosphere} onClick={()=>{setAtmosphere(a.id);setShowAtmosphere(false)}}><i style={{background:a.color}}/>{a.name}{a.id===atmosphere&&<MaterialIcon name="check" size={16}/>}</button>)}</div>}
-        </div>
         {email?<button className="ros-bezel-auth" type="button" onClick={signOut} title={email}>Thoát</button>:<Link className="ros-bezel-auth" to="/login">Đăng nhập</Link>}
       </div>
     </header>

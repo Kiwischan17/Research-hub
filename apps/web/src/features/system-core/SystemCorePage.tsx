@@ -10,13 +10,23 @@ type ActiveDrawer = "manage" | "project" | "workspace" | "member" | null;
 type RolePov = "lead" | "member" | "supervisor";
 type TimeHorizon = "day" | "week" | "month";
 
+interface InspectorItem {
+  kind: string;
+  title: string;
+  subtitle: string;
+  detail: string;
+  to: string;
+  actionLabel: string;
+}
+
 export function SystemCorePage() {
   const queryClient = useQueryClient();
   const [wsFilter, setWsFilter] = useState<WorkspaceFilter>("all");
   const [selectedProject, setSelectedProject] = useState<ProjectSummary | null>(null);
   const [drawer, setDrawer] = useState<ActiveDrawer>(null);
   const [pov, setPov] = useState<RolePov>("lead");
-  const [horizon, setHorizon] = useState<TimeHorizon>("week");
+  const [horizon, setHorizon] = useState<TimeHorizon>("day");
+  const [inspected, setInspected] = useState<InspectorItem | null>(null);
 
   const [wsName, setWsName] = useState("");
   const [wsSlug, setWsSlug] = useState("");
@@ -72,10 +82,10 @@ export function SystemCorePage() {
       retry: false,
     })),
   });
-  const eventQueries = useQueries({
+  const milestoneQueries = useQueries({
     queries: projectList.map((p) => ({
-      queryKey: ["events", p.id],
-      queryFn: () => researchApi.listEvents(p.id),
+      queryKey: ["milestones", p.id],
+      queryFn: () => researchApi.listMilestones(p.id),
       retry: false,
     })),
   });
@@ -186,26 +196,21 @@ export function SystemCorePage() {
   const weekEnd = dayStart + 7 * 86400000;
   const monthEnd = dayStart + 30 * 86400000;
 
-  const projectTasks = activeId
-    ? taskQueries[projectList.findIndex((p) => p.id === activeId)]?.data ?? []
-    : taskQueries.flatMap((q) => q.data ?? []);
+  const activeIdx = projectList.findIndex((p) => p.id === activeId);
+  const projectTasks = activeIdx >= 0 ? taskQueries[activeIdx]?.data ?? [] : [];
+  const projectMilestones = activeIdx >= 0 ? milestoneQueries[activeIdx]?.data ?? [] : [];
+
   const scopedTasks =
     pov === "member" && profile.data
       ? projectTasks.filter((t) => t.assignee_id === profile.data?.id || t.assignee_id === null)
       : projectTasks;
   const openTasks = scopedTasks.filter((t) => t.status !== "done" && t.status !== "cancelled");
-  const doneTasksCount = scopedTasks.filter((t) => t.status === "done").length;
-  const totalTasksCount = scopedTasks.filter((t) => t.status !== "cancelled").length;
-  const completionPct = totalTasksCount > 0 ? Math.round((doneTasksCount / totalTasksCount) * 100) : 0;
-
   const horizonLimit = horizon === "day" ? dayEnd : horizon === "week" ? weekEnd : monthEnd;
-  const horizonTasks = openTasks
-    .filter((t) => !t.due_at || new Date(t.due_at).getTime() <= horizonLimit)
-    .sort((a, b) => (a.due_at ? new Date(a.due_at).getTime() : Infinity) - (b.due_at ? new Date(b.due_at).getTime() : Infinity));
 
-  const allEvents = eventQueries.flatMap((q) => q.data ?? []);
-  const eventsToday = allEvents.filter((v) => new Date(v.start_at).getTime() < dayEnd && new Date(v.end_at).getTime() >= dayStart);
-  const firstEvent = eventsToday[0] ?? allEvents[0] ?? null;
+  const timelineNodes = openTasks
+    .filter((t) => !t.due_at || new Date(t.due_at).getTime() <= horizonLimit)
+    .sort((a, b) => (a.due_at ? new Date(a.due_at).getTime() : Infinity) - (b.due_at ? new Date(b.due_at).getTime() : Infinity))
+    .slice(0, 5);
 
   const allResources = focusResources.data ?? [];
   const visibleResources =
@@ -216,98 +221,121 @@ export function SystemCorePage() {
     pov === "supervisor"
       ? allIssues.filter((i) => i.status === "waiting_supervisor" || i.status === "discussing")
       : allIssues;
-
-  const unread = inbox.data?.filter((n) => !n.read_at) ?? [];
-  const recentNotifications = (inbox.data ?? []).slice(0, 3);
+  const unreadNotifs = (inbox.data ?? []).filter((n) => !n.read_at);
 
   const roleName = (role: string) => ({ lead: "Chủ nhiệm", member: "Thành viên", supervisor: "GVHD", viewer: "Chỉ đọc" }[role] ?? role);
   const shortDay = (date: string) => new Intl.DateTimeFormat("vi-VN", { day: "2-digit", month: "2-digit" }).format(new Date(date));
 
-  // Dynamic DOM-measured semantic Bezier wires
-  const stageRef = useRef<HTMLElement>(null);
-  const nodeRefs = useRef<Record<string, HTMLElement | null>>({});
-  const setNodeRef = (key: string) => (el: HTMLElement | null) => {
-    nodeRefs.current[key] = el;
-  };
-  const [wires, setWires] = useState<{
-    w: number;
-    h: number;
-    edges: Array<{ id: string; d: string; color: string; label?: string; x1: number; y1: number; x2: number; y2: number }>;
-  }>({ w: 960, h: 560, edges: [] });
+  // Build dynamic context branches for each task row (from real project data)
+  const contextBranches = [
+    ...visibleResources.slice(0, 2).map((r) => ({
+      id: `res-${r.id}`,
+      kind: r.resource_type,
+      tagClass: "linq-tag-mint",
+      title: r.title,
+      detail: `Phạm vi: ${r.share_scope}`,
+      to: `/workspace${pq}`,
+      actionLabel: "Mở trong Workspace",
+    })),
+    ...papers.slice(0, 1).map((p) => ({
+      id: `pap-${p.id}`,
+      kind: "Bài báo DOI",
+      tagClass: "linq-tag-yellow",
+      title: p.title,
+      detail: p.doi ? `DOI: ${p.doi}` : `${p.published_year ?? "Thư viện"}`,
+      to: `/library${pq}`,
+      actionLabel: "Mở Literature Matrix",
+    })),
+    ...feedbackIssues.slice(0, 1).map((iss) => ({
+      id: `iss-${iss.id}`,
+      kind: `Issue ${iss.code}`,
+      tagClass: "linq-tag-pink",
+      title: iss.title,
+      detail: `Trạng thái: ${iss.status}`,
+      to: `/workspace${pq}`,
+      actionLabel: "Mở luồng phản biện",
+    })),
+  ];
+
+  // Dynamic DOM-measured LINQ Bezier wires
+  const canvasRef = useRef<HTMLElement>(null);
+  const [wires, setWires] = useState<{ w: number; h: number; paths: Array<{ d: string; color: string }> }>({
+    w: 900,
+    h: 560,
+    paths: [],
+  });
 
   useLayoutEffect(() => {
-    const stage = stageRef.current;
-    if (!stage) return;
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const draw = () => {
+      const cr = canvas.getBoundingClientRect();
+      if (cr.width < 10 || cr.height < 10) return;
+      const next: Array<{ d: string; color: string }> = [];
 
-    const computeWires = () => {
-      const sr = stage.getBoundingClientRect();
-      if (sr.width < 10 || sr.height < 10) return;
+      const anchors = Array.from(canvas.querySelectorAll<HTMLElement>("[data-linq-node]"));
+      for (let i = 0; i < anchors.length - 1; i++) {
+        const a = anchors[i].getBoundingClientRect();
+        const b = anchors[i + 1].getBoundingClientRect();
+        const x1 = a.left + 16 - cr.left;
+        const y1 = a.bottom - cr.top;
+        const x2 = b.left + 16 - cr.left;
+        const y2 = b.top - cr.top;
+        next.push({ d: `M ${x1} ${y1} L ${x2} ${y2}`, color: "#2A28AD" });
+      }
 
-      const box = (k: string) => {
-        const el = nodeRefs.current[k];
-        if (!el) return null;
-        const r = el.getBoundingClientRect();
-        return {
-          l: r.left - sr.left,
-          r: r.right - sr.left,
-          t: r.top - sr.top,
-          b: r.bottom - sr.top,
-          cx: (r.left + r.right) / 2 - sr.left,
-          cy: (r.top + r.bottom) / 2 - sr.top,
-        };
-      };
+      // Connect first active task node to its right-side context nodes
+      const firstAnchor = anchors[1] ?? anchors[0];
+      if (firstAnchor) {
+        const ar = firstAnchor.getBoundingClientRect();
+        const sx = ar.right - cr.left;
+        const sy = ar.top + ar.height / 2 - cr.top;
+        const targets = Array.from(canvas.querySelectorAll<HTMLElement>("[data-linq-branch]"));
+        targets.forEach((t, idx) => {
+          const tr = t.getBoundingClientRect();
+          const ex = tr.left - cr.left;
+          const ey = tr.top + tr.height / 2 - cr.top;
+          const dx = (ex - sx) * 0.5;
+          const color = idx === 0 ? "#5DEA90" : idx === targets.length - 1 ? "#E23D8B" : "#6D6BFF";
+          next.push({ d: `M ${sx} ${sy} C ${sx + dx} ${sy}, ${ex - dx} ${ey}, ${ex} ${ey}`, color });
+        });
+      }
 
-      const s1 = box("s1");
-      const s2 = box("s2");
-      const s3 = box("s3");
-      const s4 = box("s4");
-
-      const next: typeof wires.edges = [];
-      const diagCurve = (id: string, x1: number, y1: number, x2: number, y2: number, color: string) => {
-        const dx = (x2 - x1) * 0.45;
-        const dy = (y2 - y1) * 0.15;
-        next.push({ id, d: `M ${x1} ${y1} C ${x1 + dx} ${y1 + dy}, ${x2 - dx} ${y2 - dy}, ${x2} ${y2}`, color, x1, y1, x2, y2 });
-      };
-
-      if (s1 && s2) diagCurve("river-1-2", s1.cx, s1.cy, s2.cx, s2.cy, "#2A28AD");
-      if (s2 && s3) diagCurve("river-2-3", s2.cx, s2.cy, s3.cx, s3.cy, "#1E7A52");
-      if (s3 && s4) diagCurve("river-3-4", s3.cx, s3.cy, s4.cx, s4.cy, "#E23D8B");
-
-      setWires({ w: sr.width, h: sr.height, edges: next });
+      setWires({ w: cr.width, h: cr.height, paths: next });
     };
 
-    computeWires();
-    const ro = new ResizeObserver(computeWires);
-    ro.observe(stage);
+    draw();
+    const ro = new ResizeObserver(draw);
+    ro.observe(canvas);
     return () => ro.disconnect();
-  }, [activeId, pov, horizon, visibleResources.length, horizonTasks.length, feedbackIssues.length]);
+  }, [activeId, pov, horizon, timelineNodes.length, contextBranches.length]);
 
-  const hasTaskData = totalTasksCount > 0;
-  const sparkData = hasTaskData
-    ? [
-        Math.max(12, completionPct - 18),
-        Math.max(18, completionPct - 8),
-        Math.max(15, completionPct - 12),
-        Math.max(22, completionPct + 4),
-        completionPct,
-      ]
-    : [];
-  const sparkPath = hasTaskData
-    ? `M 0 ${38 - sparkData[0] * 0.3} Q 22 ${38 - sparkData[1] * 0.3}, 42 ${38 - sparkData[1] * 0.3} T 84 ${38 - sparkData[2] * 0.3} T 126 ${38 - sparkData[3] * 0.3} T 168 ${38 - sparkData[4] * 0.3}`
-    : "";
+  const currentInspector: InspectorItem = inspected ?? {
+    kind: activeFocusProject ? "Dự án trọng tâm" : "ResearchOS",
+    title: activeFocusProject ? activeFocusProject.title : "Chưa có đề tài",
+    subtitle: activeFocusProject ? `Vai trò: ${roleName(activeFocusProject.my_role)}` : "Khởi tạo dự án đầu tiên",
+    detail:
+      activeFocusProject?.description ||
+      `${openTasks.length} đầu việc đang mở · ${visibleResources.length} tài nguyên · ${papers.length} ấn phẩm trong thư viện.`,
+    to: activeFocusProject ? `/workspace${pq}` : "/",
+    actionLabel: activeFocusProject ? "Mở không gian tài nguyên →" : "Mở Quản lý dự án",
+  };
 
   return (
-    <div className="river-shell">
-      {/* Quiet Top Bar: Pinned Selector + Marginalia Module Links + Project Manager */}
-      <header className="river-topbar">
-        <div className="river-pinned-row" aria-label="Đề tài trọng tâm">
-          <span className="river-kicker">Trọng tâm</span>
+    <div className="linq-shell">
+      {/* Slim Top Context Strip */}
+      <header className="linq-topbar">
+        <div className="linq-project-tabs">
+          <span className="linq-kicker">Dự án:</span>
           {(pinnedProjects.length > 0 ? pinnedProjects : projectList).slice(0, 4).map((p) => (
             <button
               key={p.id}
               type="button"
-              onClick={() => setSelectedProject(p)}
-              className="river-project-tab"
+              onClick={() => {
+                setSelectedProject(p);
+                setInspected(null);
+              }}
+              className="linq-tab-btn"
               data-active={activeId === p.id}
             >
               {p.title}
@@ -315,21 +343,14 @@ export function SystemCorePage() {
           ))}
         </div>
 
-        <div className="river-marginalia-nav">
-          <Link to={`/library${pq}`} className="river-margin-link">
-            Thư viện ({papers.length})
+        <div className="linq-top-right">
+          <Link to="/notifications" className="linq-inbox-badge">
+            <span>Hộp thư</span>
+            <strong>{unreadNotifs.length}</strong>
           </Link>
-          <span aria-hidden="true">·</span>
-          <Link to={`/calendar${pq}`} className="river-margin-link">
-            {firstEvent ? firstEvent.title : `Lịch (${eventsToday.length})`}
-          </Link>
-          <span aria-hidden="true">·</span>
-          <Link to="/notifications" className="river-margin-link">
-            Hộp thư ({unread.length})
-          </Link>
-          <button type="button" onClick={() => setDrawer("manage")} className="river-manage-pill">
+          <button type="button" onClick={() => setDrawer("manage")} className="linq-manage-btn">
             <MaterialIcon name="folder" size={14} />
-            <span>Quản lý dự án</span>
+            <span>Quản lý dự án ({projectList.length})</span>
           </button>
         </div>
       </header>
@@ -343,241 +364,235 @@ export function SystemCorePage() {
         </div>
       )}
 
-      {/* Open Editorial Canvas: River Monograph Structure + Orbital Astrolabe Art */}
-      <section ref={stageRef} className="river-canvas" aria-label="Dòng chảy không gian nghiên cứu">
-        {/* Orbital Astrolabe SVG Backdrop (Mathematical Surrealism) */}
-        <svg className="river-astrolabe-svg" viewBox="0 0 1200 620" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
-          <ellipse cx="640" cy="310" rx="460" ry="175" transform="rotate(-14 640 310)" fill="none" stroke="rgba(42,40,173,0.10)" strokeWidth="1" />
-          <ellipse cx="640" cy="310" rx="310" ry="118" transform="rotate(-14 640 310)" fill="none" stroke="rgba(93,234,144,0.22)" strokeWidth="1" strokeDasharray="5 6" />
-          <circle cx="640" cy="310" r="240" fill="none" stroke="rgba(21,21,37,0.05)" strokeWidth="1" />
-          {/* Orbital celestial ticks */}
-          <circle cx="218" cy="402" r="3" fill="#E23D8B" fillOpacity="0.55" />
-          <circle cx="1062" cy="218" r="3.5" fill="#5DEA90" fillOpacity="0.8" />
-        </svg>
+      {/* 3-Zone LINQ Matte Workspace: Left Palette | Center Matte Node Canvas | Right Properties */}
+      <div className="linq-workspace">
+        {/* Left Floating Matte Palette */}
+        <aside className="linq-palette">
+          <div className="linq-palette-section">
+            <div className="linq-palette-label">Góc nhìn vai trò</div>
+            {(
+              [
+                { id: "lead", label: "Leader", desc: "Điều phối & Duyệt" },
+                { id: "member", label: "Member", desc: "Việc được giao" },
+                { id: "supervisor", label: "Mentor", desc: "Giám sát GVHD" },
+              ] as const
+            ).map((r) => (
+              <button
+                key={r.id}
+                type="button"
+                onClick={() => {
+                  setPov(r.id);
+                  setInspected(null);
+                }}
+                className="linq-palette-item"
+                data-active={pov === r.id}
+              >
+                <strong>{r.label}</strong>
+                <span>{r.desc}</span>
+              </button>
+            ))}
+          </div>
 
-        {/* Primary Diagonal Bezier River */}
-        <svg key={`${activeId}-${pov}-${horizon}`} className="river-wires-svg" viewBox={`0 0 ${wires.w} ${wires.h}`} aria-hidden="true">
-          {wires.edges.map((edge) => (
-            <path key={edge.id} d={edge.d} fill="none" stroke={edge.color} strokeWidth="1.75" className="river-wire-anim" />
-          ))}
-        </svg>
-
-        <div className="river-composition">
-          {/* Left Floating Margin: User Character + POV Tabs + Council (No Boxes) */}
-          <aside className="river-margin-col">
-            <div className="river-user-lockup">
-              <svg viewBox="0 0 72 72" className="w-14 h-14 shrink-0" aria-hidden="true">
-                <circle cx="36" cy="36" r="32" fill="none" stroke="#2A28AD" strokeWidth="1.2" strokeDasharray="3 4" />
-                <ellipse cx="36" cy="36" rx="28" ry="11" transform="rotate(-18 36 36)" fill="none" stroke="#5DEA90" strokeWidth="1.5" />
-                <circle cx="36" cy="26" r="8.5" fill="#151525" />
-                <path d="M20 55 C20 42, 52 42, 52 55" fill="#E23D8B" />
-                <circle cx="58" cy="23" r="3" fill="#FBF09E" stroke="#151525" strokeWidth="1" />
-              </svg>
-              <div className="min-w-0">
-                <span className="river-eyebrow">Nhà nghiên cứu</span>
-                <div className="font-display text-2xl font-semibold leading-tight truncate">
-                  {profile.data?.full_name ?? "ResearchOS"}
-                </div>
-              </div>
-            </div>
-
-            <div className="river-pov-strip" role="group" aria-label="Góc nhìn vai trò">
+          <div className="linq-palette-section">
+            <div className="linq-palette-label">Nhịp thời gian</div>
+            <div className="linq-horizon-group">
               {(
                 [
-                  { id: "lead", label: "Lead" },
-                  { id: "member", label: "Member" },
-                  { id: "supervisor", label: "Mentor" },
+                  { id: "day", label: "Ngày" },
+                  { id: "week", label: "Tuần" },
+                  { id: "month", label: "Tháng" },
                 ] as const
-              ).map((tab) => (
+              ).map((h) => (
                 <button
-                  key={tab.id}
+                  key={h.id}
                   type="button"
-                  onClick={() => setPov(tab.id)}
-                  className="river-pov-tab"
-                  data-active={pov === tab.id}
+                  onClick={() => setHorizon(h.id)}
+                  className="linq-horizon-btn"
+                  data-active={horizon === h.id}
                 >
-                  {tab.label}
+                  {h.label}
                 </button>
               ))}
             </div>
-            <p className="river-pov-note">
-              {pov === "lead" && "Điều phối đề tài, tiến độ chung và rà soát phản biện."}
-              {pov === "member" && "Tập trung đầu việc cá nhân, tài liệu đọc và hạn nộp."}
-              {pov === "supervisor" && "Chỉ xem tài nguyên chia sẻ GVHD và vấn đề chờ góp ý."}
-            </p>
+          </div>
 
-            <div className="river-people-strip">
-              <div className="river-people-head">
-                <span>Hội đồng ({focusMembers.data?.length ?? 0})</span>
-                {activeFocusProject?.my_role === "lead" && (
-                  <button type="button" onClick={() => setDrawer("member")} className="river-inline-action">
-                    + Mời
-                  </button>
-                )}
-              </div>
-              <div className="river-avatars-row">
-                {(focusMembers.data ?? []).slice(0, 5).map((m, i) => (
-                  <span key={m.user_id} className="river-avatar-dot" data-tone={i % 3} title={`${m.full_name} (${roleName(m.role)})`}>
-                    {m.full_name.slice(0, 2).toUpperCase()}
-                  </span>
-                ))}
-                {(!focusMembers.data || focusMembers.data.length === 0) && (
-                  <span className="text-[11px] text-[var(--text-muted)]">Chưa có thành viên khác</span>
-                )}
-              </div>
-            </div>
-          </aside>
-
-          {/* Station 01 (Upper-Left): Compact Project Anchor (Zero Box) */}
-          <div className="river-station river-pos-1">
-            <span ref={setNodeRef("s1")} className="river-node-orb river-orb-navy">01</span>
-            {activeFocusProject ? (
-              <div className="river-station-content">
-                <div className="river-station-meta">
-                  <span>{pinnedIds.includes(activeId) ? "Dự án đã ghim" : "Dự án trọng tâm"}</span>
-                  <span>·</span>
-                  <span>{roleName(activeFocusProject.my_role)}</span>
-                  <button type="button" onClick={() => togglePinProject(activeFocusProject.id)} className="river-inline-action">
-                    {pinnedIds.includes(activeId) ? "Bỏ ghim" : "Ghim"}
-                  </button>
-                </div>
-                <h1 className="river-hero-title">{activeFocusProject.title}</h1>
-                {activeFocusProject.description && (
-                  <p className="river-station-desc">{activeFocusProject.description}</p>
-                )}
-              </div>
-            ) : (
-              <div className="river-station-content">
-                <span className="river-station-meta">Trang trắng nghiên cứu</span>
-                <h1 className="river-hero-title">Một giả thuyết đang chờ khởi tạo.</h1>
-                <p className="river-station-desc">Tạo đề tài đầu tiên để kết nối tài liệu, dữ liệu và lộ trình thực nghiệm.</p>
-                <button type="button" onClick={() => setDrawer("project")} className="river-cta-pill">
-                  <MaterialIcon name="add" size={15} />
-                  <span>Khởi tạo đề tài</span>
+          <div className="linq-palette-section">
+            <div className="linq-palette-head">
+              <span className="linq-palette-label">Thành viên ({focusMembers.data?.length ?? 0})</span>
+              {activeFocusProject?.my_role === "lead" && (
+                <button type="button" onClick={() => setDrawer("member")} className="linq-inline-link">
+                  + Mời
                 </button>
-              </div>
-            )}
-          </div>
-
-          {/* Station 02 (Mid-Left): Connected Resources (Borderless Hairlines) */}
-          <div className="river-station river-pos-2">
-            <span ref={setNodeRef("s2")} className="river-node-orb river-orb-mint">02</span>
-            <div className="river-station-content">
-              <div className="river-station-head">
-                <h2>Tài nguyên &amp; Tài liệu</h2>
-                <Link to={`/workspace${pq}`} className="river-inline-action">Mở kho →</Link>
-              </div>
-              <div className="river-hairline-rows">
-                {visibleResources.slice(0, 3).map((r) => (
-                  <Link key={r.id} to={`/workspace${pq}`} className="river-row-link">
-                    <span className="truncate">{r.title}</span>
-                    <span className="river-row-tag">{r.resource_type}</span>
-                  </Link>
-                ))}
-                {papers.slice(0, Math.max(0, 3 - visibleResources.length)).map((p) => (
-                  <Link key={p.id} to={`/library${pq}`} className="river-row-link">
-                    <span className="truncate">{p.title}</span>
-                    <span className="river-row-tag">{p.published_year ?? "DOI"}</span>
-                  </Link>
-                ))}
-                {visibleResources.length === 0 && papers.length === 0 && (
-                  <Link to={`/library${pq}`} className="river-row-link river-row-muted">
-                    <span>Chưa có báo, thuyết minh hoặc dữ liệu nào</span>
-                    <span className="river-row-tag">+ Thêm</span>
-                  </Link>
-                )}
-              </div>
+              )}
             </div>
+            {(focusMembers.data ?? []).slice(0, 4).map((m) => (
+              <div key={m.user_id} className="linq-member-item">
+                <span className="linq-member-dot">{m.full_name.slice(0, 2).toUpperCase()}</span>
+                <span className="truncate text-xs">{m.full_name}</span>
+              </div>
+            ))}
           </div>
+        </aside>
 
-          {/* Station 03 (Mid-Right): Long Slim Horizon Task Bar + Real-Only Sparkline */}
-          <div className="river-station river-pos-3">
-            <span ref={setNodeRef("s3")} className="river-node-orb river-orb-dark">03</span>
-            <div className="river-station-content">
-              <div className="river-station-head">
-                <h2>Nhiệm vụ</h2>
-                <div className="river-horizon-switch">
-                  {(
-                    [
-                      { id: "day", label: "Ngày" },
-                      { id: "week", label: "Tuần" },
-                      { id: "month", label: "Tháng" },
-                    ] as const
-                  ).map((h) => (
-                    <button key={h.id} type="button" onClick={() => setHorizon(h.id)} data-active={horizon === h.id}>
-                      {h.label}
+        {/* Center Flat Matte Node-Graph Canvas */}
+        <section ref={canvasRef} className="linq-canvas" aria-label="Bản đồ quy trình nghiên cứu">
+          <svg className="linq-wires-svg" viewBox={`0 0 ${wires.w} ${wires.h}`} aria-hidden="true">
+            {wires.paths.map((p, idx) => (
+              <path key={idx} d={p.d} fill="none" stroke={p.color} strokeWidth="1.5" />
+            ))}
+          </svg>
+
+          {!activeFocusProject ? (
+            <div className="linq-empty">
+              <h2>Một trang trắng đang chờ giả thuyết đầu tiên.</h2>
+              <p>Chưa có đề tài nào được khởi tạo. Mở Quản lý dự án để tạo đề tài và bắt đầu nối ngữ cảnh nghiên cứu.</p>
+              <button type="button" onClick={() => setDrawer("project")} className="linq-cta-btn">
+                + Khởi tạo đề tài
+              </button>
+            </div>
+          ) : (
+            <div className="linq-graph-layout">
+              {/* Left Pipeline Column: Project Origin + Sequential Tasks */}
+              <div className="linq-spine-col">
+                <button
+                  type="button"
+                  data-linq-node="project"
+                  onClick={() =>
+                    setInspected({
+                      kind: "Dự án",
+                      title: activeFocusProject.title,
+                      subtitle: `Vai trò: ${roleName(activeFocusProject.my_role)}`,
+                      detail: activeFocusProject.description || "Dự án nghiên cứu khoa học đang hoạt động.",
+                      to: `/workspace${pq}`,
+                      actionLabel: "Mở Workspace dự án →",
+                    })
+                  }
+                  className="linq-node-pill linq-node-origin"
+                >
+                  <span className="linq-hex">00</span>
+                  <span className="truncate font-semibold">{activeFocusProject.title}</span>
+                  <span className="linq-tag linq-tag-navy">{roleName(activeFocusProject.my_role)}</span>
+                </button>
+
+                {timelineNodes.length === 0 ? (
+                  <div className="linq-calm-note">
+                    <strong>Nhịp độ {horizon === "day" ? "hôm nay" : horizon === "week" ? "tuần này" : "tháng này"} đang thoáng.</strong>
+                    <span>Chưa có đầu việc đến hạn trong khung thời gian này.</span>
+                  </div>
+                ) : (
+                  timelineNodes.map((t, idx) => (
+                    <button
+                      key={t.id}
+                      type="button"
+                      data-linq-node={t.id}
+                      onClick={() =>
+                        setInspected({
+                          kind: "Nhiệm vụ",
+                          title: t.title,
+                          subtitle: `${t.is_overdue ? "Quá hạn" : t.due_at ? shortDay(t.due_at) : "Chưa đặt hạn"} · Ưu tiên ${t.priority}`,
+                          detail: t.description || "Bấm nút bên dưới để cập nhật tiến độ, checklist và phụ thuộc công việc.",
+                          to: `/tasks${pq}`,
+                          actionLabel: "Mở bảng nhiệm vụ →",
+                        })
+                      }
+                      className="linq-node-pill"
+                    >
+                      <span className="linq-orb">{String(idx + 1).padStart(2, "0")}</span>
+                      <span className="truncate">{t.title}</span>
+                      <span className={`linq-tag ${t.is_overdue ? "linq-tag-pink" : "linq-tag-mint"}`}>
+                        {t.is_overdue ? "Quá hạn" : t.due_at ? shortDay(t.due_at) : t.priority}
+                      </span>
+                    </button>
+                  ))
+                )}
+
+                {horizon === "month" &&
+                  projectMilestones.slice(0, 2).map((m) => (
+                    <button
+                      key={m.id}
+                      type="button"
+                      data-linq-node={`ms-${m.id}`}
+                      onClick={() =>
+                        setInspected({
+                          kind: "Cột mốc",
+                          title: m.title,
+                          subtitle: m.due_at ? `Hạn: ${shortDay(m.due_at)}` : m.status,
+                          detail: m.description || "Cột mốc nghiệm thu cấp đề tài.",
+                          to: `/tasks${pq}`,
+                          actionLabel: "Xem cột mốc →",
+                        })
+                      }
+                      className="linq-node-pill"
+                    >
+                      <span className="linq-orb linq-orb-yellow">M</span>
+                      <span className="truncate">{m.title}</span>
+                      <span className="linq-tag linq-tag-yellow">{m.status}</span>
                     </button>
                   ))}
-                </div>
               </div>
 
-              {hasTaskData && (
-                <div className="river-progress-strip">
-                  <svg viewBox="0 0 168 42" className="w-28 h-8 shrink-0" aria-hidden="true">
-                    <path d={sparkPath} fill="none" stroke="#2A28AD" strokeWidth="1.75" strokeLinecap="round" />
-                  </svg>
-                  <span className="text-xs font-semibold tabular-nums text-[#2A28AD]">
-                    {doneTasksCount}/{totalTasksCount} hoàn thành ({completionPct}%)
-                  </span>
-                </div>
-              )}
-
-              <div className="river-hairline-rows">
-                {horizonTasks.slice(0, 3).map((t) => (
-                  <Link key={t.id} to={`/tasks${pq}`} className="river-row-link">
-                    <span className="truncate">{t.title}</span>
-                    <span className="river-row-tag">{t.is_overdue ? "Quá hạn" : t.due_at ? shortDay(t.due_at) : t.priority}</span>
-                  </Link>
+              {/* Right Branch Column: Context Nodes (Resources, Papers, Feedback) */}
+              <div className="linq-branch-col">
+                {contextBranches.map((b) => (
+                  <button
+                    key={b.id}
+                    type="button"
+                    data-linq-branch={b.id}
+                    onClick={() =>
+                      setInspected({
+                        kind: b.kind,
+                        title: b.title,
+                        subtitle: b.detail,
+                        detail: "Tài nguyên ngữ cảnh liên kết trực tiếp với đề tài đang chọn.",
+                        to: b.to,
+                        actionLabel: `${b.actionLabel} →`,
+                      })
+                    }
+                    className="linq-node-pill linq-branch-pill"
+                  >
+                    <span className={`linq-tag ${b.tagClass}`}>{b.kind}</span>
+                    <span className="truncate">{b.title}</span>
+                  </button>
                 ))}
-                {horizonTasks.length === 0 && (
-                  <Link to={`/tasks${pq}`} className="river-row-link river-row-muted">
-                    <span>Không có việc đến hạn trong khung {horizon === "day" ? "hôm nay" : horizon === "week" ? "tuần này" : "tháng này"}</span>
-                    <span className="river-row-tag">Mở M03</span>
-                  </Link>
-                )}
               </div>
             </div>
+          )}
+        </section>
+
+        {/* Right Matte Properties Inspector */}
+        <aside className="linq-inspector" aria-label="Chi tiết thuộc tính">
+          <div className="linq-inspector-head">
+            <span>Properties</span>
+            <span className="linq-tag linq-tag-navy">{currentInspector.kind}</span>
           </div>
 
-          {/* Station 04 (Lower-Right Terminus): Feedback & Tagged Updates */}
-          <div className="river-station river-pos-4">
-            <span ref={setNodeRef("s4")} className="river-node-orb river-orb-pink">04</span>
-            <div className="river-station-content">
-              <div className="river-station-head">
-                <h2>Chờ Feedback &amp; Cập nhật</h2>
-                <Link to={`/workspace${pq}`} className="river-inline-action">Phản biện →</Link>
-              </div>
-              <div className="river-hairline-rows">
-                {feedbackIssues.slice(0, 2).map((iss) => (
-                  <Link key={iss.id} to={`/workspace${pq}`} className="river-row-link">
-                    <span className="truncate">{iss.code}: {iss.title}</span>
-                    <span className="river-row-tag">{iss.status}</span>
-                  </Link>
-                ))}
-                {recentNotifications.slice(0, 2).map((n) => (
-                  <Link key={n.id} to="/notifications" className="river-row-link">
-                    <span className="truncate">{n.title}</span>
-                    <span className="river-row-tag">{!n.read_at ? "Mới" : "Đã xem"}</span>
-                  </Link>
-                ))}
-                {feedbackIssues.length === 0 && recentNotifications.length === 0 && (
-                  <Link to={`/workspace${pq}`} className="river-row-link river-row-muted">
-                    <span>Chưa có thảo luận hoặc thông báo chờ phản hồi</span>
-                  </Link>
-                )}
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
+          <div className="linq-inspector-body">
+            <h2 className="font-display text-2xl font-semibold m-0 leading-snug">{currentInspector.title}</h2>
+            <div className="text-xs text-[var(--action)] font-medium">{currentInspector.subtitle}</div>
+            <p className="text-xs text-[var(--text-muted)] leading-relaxed m-0">{currentInspector.detail}</p>
 
-      {/* Dedicated Project Management Drawer (Moved off main canvas) */}
+            {activeFocusProject && (
+              <div className="linq-inspector-meta">
+                <div><span>Tài nguyên</span><strong>{visibleResources.length}</strong></div>
+                <div><span>Bài báo DOI</span><strong>{papers.length}</strong></div>
+                <div><span>Chờ phản hồi</span><strong>{feedbackIssues.length}</strong></div>
+              </div>
+            )}
+
+            <Link to={currentInspector.to} className="linq-cta-btn text-center no-underline">
+              {currentInspector.actionLabel}
+            </Link>
+          </div>
+        </aside>
+      </div>
+
+      {/* Dedicated Project Management Drawer */}
       <SlideDrawer
         open={drawer === "manage"}
         onClose={() => setDrawer(null)}
         eyebrow="M00 · PROJECT MANAGEMENT"
         title="Quản lý Nhóm & Đề tài"
-        description="Xem toàn bộ nhóm nghiên cứu, lọc theo phạm vi, ghim đề tài lên không gian chính và phân quyền thành viên."
+        description="Xem toàn bộ nhóm nghiên cứu, ghim đề tài lên bản đồ chính và phân quyền thành viên."
       >
         <div className="space-y-5">
           <div className="flex flex-wrap gap-2">
@@ -609,14 +624,13 @@ export function SystemCorePage() {
                   type="button"
                   onClick={() => {
                     setSelectedProject(p);
+                    setInspected(null);
                     setDrawer(null);
                   }}
                   className="text-left min-w-0 flex-1 bg-transparent border-none p-0 cursor-pointer text-[var(--text)]"
                 >
                   <div className="text-xs font-semibold truncate">{p.title}</div>
-                  <div className="text-[11px] text-[var(--text-muted)]">
-                    /{p.slug} · {roleName(p.my_role)}
-                  </div>
+                  <div className="text-[11px] text-[var(--text-muted)]">/{p.slug} · {roleName(p.my_role)}</div>
                 </button>
                 <div className="flex items-center gap-1.5 shrink-0">
                   <button type="button" onClick={() => togglePinProject(p.id)} className="ros-btn-ghost !py-1 !px-2 !text-[11px]">
@@ -633,7 +647,7 @@ export function SystemCorePage() {
               <div className="flex items-center justify-between">
                 <span className="text-xs font-semibold">Thành viên: {activeFocusProject.title}</span>
                 {activeFocusProject.my_role === "lead" && (
-                  <button type="button" onClick={() => setDrawer("member")} className="spatial-link-btn">
+                  <button type="button" onClick={() => setDrawer("member")} className="linq-inline-link">
                     + Mời
                   </button>
                 )}
@@ -660,13 +674,7 @@ export function SystemCorePage() {
         </div>
       </SlideDrawer>
 
-      <SlideDrawer
-        open={drawer === "project"}
-        onClose={() => setDrawer(null)}
-        eyebrow="M00 · NEW PROJECT"
-        title="Khởi tạo đề tài nghiên cứu"
-        description="Khởi tạo đề tài mới và gắn vào nhóm nghiên cứu đang lọc hoặc để độc lập."
-      >
+      <SlideDrawer open={drawer === "project"} onClose={() => setDrawer(null)} eyebrow="M00 · NEW PROJECT" title="Khởi tạo đề tài nghiên cứu">
         <form onSubmit={onCreateProject} className="space-y-4">
           <label className="block space-y-1.5 text-xs font-semibold">
             <span>Tên đề tài</span>
@@ -674,7 +682,7 @@ export function SystemCorePage() {
           </label>
           <label className="block space-y-1.5 text-xs font-semibold">
             <span>Định danh URL (slug)</span>
-            <input required pattern="[a-z0-9-]+" placeholder="vd: climate-risk-banking" value={projSlug} onChange={(e) => setProjSlug(e.target.value)} className="ros-input font-technical" />
+            <input required pattern="[a-z0-9-]+" placeholder="vd: climate-risk-banking" value={projSlug} onChange={(e) => setProjSlug(e.target.value)} className="ros-input" />
           </label>
           <label className="block space-y-1.5 text-xs font-semibold">
             <span>Mô tả tóm tắt (tùy chọn)</span>
@@ -686,13 +694,7 @@ export function SystemCorePage() {
         </form>
       </SlideDrawer>
 
-      <SlideDrawer
-        open={drawer === "workspace"}
-        onClose={() => setDrawer(null)}
-        eyebrow="M00 · NEW GROUP"
-        title="Tạo nhóm / Phòng thí nghiệm"
-        description="Nhóm giúp tập hợp các đề tài cùng hướng mà vẫn giữ cô lập quyền truy cập từng đề tài."
-      >
+      <SlideDrawer open={drawer === "workspace"} onClose={() => setDrawer(null)} eyebrow="M00 · NEW GROUP" title="Tạo nhóm / Phòng thí nghiệm">
         <form onSubmit={onCreateWorkspace} className="space-y-4">
           <label className="block space-y-1.5 text-xs font-semibold">
             <span>Tên nhóm nghiên cứu</span>
@@ -700,7 +702,7 @@ export function SystemCorePage() {
           </label>
           <label className="block space-y-1.5 text-xs font-semibold">
             <span>Slug nhóm</span>
-            <input required pattern="[a-z0-9-]+" placeholder="vd: applied-econometrics-lab" value={wsSlug} onChange={(e) => setWsSlug(e.target.value)} className="ros-input font-technical" />
+            <input required pattern="[a-z0-9-]+" placeholder="vd: applied-econometrics-lab" value={wsSlug} onChange={(e) => setWsSlug(e.target.value)} className="ros-input" />
           </label>
           <label className="block space-y-1.5 text-xs font-semibold">
             <span>Giới thiệu nhóm (tùy chọn)</span>
@@ -712,13 +714,7 @@ export function SystemCorePage() {
         </form>
       </SlideDrawer>
 
-      <SlideDrawer
-        open={drawer === "member"}
-        onClose={() => setDrawer(null)}
-        eyebrow="M00 · ACCESS CONTROL"
-        title="Phân quyền thành viên & GVHD"
-        description="GVHD mặc định chỉ nhìn thấy tài nguyên được chia sẻ rõ ràng."
-      >
+      <SlideDrawer open={drawer === "member"} onClose={() => setDrawer(null)} eyebrow="M00 · ACCESS CONTROL" title="Phân quyền thành viên & GVHD">
         <form onSubmit={onAddMember} className="space-y-4">
           <label className="block space-y-1.5 text-xs font-semibold">
             <span>Email thành viên</span>
