@@ -265,13 +265,13 @@ export function SystemCorePage() {
         {/* Connected-Node Horizontal Research Timeline */}
         <section className="ros-timeline-canvas" aria-label="Dòng chảy nghiên cứu">
           <div className="ros-timeline-axis">
-            <div className="ros-axis-node" style={{ left: "10%" }}>
+            <div className="ros-axis-node" style={{ left: "14%" }}>
               <span className="ros-node-dot ros-node-yellow"><MaterialIcon name="tasks" size={14} /></span>
             </div>
-            <div className="ros-axis-node" style={{ left: "44%" }}>
+            <div className="ros-axis-node" style={{ left: "48%" }}>
               <span className="ros-node-dot ros-node-mint"><MaterialIcon name="calendar" size={14} /></span>
             </div>
-            <div className="ros-axis-node" style={{ left: "78%" }}>
+            <div className="ros-axis-node" style={{ left: "82%" }}>
               <span className="ros-node-dot ros-node-pink"><MaterialIcon name="notifications" size={14} /></span>
             </div>
             <button type="button" onClick={() => setDrawer("project")} title="Tạo đề tài mới" className="ros-axis-plus">
@@ -289,40 +289,58 @@ export function SystemCorePage() {
 
               <div className="ros-branch-stack">
                 {tasksToday.slice(0, 2).map((t) => (
-                  <Link key={t.id} to={`/tasks?project=${encodeURIComponent(t.project_id)}`} className="ros-node-pill">
-                    <span className="ros-pill-icon"><MaterialIcon name="tasks" size={13} /></span>
-                    <span className="truncate">{t.title}</span>
-                    <span className="ros-pill-tag">{t.is_overdue ? "Quá hạn" : t.priority}</span>
-                  </Link>
+                  <div key={t.id} className="ros-wired-item">
+                    <svg className="ros-elbow-svg" viewBox="0 0 28 36" aria-hidden="true">
+                      <path d="M 4 0 V 14 Q 4 22 12 22 H 28" fill="none" stroke="currentColor" strokeWidth="1.25" />
+                      <circle cx="26" cy="22" r="2.2" fill="currentColor" />
+                    </svg>
+                    <Link to={`/tasks?project=${encodeURIComponent(t.project_id)}`} className="ros-node-pill">
+                      <span className="ros-pill-icon"><MaterialIcon name="tasks" size={13} /></span>
+                      <span className="truncate">{t.title}</span>
+                      <span className="ros-pill-tag">{t.is_overdue ? "Quá hạn" : t.priority}</span>
+                    </Link>
+                  </div>
                 ))}
                 {tasksToday.length === 0 && (
-                  <Link to="/tasks" className="ros-node-pill ros-node-pill-muted">
-                    <span className="ros-pill-icon"><MaterialIcon name="check" size={13} /></span>
-                    <span>Không có việc quá hạn hôm nay</span>
-                  </Link>
+                  <div className="ros-wired-item">
+                    <svg className="ros-elbow-svg" viewBox="0 0 28 36" aria-hidden="true">
+                      <path d="M 4 0 V 14 Q 4 22 12 22 H 28" fill="none" stroke="currentColor" strokeWidth="1.25" />
+                      <circle cx="26" cy="22" r="2.2" fill="currentColor" />
+                    </svg>
+                    <Link to="/tasks" className="ros-node-pill ros-node-pill-muted">
+                      <span className="ros-pill-icon"><MaterialIcon name="check" size={13} /></span>
+                      <span>Không có việc quá hạn hôm nay</span>
+                    </Link>
+                  </div>
                 )}
 
                 {/* Sparkline Performance Card */}
-                <Link to="/tasks" className="ros-metric-card">
-                  <div className="ros-metric-card-head">
-                    <strong>Hiệu suất tuần</strong>
-                    <span className="ros-metric-card-sub">Tiến độ thực tế</span>
-                  </div>
-                  <svg viewBox="0 0 168 56" className="ros-sparkline" aria-hidden="true">
-                    <defs>
-                      <linearGradient id="rosSparkGrad" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="0%" stopColor="#5DEA90" stopOpacity="0.45" />
-                        <stop offset="100%" stopColor="#5DEA90" stopOpacity="0.02" />
-                      </linearGradient>
-                    </defs>
-                    <path d={sparkArea} fill="url(#rosSparkGrad)" />
-                    <path d={sparkPath} fill="none" stroke="#2A28AD" strokeWidth="2" strokeLinecap="round" />
+                <div className="ros-wired-item ros-wired-card">
+                  <svg className="ros-elbow-svg" viewBox="0 0 28 56" aria-hidden="true">
+                    <path d="M 4 0 V 26 Q 4 34 12 34 H 28" fill="none" stroke="currentColor" strokeWidth="1.25" />
+                    <circle cx="26" cy="34" r="2.4" fill="#2A28AD" />
                   </svg>
-                  <div className="ros-metric-card-foot">
-                    <span>Hoàn thành: <strong>{doneTasksCount}/{totalTasksCount}</strong></span>
-                    <span className="ros-badge-dark">{completionPct}%</span>
-                  </div>
-                </Link>
+                  <Link to="/tasks" className="ros-metric-card">
+                    <div className="ros-metric-card-head">
+                      <strong>Hiệu suất tuần</strong>
+                      <span className="ros-metric-card-sub">Tiến độ thực tế</span>
+                    </div>
+                    <svg viewBox="0 0 168 56" className="ros-sparkline" aria-hidden="true">
+                      <defs>
+                        <linearGradient id="rosSparkGrad" x1="0" y1="0" x2="0" y2="1">
+                          <stop offset="0%" stopColor="#5DEA90" stopOpacity="0.45" />
+                          <stop offset="100%" stopColor="#5DEA90" stopOpacity="0.02" />
+                        </linearGradient>
+                      </defs>
+                      <path d={sparkArea} fill="url(#rosSparkGrad)" />
+                      <path d={sparkPath} fill="none" stroke="#2A28AD" strokeWidth="2" strokeLinecap="round" />
+                    </svg>
+                    <div className="ros-metric-card-foot">
+                      <span>Hoàn thành: <strong>{doneTasksCount}/{totalTasksCount}</strong></span>
+                      <span className="ros-badge-dark">{completionPct}%</span>
+                    </div>
+                  </Link>
+                </div>
               </div>
             </div>
 
@@ -335,42 +353,60 @@ export function SystemCorePage() {
 
               <div className="ros-branch-stack">
                 {tasksUpcoming.slice(0, 2).map((t) => (
-                  <Link key={t.id} to={`/tasks?project=${encodeURIComponent(t.project_id)}`} className="ros-node-pill ros-node-pill-dark">
-                    <span className="ros-pill-icon"><MaterialIcon name="calendar" size={13} /></span>
-                    <span className="truncate">{t.title}</span>
-                    <span className="ros-pill-tag">{shortDay(t.due_at!)}</span>
-                  </Link>
+                  <div key={t.id} className="ros-wired-item">
+                    <svg className="ros-elbow-svg" viewBox="0 0 28 36" aria-hidden="true">
+                      <path d="M 4 0 V 14 Q 4 22 12 22 H 28" fill="none" stroke="currentColor" strokeWidth="1.25" />
+                      <circle cx="26" cy="22" r="2.2" fill="currentColor" />
+                    </svg>
+                    <Link to={`/tasks?project=${encodeURIComponent(t.project_id)}`} className="ros-node-pill ros-node-pill-dark">
+                      <span className="ros-pill-icon"><MaterialIcon name="calendar" size={13} /></span>
+                      <span className="truncate">{t.title}</span>
+                      <span className="ros-pill-tag">{shortDay(t.due_at!)}</span>
+                    </Link>
+                  </div>
                 ))}
                 {tasksUpcoming.length === 0 && (
-                  <Link to="/calendar" className="ros-node-pill">
-                    <span className="ros-pill-icon"><MaterialIcon name="calendar" size={13} /></span>
-                    <span>7 ngày tới chưa có hạn chót</span>
-                  </Link>
+                  <div className="ros-wired-item">
+                    <svg className="ros-elbow-svg" viewBox="0 0 28 36" aria-hidden="true">
+                      <path d="M 4 0 V 14 Q 4 22 12 22 H 28" fill="none" stroke="currentColor" strokeWidth="1.25" />
+                      <circle cx="26" cy="22" r="2.2" fill="currentColor" />
+                    </svg>
+                    <Link to="/calendar" className="ros-node-pill ros-node-pill-dark">
+                      <span className="ros-pill-icon"><MaterialIcon name="calendar" size={13} /></span>
+                      <span>7 ngày tới chưa có hạn chót</span>
+                    </Link>
+                  </div>
                 )}
 
-                <div className="ros-metric-card">
-                  <div className="ros-metric-card-head">
-                    <strong>Đề tài trọng tâm</strong>
-                    <Link to="/library" className="text-[11px] text-[var(--action)] font-medium">Thư viện →</Link>
-                  </div>
-                  <div className="ros-mini-project-list">
-                    {(pinnedProjects.length > 0 ? pinnedProjects : projectList).slice(0, 3).map((p) => (
-                      <button
-                        key={p.id}
-                        type="button"
-                        onClick={() => setSelectedProject(p)}
-                        className="ros-mini-project-item"
-                        data-active={currentProject?.id === p.id}
-                      >
-                        <span className="truncate font-medium">{p.title}</span>
-                        <span className="text-[10px] opacity-70">{roleName(p.my_role)}</span>
-                      </button>
-                    ))}
-                    {projectList.length === 0 && (
-                      <button type="button" onClick={() => setDrawer("project")} className="ros-mini-project-item">
-                        <span>+ Tạo đề tài đầu tiên</span>
-                      </button>
-                    )}
+                <div className="ros-wired-item ros-wired-card">
+                  <svg className="ros-elbow-svg" viewBox="0 0 28 56" aria-hidden="true">
+                    <path d="M 4 0 V 26 Q 4 34 12 34 H 28" fill="none" stroke="currentColor" strokeWidth="1.25" />
+                    <circle cx="26" cy="34" r="2.4" fill="#5DEA90" />
+                  </svg>
+                  <div className="ros-metric-card">
+                    <div className="ros-metric-card-head">
+                      <strong>Đề tài trọng tâm</strong>
+                      <Link to="/library" className="text-[11px] text-[var(--action)] font-medium">Thư viện →</Link>
+                    </div>
+                    <div className="ros-mini-project-list">
+                      {(pinnedProjects.length > 0 ? pinnedProjects : projectList).slice(0, 3).map((p) => (
+                        <button
+                          key={p.id}
+                          type="button"
+                          onClick={() => setSelectedProject(p)}
+                          className="ros-mini-project-item"
+                          data-active={currentProject?.id === p.id}
+                        >
+                          <span className="truncate font-medium">{p.title}</span>
+                          <span className="text-[10px] opacity-70">{roleName(p.my_role)}</span>
+                        </button>
+                      ))}
+                      {projectList.length === 0 && (
+                        <button type="button" onClick={() => setDrawer("project")} className="ros-mini-project-item">
+                          <span>+ Tạo đề tài đầu tiên</span>
+                        </button>
+                      )}
+                    </div>
                   </div>
                 </div>
               </div>
@@ -385,28 +421,46 @@ export function SystemCorePage() {
 
               <div className="ros-branch-stack">
                 {recentNotifications.slice(0, 2).map((n) => (
-                  <Link key={n.id} to="/notifications" className="ros-node-pill">
-                    <span className="ros-inbox-dot" data-unread={!n.read_at} />
-                    <span className="truncate">{n.title}</span>
-                  </Link>
+                  <div key={n.id} className="ros-wired-item">
+                    <svg className="ros-elbow-svg" viewBox="0 0 28 36" aria-hidden="true">
+                      <path d="M 4 0 V 14 Q 4 22 12 22 H 28" fill="none" stroke="currentColor" strokeWidth="1.25" />
+                      <circle cx="26" cy="22" r="2.2" fill="currentColor" />
+                    </svg>
+                    <Link to="/notifications" className="ros-node-pill">
+                      <span className="ros-inbox-dot" data-unread={!n.read_at} />
+                      <span className="truncate">{n.title}</span>
+                    </Link>
+                  </div>
                 ))}
                 {recentNotifications.length === 0 && (
-                  <Link to="/notifications" className="ros-node-pill ros-node-pill-muted">
-                    <span className="ros-pill-icon"><MaterialIcon name="notifications" size={13} /></span>
-                    <span>Hộp thư gọn gàng</span>
-                  </Link>
+                  <div className="ros-wired-item">
+                    <svg className="ros-elbow-svg" viewBox="0 0 28 36" aria-hidden="true">
+                      <path d="M 4 0 V 14 Q 4 22 12 22 H 28" fill="none" stroke="currentColor" strokeWidth="1.25" />
+                      <circle cx="26" cy="22" r="2.2" fill="currentColor" />
+                    </svg>
+                    <Link to="/notifications" className="ros-node-pill ros-node-pill-muted">
+                      <span className="ros-pill-icon"><MaterialIcon name="notifications" size={13} /></span>
+                      <span>Hộp thư gọn gàng</span>
+                    </Link>
+                  </div>
                 )}
 
-                <div className="ros-metric-card">
-                  <div className="ros-metric-card-head">
-                    <strong>Truy cập nhanh</strong>
-                    <span className="ros-metric-card-sub">M01–M05</span>
-                  </div>
-                  <div className="ros-quick-grid">
-                    <Link to="/library" className="ros-quick-tile">Thư viện DOI</Link>
-                    <Link to="/workspace" className="ros-quick-tile">Notebook &amp; GVHD</Link>
-                    <Link to="/tasks" className="ros-quick-tile">Bảng nhiệm vụ</Link>
-                    <Link to="/calendar" className="ros-quick-tile">Lịch &amp; Biên bản</Link>
+                <div className="ros-wired-item ros-wired-card">
+                  <svg className="ros-elbow-svg" viewBox="0 0 28 56" aria-hidden="true">
+                    <path d="M 4 0 V 26 Q 4 34 12 34 H 28" fill="none" stroke="currentColor" strokeWidth="1.25" />
+                    <circle cx="26" cy="34" r="2.4" fill="#E23D8B" />
+                  </svg>
+                  <div className="ros-metric-card">
+                    <div className="ros-metric-card-head">
+                      <strong>Truy cập nhanh</strong>
+                      <span className="ros-metric-card-sub">M01–M05</span>
+                    </div>
+                    <div className="ros-quick-grid">
+                      <Link to="/library" className="ros-quick-tile">Thư viện DOI</Link>
+                      <Link to="/workspace" className="ros-quick-tile">Notebook &amp; GVHD</Link>
+                      <Link to="/tasks" className="ros-quick-tile">Bảng nhiệm vụ</Link>
+                      <Link to="/calendar" className="ros-quick-tile">Lịch &amp; Biên bản</Link>
+                    </div>
                   </div>
                 </div>
               </div>

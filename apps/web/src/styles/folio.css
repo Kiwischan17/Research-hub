@@ -384,3 +384,17 @@
 
 .ros-bezel-sheet { flex: 1; background: var(--surface); border-radius: 22px; padding: 26px clamp(18px, 3vw, 38px) 42px; min-width: 0; overflow-x: hidden; }
 .ros-main-canvas { display: grid; gap: 24px; max-width: 1480px; margin: 0 auto; }
+
+
+/* Curved Elbow Connectors for Timeline Branches */
+.ros-branch-col { border-left: none; padding-left: 0; }
+.ros-col-heading { padding-left: 28px; }
+.ros-branch-stack { gap: 0; position: relative; }
+.ros-wired-item { position: relative; display: flex; align-items: center; padding: 6px 0 6px 28px; }
+.ros-wired-item::before { content: ""; position: absolute; left: 4px; top: 0; bottom: 0; width: 1.25px; background: rgba(21,21,37,0.22); }
+.ros-wired-item:last-child::before { bottom: 50%; }
+[data-theme="dark"] .ros-wired-item::before { background: rgba(246,251,250,0.22); }
+.ros-elbow-svg { position: absolute; left: 0; top: 50%; transform: translateY(-50%); width: 28px; height: 36px; color: rgba(21,21,37,0.34); pointer-events: none; overflow: visible; }
+[data-theme="dark"] .ros-elbow-svg { color: rgba(246,251,250,0.34); }
+.ros-wired-card .ros-elbow-svg { height: 56px; }
+.ros-wired-item > a, .ros-wired-item > .ros-metric-card { flex: 1; min-width: 0; }
