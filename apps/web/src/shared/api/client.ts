@@ -74,6 +74,53 @@ export interface ProjectMember {
   role: "lead" | "member" | "supervisor" | "viewer";
 }
 
+export interface ResourceItem {
+  id: string;
+  project_id: string;
+  kind: "resource" | "result";
+  resource_type: string;
+  title: string;
+  description: string | null;
+  external_provider: string | null;
+  external_url: string | null;
+  share_scope: "project" | "lead_only" | "shared_with_supervisor";
+  is_pinned: boolean;
+  current_version_id: string | null;
+}
+
+export interface ResourceVersionItem {
+  id: string;
+  resource_id: string;
+  version_label: string;
+  is_pinned_version: boolean;
+  external_commit_sha: string | null;
+  parsed_preview: { cells?: Array<{ cell_type: string; source: string[] | string }> } | null;
+  created_at: string;
+}
+
+export interface ResearchIssueItem {
+  id: string;
+  project_id: string;
+  code: string;
+  title: string;
+  context: string | null;
+  research_question: string | null;
+  options_considered: string[];
+  status: string;
+}
+
+export interface CommentItem {
+  id: string;
+  thread_id: string;
+  author_id: string;
+  author_name: string;
+  resource_version_id: string | null;
+  anchor_json: Record<string, unknown> | null;
+  body: string;
+  is_resolved: boolean;
+  created_at: string;
+}
+
 export const researchApi = {
   health: () => apiFetch<{ status: string; service: string; version: string }>("/health"),
   getMe: () => apiFetch<UserProfile>("/me"),
@@ -96,4 +143,47 @@ export const researchApi = {
     apiFetch<ProjectMember>(`/projects/${projectId}/members`, { method: "POST", body: JSON.stringify(payload) }),
   removeProjectMember: (projectId: string, userId: string) =>
     apiFetch<void>(`/projects/${projectId}/members/${userId}`, { method: "DELETE" }),
+
+  // M02 — Research Workspace
+  listResources: (projectId: string) => apiFetch<ResourceItem[]>(`/projects/${projectId}/resources`),
+  createResource: (
+    projectId: string,
+    payload: {
+      kind?: "resource" | "result";
+      resource_type: string;
+      title: string;
+      external_url?: string;
+      share_scope: ResourceItem["share_scope"];
+      is_pinned?: boolean;
+      parsed_preview?: Record<string, unknown>;
+    }
+  ) => apiFetch<ResourceItem>(`/projects/${projectId}/resources`, { method: "POST", body: JSON.stringify(payload) }),
+  updateResourceShare: (
+    projectId: string,
+    resourceId: string,
+    payload: { share_scope?: ResourceItem["share_scope"]; is_pinned?: boolean }
+  ) => apiFetch<ResourceItem>(`/projects/${projectId}/resources/${resourceId}/share`, { method: "PATCH", body: JSON.stringify(payload) }),
+  listResourceVersions: (projectId: string, resourceId: string) =>
+    apiFetch<ResourceVersionItem[]>(`/projects/${projectId}/resources/${resourceId}/versions`),
+  listIssues: (projectId: string) => apiFetch<ResearchIssueItem[]>(`/projects/${projectId}/issues`),
+  createIssue: (projectId: string, payload: { code: string; title: string; research_question?: string }) =>
+    apiFetch<ResearchIssueItem>(`/projects/${projectId}/issues`, { method: "POST", body: JSON.stringify(payload) }),
+  listComments: (projectId: string, entityType: "resource" | "issue", entityId: string) =>
+    apiFetch<CommentItem[]>(`/projects/${projectId}/threads/${entityType}/${entityId}/comments`),
+  createComment: (
+    projectId: string,
+    entityType: "resource" | "issue",
+    entityId: string,
+    payload: { body: string; resource_version_id?: string | null; anchor_json?: Record<string, unknown> }
+  ) =>
+    apiFetch<CommentItem>(`/projects/${projectId}/threads/${entityType}/${entityId}/comments`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  getSupervisorView: (projectId: string) =>
+    apiFetch<{
+      shared_resources: Array<{ id: string; title: string; resource_type: string; is_pinned: boolean }>;
+      waiting_issues: Array<{ id: string; code: string; title: string }>;
+      review_requests: Array<{ id: string; title: string; status: string }>;
+    }>(`/projects/${projectId}/supervisor-view`),
 };
