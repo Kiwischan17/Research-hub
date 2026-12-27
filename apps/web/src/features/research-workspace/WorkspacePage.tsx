@@ -1,21 +1,22 @@
-import { ChangeEvent, FormEvent, useEffect, useState } from "react";
+import { ChangeEvent, FormEvent, useEffect, useRef, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ResourceItem, researchApi } from "../../shared/api/client";
 import { SlideDrawer, StatusPill } from "../../shared/ui/EditorialPrimitives";
 import { MaterialIcon } from "../../shared/ui/MaterialIcon";
-import studioBaseImg from "../../assets/studio/studio-base.png";
-import occupant0Img from "../../assets/studio/occupant-0.png";
-import occupant1Img from "../../assets/studio/occupant-1.png";
-import occupant2Img from "../../assets/studio/occupant-2.png";
-import occupant3Img from "../../assets/studio/occupant-3.png";
+import studioBaseImg from "../../assets/studio/studio-env.webp";
+import occupant0Img from "../../assets/studio/char-kenney2-0.webp";
+import occupant1Img from "../../assets/studio/char-kenney2-1.webp";
+import occupant2Img from "../../assets/studio/char-kenney2-2.webp";
+import occupant3Img from "../../assets/studio/char-kenney2-3.webp";
 
 const OCCUPANT_IMGS = [occupant0Img, occupant1Img, occupant2Img, occupant3Img];
 
 const DESK_SLOTS = [
-  { left: "26.13%", top: "51.00%" },
-  { left: "31.07%", top: "54.47%" },
-  { left: "36.01%", top: "57.95%" },
-  { left: "40.96%", top: "61.42%" },
+  { left: "49.06%", top: "44.97%" },
+  { left: "59.85%", top: "52.47%" },
+  { left: "39.68%", top: "51.49%" },
+  { left: "50.47%", top: "59.00%" },
 ];
 
 const SCOPE_LABELS: Record<ResourceItem["share_scope"], string> = {
@@ -35,13 +36,25 @@ type RoomView = "studio" | "files" | "issues" | "supervisor";
 type InspTab = "inspector" | "output" | "thread";
 
 export function WorkspacePage() {
+  const navigate = useNavigate();
   const queryClient = useQueryClient();
   const projects = useQuery({ queryKey: ["projects", "all"], queryFn: () => researchApi.listProjects(), retry: false });
 
   const [projectId, setProjectId] = useState<string>("");
   const [room, setRoom] = useState<RoomView>("studio");
   const [studioMode, setStudioMode] = useState<"scene" | "list">("scene");
+  const [gfxPreset, setGfxPreset] = useState<"balanced" | "performance">("balanced");
+  const [studioZoom, setStudioZoom] = useState(1);
+  const [studioPan, setStudioPan] = useState({ x: 0, y: 0 });
+  const [isHidden, setIsHidden] = useState(() => (typeof document !== "undefined" ? document.hidden : false));
+  const dragRef = useRef<{ active: boolean; sx: number; sy: number }>({ active: false, sx: 0, sy: 0 });
   const [inspTab, setInspTab] = useState<InspTab>("inspector");
+
+  useEffect(() => {
+    const onVis = () => setIsHidden(document.hidden);
+    document.addEventListener("visibilitychange", onVis);
+    return () => document.removeEventListener("visibilitychange", onVis);
+  }, []);
   const [selectedMemberId, setSelectedMemberId] = useState<string | null>(null);
   const [selectedResource, setSelectedResource] = useState<ResourceItem | null>(null);
   const [drawer, setDrawer] = useState<"resource" | "issue" | null>(null);
@@ -369,7 +382,21 @@ export function WorkspacePage() {
         )}
 
         {room === "studio" && studioMode === "scene" && (
-          <div className="m02-iso-viewport">
+          <div
+            className="m02-iso-viewport"
+            data-preset={gfxPreset}
+            data-paused={isHidden}
+            onPointerDown={(e) => {
+              if ((e.target as HTMLElement).closest("button")) return;
+              dragRef.current = { active: true, sx: e.clientX - studioPan.x, sy: e.clientY - studioPan.y };
+            }}
+            onPointerMove={(e) => {
+              if (!dragRef.current.active) return;
+              setStudioPan({ x: e.clientX - dragRef.current.sx, y: e.clientY - dragRef.current.sy });
+            }}
+            onPointerUp={() => { dragRef.current.active = false; }}
+            onPointerLeave={() => { dragRef.current.active = false; }}
+          >
             {pendingReviewIssue && (
               <div className="m02-callout">
                 <span className="m02-callout-tag">CHỜ PHẢN BIỆN · {pendingReviewIssue.code}</span>
@@ -393,8 +420,12 @@ export function WorkspacePage() {
               </div>
             )}
 
-            {/* Composed Pre-rendered 2.5D Studio Scene (CC0 1.0 + Procedural Architecture) */}
-            <div className="m02-scene-box" aria-label="Bản đồ 2.5D Studio nghiên cứu">
+            {/* Hybrid 2.5D-3D Studio (100% CC0 Assets + Kenney Mini Characters 2.0) */}
+            <div
+              className="m02-scene-box"
+              aria-label="Bản đồ 2.5D Studio nghiên cứu"
+              style={{ transform: `translate(${studioPan.x}px, ${studioPan.y}px) scale(${studioZoom})` }}
+            >
               <img src={studioBaseImg} alt="Không gian Studio nghiên cứu 2.5D" className="m02-studio-base" loading="lazy" />
 
               {memberList.slice(0, DESK_SLOTS.length).map((m, idx) => (
@@ -404,20 +435,68 @@ export function WorkspacePage() {
                   alt=""
                   className="m02-studio-occupant"
                   data-selected={activeMember?.user_id === m.user_id}
+                  data-animate={gfxPreset === "balanced" && !isHidden}
+                  style={{ animationDelay: `${idx * 0.45}s` }}
                   loading="lazy"
                 />
               ))}
 
+              {/* Functional Mapping: Kệ sách -> M01 Research Library */}
               <button
                 type="button"
-                className="m02-meeting-hotspot"
-                onClick={() => setInspTab("output")}
-                title="Xem kết quả thảo luận (Output)"
+                className="m02-zone-hotspot"
+                style={{ left: "51.88%", top: "28.54%" }}
+                onClick={() => navigate("/library")}
+                title="Mở M01 Research Library"
+              >
+                <span className="m02-desk-pill">Kệ sách · Library</span>
+              </button>
+
+              {/* Functional Mapping: Tủ hồ sơ -> Tài nguyên dùng chung */}
+              <button
+                type="button"
+                className="m02-zone-hotspot"
+                style={{ left: "77.20%", top: "48.88%" }}
+                onClick={() => setRoom("files")}
+                title="Mở Tủ hồ sơ & Tài nguyên dùng chung"
+              >
+                <span className="m02-desk-pill">Tủ hồ sơ · Chung</span>
+              </button>
+
+              {/* Functional Mapping: Bảng nghiên cứu -> Kết quả & Phản biện */}
+              <button
+                type="button"
+                className="m02-zone-hotspot"
+                style={{ left: "63.13%", top: "29.79%" }}
+                onClick={() => setRoom("issues")}
+                title="Xem Bảng nghiên cứu & Vấn đề phản biện"
               >
                 <span className="m02-desk-pill">
                   {pendingReviewIssue && <span className="m02-status-dot" data-state="review" aria-hidden="true" />}
-                  Thảo luận · Output
+                  Bảng nghiên cứu
                 </span>
+              </button>
+
+              {/* Functional Mapping: Phòng họp -> M04 Lịch họp */}
+              <button
+                type="button"
+                className="m02-zone-hotspot"
+                style={{ left: "25.14%", top: "51.43%" }}
+                onClick={() => navigate("/calendar")}
+                title="Mở M04 Lịch họp & Hoạt động nhóm"
+              >
+                <span className="m02-desk-pill">Phòng họp · Lịch</span>
+              </button>
+
+              {/* Functional Mapping: Khu Lounge -> Output */}
+              <button
+                type="button"
+                className="m02-zone-hotspot"
+                style={{ left: "50.00%", top: "68.06%" }}
+                onClick={() => setInspTab("output")}
+                title="Xem kết quả thảo luận (Output)"
+              >
+                <span className="m02-desk-pill">Thảo luận · Output</span>
               </button>
 
               {memberList.slice(0, DESK_SLOTS.length).map((m, idx) => {
@@ -453,6 +532,22 @@ export function WorkspacePage() {
                   </button>
                 );
               })}
+            </div>
+
+            {/* Studio Zoom & Preset Controls */}
+            <div className="m02-stage-dock" role="toolbar" aria-label="Điều khiển không gian Studio">
+              <button type="button" className="m02-dock-pill" onClick={() => setStudioZoom((z) => Math.min(1.75, +(z + 0.15).toFixed(2)))}>+</button>
+              <button type="button" className="m02-dock-pill" onClick={() => setStudioZoom((z) => Math.max(0.75, +(z - 0.15).toFixed(2)))}>−</button>
+              <button type="button" className="m02-dock-pill" onClick={() => { setStudioZoom(1); setStudioPan({ x: 0, y: 0 }); }}>Reset</button>
+              <button
+                type="button"
+                className="m02-dock-pill"
+                data-active={gfxPreset === "balanced"}
+                onClick={() => setGfxPreset((p) => (p === "balanced" ? "performance" : "balanced"))}
+                title="Chuyển cấu hình Balanced / Performance"
+              >
+                {gfxPreset === "balanced" ? "Balanced" : "Performance"}
+              </button>
             </div>
 
             {memberList.length > DESK_SLOTS.length && (
