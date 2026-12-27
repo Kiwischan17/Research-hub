@@ -62,34 +62,32 @@ export function AppShell() {
   async function signOut(){setSignOutError(false);try{if(supabase){const {error}=await supabase.auth.signOut();if(error)throw error;}queryClient.clear();setResult(null);navigate("/login");}catch{setSignOutError(true)}}
   function go(to:string){setSearchOpen(false);setTerm("");navigate(to)}
   function submit(e:FormEvent){e.preventDefault();if(!term.trim())return;const id=++request.current;setSearching(true);setSearchError(false);setResult(null);researchApi.globalSearch(term.trim()).then(h=>{if(request.current===id)setResult(h)}).catch(()=>{if(request.current===id)setSearchError(true)}).finally(()=>{if(request.current===id)setSearching(false)})}
-  const home=location.pathname==="/", current=NAV.find(i=>i.to===location.pathname);
-  return <div className="ros-app-bezel">
-    <header className="ros-bezel-header">
-      <div className="ros-bezel-left">
-        <Link className="ros-bezel-brand" to="/">
-          <span className="ros-bezel-badge" aria-hidden="true">R</span>
-          <span className="font-display">ResearchOS</span>
-        </Link>
-        <span className="ros-bezel-divider">/</span>
-        <span className="ros-bezel-section">{home?"Không gian Nghiên cứu":current?.label}</span>
+  const home=location.pathname==="/";
+  return <div className="mp-app-shell">
+    <header className="mp-app-header">
+      <div className="mp-app-left">
+        <Link className="mp-brand font-display" to="/">ResearchOS</Link>
+        <nav className="mp-nav" aria-label="Chuyển phân hệ">
+          {NAV.map(i=><Link to={i.to} key={i.to} className="mp-nav-link" data-active={i.to===location.pathname}>{i.label}</Link>)}
+        </nav>
       </div>
 
-      <nav className="ros-bezel-pills" aria-label="Chuyển phân hệ">
-        {NAV.map(i=><Link to={i.to} key={i.to} className="ros-bezel-pill" data-active={i.to===location.pathname}><span>{i.label}</span></Link>)}
-      </nav>
-
-      <div className="ros-bezel-tools">
-        <button type="button" ref={trigger} className="ros-bezel-search" onClick={()=>setSearchOpen(true)} title="Tìm kiếm nhanh (Ctrl + K)">
-          <MaterialIcon name="search" size={16}/>
-          <span className="hidden xl:inline">Tìm nhanh</span>
-          <kbd>Ctrl K</kbd>
+      <div className="mp-app-tools">
+        <button type="button" ref={trigger} className="mp-icon-btn" onClick={()=>setSearchOpen(true)} title="Tìm kiếm nhanh (Ctrl + K)" aria-label="Tìm kiếm nhanh">
+          <MaterialIcon name="search" size={18}/>
         </button>
-        <span className="ros-bezel-dot" role="status" data-connected={health.isSuccess} title={health.isSuccess?"API đã kết nối":"API mất kết nối"}/>
-        {email?<button className="ros-bezel-auth" type="button" onClick={signOut} title={email}>Thoát</button>:<Link className="ros-bezel-auth" to="/login">Đăng nhập</Link>}
+        <Link to="/notifications" className="mp-icon-btn mp-bell-btn" title="Hộp thư thông báo" aria-label="Hộp thư thông báo">
+          <MaterialIcon name="notifications" size={18}/>
+          <span className="mp-bell-dot" aria-hidden="true"/>
+        </Link>
+        <span className="mp-status-dot" role="status" data-connected={health.isSuccess} title={health.isSuccess?"API đã kết nối":"API mất kết nối"}/>
+        {email
+          ? <button className="mp-auth-btn" type="button" onClick={signOut} title={`${email} — Bấm để đăng xuất`}>Thoát</button>
+          : <Link className="mp-auth-btn" to="/login">Đăng nhập</Link>}
       </div>
     </header>
     {signOutError&&<p className="folio-global-error" role="alert">Chưa đăng xuất được. Hãy thử lại.</p>}
-    <main className="ros-bezel-sheet"><Outlet/></main>
+    <main className="mp-app-main" data-home={home}><Outlet/></main>
     <dialog ref={dialog} className="folio-command" onCancel={e=>{e.preventDefault();setSearchOpen(false)}} onClick={e=>{if(e.target===dialog.current)setSearchOpen(false)}}>
       <form onSubmit={submit} className="folio-command-search"><MaterialIcon name="search"/><input ref={input} aria-label="Từ khóa tìm kiếm" placeholder="Tìm tài liệu, đề tài, nhiệm vụ…" value={term} onChange={e=>setTerm(e.target.value)}/><button type="button" onClick={()=>setSearchOpen(false)} aria-label="Đóng tìm kiếm"><MaterialIcon name="close"/></button></form>
       <div className="folio-command-body" aria-live="polite">

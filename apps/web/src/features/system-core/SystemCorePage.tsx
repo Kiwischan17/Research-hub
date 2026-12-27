@@ -25,7 +25,10 @@ export function SystemCorePage() {
   const [selectedProject, setSelectedProject] = useState<ProjectSummary | null>(null);
   const [drawer, setDrawer] = useState<ActiveDrawer>(null);
   const [pov, setPov] = useState<RolePov>("lead");
-  const [horizon, setHorizon] = useState<TimeHorizon>("day");
+  const [horizon, setHorizon] = useState<TimeHorizon>("week");
+  const [offsetSteps, setOffsetSteps] = useState(0);
+  const [focusedTaskId, setFocusedTaskId] = useState<string | null>(null);
+  const [zoom, setZoom] = useState(1);
   const [inspected, setInspected] = useState<InspectorItem | null>(null);
 
   const [wsName, setWsName] = useState("");
@@ -114,7 +117,6 @@ export function SystemCorePage() {
     enabled: Boolean(activeId),
     retry: false,
   });
-  const inbox = useQuery({ queryKey: ["notifications", "folio"], queryFn: () => researchApi.listNotifications(), retry: false });
 
   const createWorkspaceMut = useMutation({
     mutationFn: researchApi.createWorkspace,
@@ -221,47 +223,79 @@ export function SystemCorePage() {
     pov === "supervisor"
       ? allIssues.filter((i) => i.status === "waiting_supervisor" || i.status === "discussing")
       : allIssues;
-  const unreadNotifs = (inbox.data ?? []).filter((n) => !n.read_at);
 
-  const roleName = (role: string) => ({ lead: "Chủ nhiệm", member: "Thành viên", supervisor: "GVHD", viewer: "Chỉ đọc" }[role] ?? role);
+  const roleName = (role: string) => ({ lead: "Leader", member: "Member", supervisor: "Mentor", viewer: "Chỉ đọc" }[role] ?? role);
   const shortDay = (date: string) => new Intl.DateTimeFormat("vi-VN", { day: "2-digit", month: "2-digit" }).format(new Date(date));
+  const mathGlyphs = ["f(x)", "∑", "∥|"];
 
-  // Build dynamic context branches for each task row (from real project data)
-  const contextBranches = [
-    ...visibleResources.slice(0, 2).map((r) => ({
+  const stepDays = horizon === "day" ? 1 : horizon === "week" ? 7 : 30;
+  const rangeStart = new Date(dayStart + offsetSteps * stepDays * 86400000);
+  const rangeEnd = new Date(rangeStart.getTime() + (stepDays - 1) * 86400000);
+  const rangeLabel =
+    horizon === "day"
+      ? new Intl.DateTimeFormat("vi-VN", { day: "2-digit", month: "long", year: "numeric" }).format(rangeStart)
+      : `${rangeStart.getDate()}–${rangeEnd.getDate()} tháng ${rangeEnd.getMonth() + 1}, ${rangeEnd.getFullYear()}`;
+
+  const activeTask = timelineNodes.find((t) => t.id === focusedTaskId) ?? timelineNodes[0] ?? null;
+
+  // Level-1 context branches (real project resources, DOI papers, GVHD feedback)
+  const level1Branches = [
+    ...visibleResources.slice(0, 2).map((r, idx) => ({
       id: `res-${r.id}`,
-      kind: r.resource_type,
-      tagClass: "linq-tag-mint",
+      portColor: idx === 0 ? "#5DEA90" : "#C084FC",
+      glyph: idx === 0 ? "db" : "nb",
       title: r.title,
-      detail: `Phạm vi: ${r.share_scope}`,
+      subtitle: `${r.resource_type} · ${r.share_scope}`,
       to: `/workspace${pq}`,
       actionLabel: "Mở trong Workspace",
     })),
     ...papers.slice(0, 1).map((p) => ({
       id: `pap-${p.id}`,
-      kind: "Bài báo DOI",
-      tagClass: "linq-tag-yellow",
+      portColor: "#FBF09E",
+      glyph: "doc",
       title: p.title,
-      detail: p.doi ? `DOI: ${p.doi}` : `${p.published_year ?? "Thư viện"}`,
+      subtitle: p.doi ? `DOI: ${p.doi}` : `${p.published_year ?? "Thư viện DOI"}`,
       to: `/library${pq}`,
       actionLabel: "Mở Literature Matrix",
     })),
     ...feedbackIssues.slice(0, 1).map((iss) => ({
       id: `iss-${iss.id}`,
-      kind: `Issue ${iss.code}`,
-      tagClass: "linq-tag-pink",
+      portColor: "#E23D8B",
+      glyph: "msg",
       title: iss.title,
-      detail: `Trạng thái: ${iss.status}`,
+      subtitle: `${iss.code} · ${iss.status}`,
       to: `/workspace${pq}`,
       actionLabel: "Mở luồng phản biện",
     })),
   ];
 
-  // Dynamic DOM-measured LINQ Bezier wires
+  // Level-2 sub-branches (extra resources or milestones branching from the middle L1 node)
+  const level2Branches = [
+    ...visibleResources.slice(2, 4).map((r) => ({
+      id: `res2-${r.id}`,
+      portColor: "#C084FC",
+      glyph: "nb",
+      title: r.title,
+      subtitle: `${r.resource_type} · Phiên bản liên kết`,
+      to: `/workspace${pq}`,
+      actionLabel: "Mở tài nguyên",
+    })),
+    ...projectMilestones.slice(0, Math.max(0, 2 - Math.max(0, visibleResources.length - 2))).map((m) => ({
+      id: `ms2-${m.id}`,
+      portColor: "#5DEA90",
+      glyph: "ms",
+      title: m.title,
+      subtitle: m.due_at ? `Cột mốc · ${shortDay(m.due_at)}` : `Cột mốc · ${m.status}`,
+      to: `/tasks${pq}`,
+      actionLabel: "Xem cột mốc",
+    })),
+  ];
+
+  // Dynamic DOM-measured Mathematical Poetry Bezier wires
   const canvasRef = useRef<HTMLDivElement>(null);
   const [wires, setWires] = useState<{ w: number; h: number; paths: Array<{ d: string; color: string }> }>({
-    w: 900,
-    h: 560,
+    w: 1100,
+    h: 580,
     paths: [],
   });
 
@@ -273,87 +307,118 @@ export function SystemCorePage() {
       if (cr.width < 10 || cr.height < 10) return;
       const next: Array<{ d: string; color: string }> = [];
 
-      const anchors = Array.from(canvas.querySelectorAll<HTMLElement>("[data-linq-node]"));
-      for (let i = 0; i < anchors.length - 1; i++) {
-        const a = anchors[i].getBoundingClientRect();
-        const b = anchors[i + 1].getBoundingClientRect();
-        const x1 = a.left + 16 - cr.left;
-        const y1 = a.bottom - cr.top;
-        const x2 = b.left + 16 - cr.left;
-        const y2 = b.top - cr.top;
-        next.push({ d: `M ${x1} ${y1} L ${x2} ${y2}`, color: "#2A28AD" });
+      // 1. Vertical lavender timeline spine connecting date dots
+      const dots = Array.from(canvas.querySelectorAll<HTMLElement>("[data-mp-dot]"));
+      for (let i = 0; i < dots.length - 1; i++) {
+        const a = dots[i].getBoundingClientRect();
+        const b = dots[i + 1].getBoundingClientRect();
+        const x1 = (a.left + a.width / 2 - cr.left) / zoom;
+        const y1 = (a.bottom - cr.top) / zoom;
+        const x2 = (b.left + b.width / 2 - cr.left) / zoom;
+        const y2 = (b.top - cr.top) / zoom;
+        next.push({ d: `M ${x1} ${y1} L ${x2} ${y2}`, color: "#A78BFA" });
       }
 
-      // Connect first active task node to its right-side context nodes
-      const firstAnchor = anchors[1] ?? anchors[0];
-      if (firstAnchor) {
-        const ar = firstAnchor.getBoundingClientRect();
-        const sx = ar.right - cr.left;
-        const sy = ar.top + ar.height / 2 - cr.top;
-        const targets = Array.from(canvas.querySelectorAll<HTMLElement>("[data-linq-branch]"));
-        targets.forEach((t, idx) => {
-          const tr = t.getBoundingClientRect();
-          const ex = tr.left - cr.left;
-          const ey = tr.top + tr.height / 2 - cr.top;
-          const dx = (ex - sx) * 0.5;
-          const color = idx === 0 ? "#5DEA90" : idx === targets.length - 1 ? "#E23D8B" : "#6D6BFF";
-          next.push({ d: `M ${sx} ${sy} C ${sx + dx} ${sy}, ${ex - dx} ${ey}, ${ex} ${ey}`, color });
+      // 2. Curved Bezier wires from focused task card right port -> Level 1 nodes
+      const taskPort = canvas.querySelector<HTMLElement>("[data-mp-task-active='true']");
+      const l1Nodes = Array.from(canvas.querySelectorAll<HTMLElement>("[data-mp-l1]"));
+      if (taskPort && l1Nodes.length > 0) {
+        const sr = taskPort.getBoundingClientRect();
+        const sx = (sr.right - cr.left) / zoom;
+        const sy = (sr.top + sr.height / 2 - cr.top) / zoom;
+        l1Nodes.forEach((node) => {
+          const tr = node.getBoundingClientRect();
+          const ex = (tr.left - cr.left) / zoom;
+          const ey = (tr.top + tr.height / 2 - cr.top) / zoom;
+          const dx = Math.max(40, (ex - sx) * 0.5);
+          next.push({ d: `M ${sx} ${sy} C ${sx + dx} ${sy}, ${ex - dx} ${ey}, ${ex} ${ey}`, color: "#A78BFA" });
         });
       }
 
-      setWires({ w: cr.width, h: cr.height, paths: next });
+      // 3. Curved Bezier wires from Level-1 anchor -> Level-2 nodes
+      const l1Anchor = l1Nodes[Math.min(1, l1Nodes.length - 1)];
+      const l2Nodes = Array.from(canvas.querySelectorAll<HTMLElement>("[data-mp-l2]"));
+      if (l1Anchor && l2Nodes.length > 0) {
+        const sr = l1Anchor.getBoundingClientRect();
+        const sx = (sr.right - cr.left) / zoom;
+        const sy = (sr.top + sr.height / 2 - cr.top) / zoom;
+        l2Nodes.forEach((node) => {
+          const tr = node.getBoundingClientRect();
+          const ex = (tr.left - cr.left) / zoom;
+          const ey = (tr.top + tr.height / 2 - cr.top) / zoom;
+          const dx = Math.max(36, (ex - sx) * 0.5);
+          next.push({ d: `M ${sx} ${sy} C ${sx + dx} ${sy}, ${ex - dx} ${ey}, ${ex} ${ey}`, color: "#A78BFA" });
+        });
+      }
+
+      setWires({ w: cr.width / zoom, h: cr.height / zoom, paths: next });
     };
 
     draw();
     const ro = new ResizeObserver(draw);
     ro.observe(canvas);
     return () => ro.disconnect();
-  }, [activeId, pov, horizon, timelineNodes.length, contextBranches.length]);
-
-  const currentInspector: InspectorItem = inspected ?? {
-    kind: activeFocusProject ? "Dự án trọng tâm" : "ResearchOS",
-    title: activeFocusProject ? activeFocusProject.title : "Chưa có đề tài",
-    subtitle: activeFocusProject ? `Vai trò: ${roleName(activeFocusProject.my_role)}` : "Khởi tạo dự án đầu tiên",
-    detail:
-      activeFocusProject?.description ||
-      `${openTasks.length} đầu việc đang mở · ${visibleResources.length} tài nguyên · ${papers.length} ấn phẩm trong thư viện.`,
-    to: activeFocusProject ? `/workspace${pq}` : "/",
-    actionLabel: activeFocusProject ? "Mở không gian tài nguyên →" : "Mở Quản lý dự án",
-  };
+  }, [activeId, pov, horizon, zoom, activeTask?.id, timelineNodes.length, level1Branches.length, level2Branches.length]);
 
   return (
-    <div className="linq-shell">
-      {/* Slim Top Context Strip */}
-      <header className="linq-topbar">
-        <div className="linq-project-tabs">
-          <span className="linq-kicker">Dự án:</span>
-          {(pinnedProjects.length > 0 ? pinnedProjects : projectList).slice(0, 4).map((p) => (
-            <button
-              key={p.id}
-              type="button"
-              onClick={() => {
-                setSelectedProject(p);
-                setInspected(null);
-              }}
-              className="linq-tab-btn"
-              data-active={activeId === p.id}
-            >
-              {p.title}
-            </button>
-          ))}
-        </div>
-
-        <div className="linq-top-right">
-          <Link to="/notifications" className="linq-inbox-badge">
-            <span>Hộp thư</span>
-            <strong>{unreadNotifs.length}</strong>
-          </Link>
-          <button type="button" onClick={() => setDrawer("manage")} className="linq-manage-btn">
+    <div className="mp-shell">
+      {/* Row 2 Filter Bar (exact match to design) */}
+      <div className="mp-subbar">
+        <div className="mp-subbar-left">
+          <div className="mp-pill-select">
             <MaterialIcon name="folder" size={14} />
+            <select
+              aria-label="Chọn đề tài nghiên cứu"
+              value={activeId ?? ""}
+              onChange={(e) => {
+                const found = projectList.find((p) => p.id === e.target.value) ?? null;
+                setSelectedProject(found);
+                setFocusedTaskId(null);
+              }}
+            >
+              {projectList.length === 0 && <option value="">Chưa có đề tài</option>}
+              {projectList.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.title}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="mp-pill-select">
+            <MaterialIcon name="workspace" size={14} />
+            <select aria-label="Chọn góc nhìn vai trò" value={pov} onChange={(e) => setPov(e.target.value as RolePov)}>
+              <option value="lead">Leader</option>
+              <option value="member">Member</option>
+              <option value="supervisor">Mentor</option>
+            </select>
+          </div>
+
+          <button type="button" onClick={() => setDrawer("manage")} className="mp-manage-pill">
             <span>Quản lý dự án ({projectList.length})</span>
           </button>
         </div>
-      </header>
+
+        <div className="mp-subbar-right">
+          <div className="mp-date-nav">
+            <button type="button" onClick={() => setOffsetSteps((s) => s - 1)} aria-label="Khoảng trước">
+              ‹
+            </button>
+            <span>{rangeLabel}</span>
+            <button type="button" onClick={() => setOffsetSteps((s) => s + 1)} aria-label="Khoảng sau">
+              ›
+            </button>
+          </div>
+
+          <div className="mp-pill-select">
+            <select aria-label="Khung thời gian" value={horizon} onChange={(e) => { setHorizon(e.target.value as TimeHorizon); setOffsetSteps(0); }}>
+              <option value="day">Ngày</option>
+              <option value="week">Tuần</option>
+              <option value="month">Tháng</option>
+            </select>
+          </div>
+        </div>
+      </div>
 
       {feedback && (
         <div className="folio-feedback" role="status">
@@ -364,229 +429,189 @@ export function SystemCorePage() {
         </div>
       )}
 
-      {/* 3-Zone LINQ Matte Workspace: Left Palette | Center Matte Node Canvas | Right Properties */}
-      <div className="linq-workspace">
-        {/* Left Floating Matte Palette */}
-        <aside className="linq-palette">
-          <div className="linq-palette-section">
-            <div className="linq-palette-label">Góc nhìn vai trò</div>
-            {(
-              [
-                { id: "lead", label: "Leader", desc: "Điều phối & Duyệt" },
-                { id: "member", label: "Member", desc: "Việc được giao" },
-                { id: "supervisor", label: "Mentor", desc: "Giám sát GVHD" },
-              ] as const
-            ).map((r) => (
-              <button
-                key={r.id}
-                type="button"
-                onClick={() => {
-                  setPov(r.id);
-                  setInspected(null);
-                }}
-                className="linq-palette-item"
-                data-active={pov === r.id}
-              >
-                <strong>{r.label}</strong>
-                <span>{r.desc}</span>
-              </button>
-            ))}
-          </div>
-
-          <div className="linq-palette-section">
-            <div className="linq-palette-label">Nhịp thời gian</div>
-            <div className="linq-horizon-group">
-              {(
-                [
-                  { id: "day", label: "Ngày" },
-                  { id: "week", label: "Tuần" },
-                  { id: "month", label: "Tháng" },
-                ] as const
-              ).map((h) => (
-                <button
-                  key={h.id}
-                  type="button"
-                  onClick={() => setHorizon(h.id)}
-                  className="linq-horizon-btn"
-                  data-active={horizon === h.id}
-                >
-                  {h.label}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="linq-palette-section">
-            <div className="linq-palette-head">
-              <span className="linq-palette-label">Thành viên ({focusMembers.data?.length ?? 0})</span>
-              {activeFocusProject?.my_role === "lead" && (
-                <button type="button" onClick={() => setDrawer("member")} className="linq-inline-link">
-                  + Mời
-                </button>
-              )}
-            </div>
-            {(focusMembers.data ?? []).slice(0, 4).map((m) => (
-              <div key={m.user_id} className="linq-member-item">
-                <span className="linq-member-dot">{m.full_name.slice(0, 2).toUpperCase()}</span>
-                <span className="truncate text-xs">{m.full_name}</span>
-              </div>
-            ))}
-          </div>
-        </aside>
-
-        {/* Center Flat Matte Node-Graph Canvas */}
-        <section className="linq-canvas" aria-label="Bản đồ quy trình nghiên cứu">
-          <div ref={canvasRef} className="linq-canvas-stage">
-          <svg className="linq-wires-svg" viewBox={`0 0 ${wires.w} ${wires.h}`} aria-hidden="true">
+      {/* Main Dot-Grid Timeline Canvas */}
+      <section className="mp-canvas" aria-label="Dòng thời gian nghiên cứu theo ngữ cảnh">
+        <div
+          ref={canvasRef}
+          className="mp-canvas-stage"
+          style={{ transform: `scale(${zoom})`, transformOrigin: "top left" }}
+        >
+          <svg className="mp-wires-svg" viewBox={`0 0 ${wires.w} ${wires.h}`} aria-hidden="true">
             {wires.paths.map((p, idx) => (
               <path key={idx} d={p.d} fill="none" stroke={p.color} strokeWidth="1.5" />
             ))}
           </svg>
 
           {!activeFocusProject ? (
-            <div className="linq-empty">
+            <div className="mp-empty">
               <h2>Một trang trắng đang chờ giả thuyết đầu tiên.</h2>
               <p>Chưa có đề tài nào được khởi tạo. Mở Quản lý dự án để tạo đề tài và bắt đầu nối ngữ cảnh nghiên cứu.</p>
-              <button type="button" onClick={() => setDrawer("project")} className="linq-cta-btn">
+              <button type="button" onClick={() => setDrawer("project")} className="mp-cta-btn">
                 + Khởi tạo đề tài
               </button>
             </div>
+          ) : timelineNodes.length === 0 ? (
+            <div className="mp-empty">
+              <h2>Nhịp độ {horizon === "day" ? "hôm nay" : horizon === "week" ? "tuần này" : "tháng này"} đang thoáng.</h2>
+              <p>
+                Đề tài <strong>{activeFocusProject.title}</strong> chưa có nhiệm vụ mở trong khung thời gian này.
+              </p>
+              <Link to={`/tasks${pq}`} className="mp-cta-btn no-underline">
+                Mở bảng nhiệm vụ M03
+              </Link>
+            </div>
           ) : (
-            <div className="linq-graph-layout">
-              {/* Left Pipeline Column: Project Origin + Sequential Tasks */}
-              <div className="linq-spine-col">
-                <button
-                  type="button"
-                  data-linq-node="project"
-                  onClick={() =>
-                    setInspected({
-                      kind: "Dự án",
-                      title: activeFocusProject.title,
-                      subtitle: `Vai trò: ${roleName(activeFocusProject.my_role)}`,
-                      detail: activeFocusProject.description || "Dự án nghiên cứu khoa học đang hoạt động.",
-                      to: `/workspace${pq}`,
-                      actionLabel: "Mở Workspace dự án →",
-                    })
-                  }
-                  className="linq-node-pill linq-node-origin"
-                >
-                  <span className="linq-hex">00</span>
-                  <span className="truncate font-semibold">{activeFocusProject.title}</span>
-                  <span className="linq-tag linq-tag-navy">{roleName(activeFocusProject.my_role)}</span>
-                </button>
+            <div className="mp-graph-grid">
+              {/* Left Timeline Spine + Task Nodes */}
+              <div className="mp-timeline-col">
+                {timelineNodes.map((t, idx) => {
+                  const isFocused = activeTask?.id === t.id;
+                  return (
+                    <div key={t.id} className="mp-row">
+                      <div className="mp-date-cell">
+                        <span className="mp-date-text">{t.due_at ? shortDay(t.due_at) : `B.${idx + 1}`}</span>
+                        <span className="mp-date-dash" aria-hidden="true" />
+                        <span className="mp-spine-dot" data-mp-dot={t.id} aria-hidden="true" />
+                        <span className="mp-arm-dotted" aria-hidden="true" />
+                      </div>
 
-                {timelineNodes.length === 0 ? (
-                  <div className="linq-calm-note">
-                    <strong>Nhịp độ {horizon === "day" ? "hôm nay" : horizon === "week" ? "tuần này" : "tháng này"} đang thoáng.</strong>
-                    <span>Chưa có đầu việc đến hạn trong khung thời gian này.</span>
-                  </div>
-                ) : (
-                  timelineNodes.map((t, idx) => (
-                    <button
-                      key={t.id}
-                      type="button"
-                      data-linq-node={t.id}
-                      onClick={() =>
-                        setInspected({
-                          kind: "Nhiệm vụ",
-                          title: t.title,
-                          subtitle: `${t.is_overdue ? "Quá hạn" : t.due_at ? shortDay(t.due_at) : "Chưa đặt hạn"} · Ưu tiên ${t.priority}`,
-                          detail: t.description || "Bấm nút bên dưới để cập nhật tiến độ, checklist và phụ thuộc công việc.",
-                          to: `/tasks${pq}`,
-                          actionLabel: "Mở bảng nhiệm vụ →",
-                        })
-                      }
-                      className="linq-node-pill"
-                    >
-                      <span className="linq-orb">{String(idx + 1).padStart(2, "0")}</span>
-                      <span className="truncate">{t.title}</span>
-                      <span className={`linq-tag ${t.is_overdue ? "linq-tag-pink" : "linq-tag-mint"}`}>
-                        {t.is_overdue ? "Quá hạn" : t.due_at ? shortDay(t.due_at) : t.priority}
-                      </span>
-                    </button>
-                  ))
-                )}
-
-                {horizon === "month" &&
-                  projectMilestones.slice(0, 2).map((m) => (
-                    <button
-                      key={m.id}
-                      type="button"
-                      data-linq-node={`ms-${m.id}`}
-                      onClick={() =>
-                        setInspected({
-                          kind: "Cột mốc",
-                          title: m.title,
-                          subtitle: m.due_at ? `Hạn: ${shortDay(m.due_at)}` : m.status,
-                          detail: m.description || "Cột mốc nghiệm thu cấp đề tài.",
-                          to: `/tasks${pq}`,
-                          actionLabel: "Xem cột mốc →",
-                        })
-                      }
-                      className="linq-node-pill"
-                    >
-                      <span className="linq-orb linq-orb-yellow">M</span>
-                      <span className="truncate">{m.title}</span>
-                      <span className="linq-tag linq-tag-yellow">{m.status}</span>
-                    </button>
-                  ))}
+                      <button
+                        type="button"
+                        data-mp-task-active={isFocused ? "true" : "false"}
+                        className="mp-task-card"
+                        data-active={isFocused}
+                        onClick={() => {
+                          if (isFocused) {
+                            setInspected({
+                              kind: "Nhiệm vụ · M03",
+                              title: t.title,
+                              subtitle: `${t.is_overdue ? "Quá hạn" : t.due_at ? shortDay(t.due_at) : "Chưa đặt hạn"} · Ưu tiên ${t.priority}`,
+                              detail: t.description || "Bấm nút bên dưới để cập nhật tiến độ, checklist và phụ thuộc công việc.",
+                              to: `/tasks${pq}`,
+                              actionLabel: "Mở bảng nhiệm vụ M03",
+                            });
+                          } else {
+                            setFocusedTaskId(t.id);
+                          }
+                        }}
+                      >
+                        <span className="mp-math-glyph" aria-hidden="true">
+                          {mathGlyphs[idx % mathGlyphs.length]}
+                        </span>
+                        <span className="mp-card-body">
+                          <strong>{t.title}</strong>
+                          <small>
+                            {t.due_at ? shortDay(t.due_at) : "Mở"} · {t.is_overdue ? "Quá hạn" : `Ưu tiên ${t.priority}`}
+                          </small>
+                        </span>
+                        <span className="mp-port-right" aria-hidden="true" />
+                      </button>
+                    </div>
+                  );
+                })}
               </div>
 
-              {/* Right Branch Column: Context Nodes (Resources, Papers, Feedback) */}
-              <div className="linq-branch-col">
-                {contextBranches.map((b) => (
+              {/* Level-1 Context Nodes */}
+              <div className="mp-branch-col">
+                {level1Branches.map((b) => (
                   <button
                     key={b.id}
                     type="button"
-                    data-linq-branch={b.id}
+                    data-mp-l1={b.id}
+                    className="mp-context-card"
                     onClick={() =>
                       setInspected({
-                        kind: b.kind,
+                        kind: "Ngữ cảnh đề tài",
                         title: b.title,
-                        subtitle: b.detail,
-                        detail: "Tài nguyên ngữ cảnh liên kết trực tiếp với đề tài đang chọn.",
+                        subtitle: b.subtitle,
+                        detail: "Tài nguyên ngữ cảnh liên kết trực tiếp với nhiệm vụ đang chọn.",
                         to: b.to,
-                        actionLabel: `${b.actionLabel} →`,
+                        actionLabel: b.actionLabel,
                       })
                     }
-                    className="linq-node-pill linq-branch-pill"
                   >
-                    <span className={`linq-tag ${b.tagClass}`}>{b.kind}</span>
-                    <span className="truncate">{b.title}</span>
+                    <span className="mp-port-left" style={{ borderColor: b.portColor }} aria-hidden="true" />
+                    <span className="mp-ctx-icon" style={{ color: b.portColor }}>
+                      <MaterialIcon
+                        name={b.glyph === "doc" ? "library" : b.glyph === "msg" ? "notifications" : "workspace"}
+                        size={16}
+                      />
+                    </span>
+                    <span className="mp-card-body">
+                      <strong>{b.title}</strong>
+                      <small>{b.subtitle}</small>
+                    </span>
+                    {level2Branches.length > 0 && <span className="mp-port-right" aria-hidden="true" />}
                   </button>
                 ))}
               </div>
+
+              {/* Level-2 Sub-branches (linked versions / milestones) */}
+              {level2Branches.length > 0 && (
+                <div className="mp-branch-col mp-branch-l2">
+                  {level2Branches.map((b) => (
+                    <button
+                      key={b.id}
+                      type="button"
+                      data-mp-l2={b.id}
+                      className="mp-context-card"
+                      onClick={() =>
+                        setInspected({
+                          kind: "Phiên bản & Cột mốc",
+                          title: b.title,
+                          subtitle: b.subtitle,
+                          detail: "Liên kết mở rộng từ tài nguyên ngữ cảnh cấp 1.",
+                          to: b.to,
+                          actionLabel: b.actionLabel,
+                        })
+                      }
+                    >
+                      <span className="mp-port-left" style={{ borderColor: b.portColor }} aria-hidden="true" />
+                      <span className="mp-ctx-icon" style={{ color: b.portColor }}>
+                        <MaterialIcon name="tasks" size={16} />
+                      </span>
+                      <span className="mp-card-body">
+                        <strong>{b.title}</strong>
+                        <small>{b.subtitle}</small>
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
           )}
-          </div>
-        </section>
+        </div>
 
-        {/* Right Matte Properties Inspector */}
-        <aside className="linq-inspector" aria-label="Chi tiết thuộc tính">
-          <div className="linq-inspector-head">
-            <span>Properties</span>
-            <span className="linq-tag linq-tag-navy">{currentInspector.kind}</span>
-          </div>
+        {/* Bottom-Left Subtle Caption & Bottom-Right Zoom Pill */}
+        <div className="mp-canvas-note">Dữ liệu thực tế từ đề tài · Bấm node để xem chi tiết</div>
+        <div className="mp-zoom-pill" aria-label="Thu phóng">
+          <button type="button" onClick={() => setZoom((z) => Math.max(0.8, +(z - 0.1).toFixed(2)))} aria-label="Thu nhỏ">
+            −
+          </button>
+          <span>{Math.round(zoom * 100)}%</span>
+          <button type="button" onClick={() => setZoom((z) => Math.min(1.2, +(z + 0.1).toFixed(2)))} aria-label="Phóng to">
+            +
+          </button>
+        </div>
+      </section>
 
-          <div className="linq-inspector-body">
-            <h2 className="font-display text-2xl font-semibold m-0 leading-snug">{currentInspector.title}</h2>
-            <div className="text-xs text-[var(--action)] font-medium">{currentInspector.subtitle}</div>
-            <p className="text-xs text-[var(--text-muted)] leading-relaxed m-0">{currentInspector.detail}</p>
-
-            {activeFocusProject && (
-              <div className="linq-inspector-meta">
-                <div><span>Tài nguyên</span><strong>{visibleResources.length}</strong></div>
-                <div><span>Bài báo DOI</span><strong>{papers.length}</strong></div>
-                <div><span>Chờ phản hồi</span><strong>{feedbackIssues.length}</strong></div>
-              </div>
-            )}
-
-            <Link to={currentInspector.to} className="linq-cta-btn text-center no-underline">
-              {currentInspector.actionLabel}
+      {/* Node Detail SlideDrawer (keeps main canvas clean & airy) */}
+      <SlideDrawer
+        open={inspected !== null}
+        onClose={() => setInspected(null)}
+        eyebrow={inspected?.kind ?? "CHI TIẾT NODE"}
+        title={inspected?.title ?? ""}
+        description={inspected?.subtitle}
+      >
+        {inspected && (
+          <div className="space-y-4">
+            <p className="text-sm text-[var(--text-muted)] leading-relaxed">{inspected.detail}</p>
+            <Link to={inspected.to} className="ros-btn-primary inline-flex no-underline">
+              {inspected.actionLabel}
             </Link>
           </div>
-        </aside>
-      </div>
+        )}
+      </SlideDrawer>
 
       {/* Dedicated Project Management Drawer */}
       <SlideDrawer
