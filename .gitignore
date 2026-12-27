@@ -25,3 +25,6 @@ dist/
 *.sql.gz
 .DS_Store
 Thumbs.db
+
+# Local Third-Party Reference Libraries (never commit external licensed corpora)
+.local-refs/
