@@ -27,7 +27,7 @@ export function AppShell() {
   const request=useRef(0), dialog=useRef<HTMLDialogElement>(null), input=useRef<HTMLInputElement>(null), trigger=useRef<HTMLButtonElement>(null);
   const health=useQuery({queryKey:["api-health"],queryFn:researchApi.health,retry:false});
   useEffect(()=>{
-    document.documentElement.dataset.theme="dark";
+    document.documentElement.dataset.theme="light";
     delete document.documentElement.dataset.atmosphere;
   },[]);
   useEffect(()=>{
@@ -62,34 +62,39 @@ export function AppShell() {
   async function signOut(){setSignOutError(false);try{if(supabase){const {error}=await supabase.auth.signOut();if(error)throw error;}queryClient.clear();setResult(null);navigate("/login");}catch{setSignOutError(true)}}
   function go(to:string){setSearchOpen(false);setTerm("");navigate(to)}
   function submit(e:FormEvent){e.preventDefault();if(!term.trim())return;const id=++request.current;setSearching(true);setSearchError(false);setResult(null);researchApi.globalSearch(term.trim()).then(h=>{if(request.current===id)setResult(h)}).catch(()=>{if(request.current===id)setSearchError(true)}).finally(()=>{if(request.current===id)setSearching(false)})}
-  const home=location.pathname==="/", current=NAV.find(i=>i.to===location.pathname);
-  return <div className="ros-app-bezel">
-    <header className="ros-bezel-header">
-      <div className="ros-bezel-left">
-        <Link className="ros-bezel-brand" to="/">
-          <span className="ros-bezel-badge" aria-hidden="true">R</span>
-          <span className="font-display">ResearchOS</span>
+  const home=location.pathname==="/";
+  const initials = email ? email.slice(0,2).toUpperCase() : "RS";
+  return <div className="linq-app-shell">
+    <header className="linq-app-header">
+      <div className="linq-app-left">
+        <Link className="linq-app-brand" to="/">
+          <svg width="18" height="16" viewBox="0 0 18 16" fill="none" aria-hidden="true">
+            <path d="M9 1.5L16.5 14.5H1.5L9 1.5Z" stroke="#1E293B" strokeWidth="1.6" strokeLinejoin="round"/>
+            <path d="M9 6L12.5 12.5H5.5L9 6Z" fill="#2A28AD"/>
+          </svg>
+          <span>RESEARCHOS</span>
         </Link>
-        <span className="ros-bezel-divider">/</span>
-        <span className="ros-bezel-section">{home?"Không gian Nghiên cứu":current?.label}</span>
+
+        <nav className="linq-app-nav" aria-label="Chuyển phân hệ">
+          {NAV.map(i=><Link to={i.to} key={i.to} className="linq-app-nav-link" data-active={i.to===location.pathname}>{i.label}</Link>)}
+        </nav>
       </div>
 
-      <nav className="ros-bezel-pills" aria-label="Chuyển phân hệ">
-        {NAV.map(i=><Link to={i.to} key={i.to} className="ros-bezel-pill" data-active={i.to===location.pathname}><span>{i.label}</span></Link>)}
-      </nav>
-
-      <div className="ros-bezel-tools">
-        <button type="button" ref={trigger} className="ros-bezel-search" onClick={()=>setSearchOpen(true)} title="Tìm kiếm nhanh (Ctrl + K)">
+      <div className="linq-app-tools">
+        <button type="button" ref={trigger} className="linq-icon-btn" onClick={()=>setSearchOpen(true)} title="Tìm kiếm nhanh (Ctrl + K)" aria-label="Tìm kiếm nhanh">
           <MaterialIcon name="search" size={16}/>
-          <span className="hidden xl:inline">Tìm nhanh</span>
-          <kbd>Ctrl K</kbd>
         </button>
-        <span className="ros-bezel-dot" role="status" data-connected={health.isSuccess} title={health.isSuccess?"API đã kết nối":"API mất kết nối"}/>
-        {email?<button className="ros-bezel-auth" type="button" onClick={signOut} title={email}>Thoát</button>:<Link className="ros-bezel-auth" to="/login">Đăng nhập</Link>}
+        <span className="linq-status-dot" role="status" data-connected={health.isSuccess} title={health.isSuccess?"API đã kết nối":"API mất kết nối"}/>
+        <Link to="/notifications" className="linq-icon-btn" title="Hộp thư thông báo" aria-label="Hộp thư thông báo">
+          <MaterialIcon name="notifications" size={16}/>
+        </Link>
+        {email
+          ? <button className="linq-avatar-btn" type="button" onClick={signOut} title={`${email} — Bấm để đăng xuất`}>{initials}</button>
+          : <Link className="linq-login-pill" to="/login">Đăng nhập</Link>}
       </div>
     </header>
     {signOutError&&<p className="folio-global-error" role="alert">Chưa đăng xuất được. Hãy thử lại.</p>}
-    <main className="ros-bezel-sheet"><Outlet/></main>
+    <main className="linq-app-main" data-home={home}><Outlet/></main>
     <dialog ref={dialog} className="folio-command" onCancel={e=>{e.preventDefault();setSearchOpen(false)}} onClick={e=>{if(e.target===dialog.current)setSearchOpen(false)}}>
       <form onSubmit={submit} className="folio-command-search"><MaterialIcon name="search"/><input ref={input} aria-label="Từ khóa tìm kiếm" placeholder="Tìm tài liệu, đề tài, nhiệm vụ…" value={term} onChange={e=>setTerm(e.target.value)}/><button type="button" onClick={()=>setSearchOpen(false)} aria-label="Đóng tìm kiếm"><MaterialIcon name="close"/></button></form>
       <div className="folio-command-body" aria-live="polite">
