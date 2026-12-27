@@ -15,7 +15,6 @@ export function ProjectsPage() {
   const [selectedProjectId, setSelectedProjectId] = useState<string | null>(null);
   const [expandedWs, setExpandedWs] = useState<Record<string, boolean>>({});
   const [tab, setTab] = useState<ProjectTab>("projects");
-  const [viewAs, setViewAs] = useState<"table" | "cards">("cards");
   const [treeQuery, setTreeQuery] = useState("");
   const [modal, setModal] = useState<ActiveModal>(null);
   const [inviteTab, setInviteTab] = useState<"email" | "link">("email");
@@ -322,15 +321,15 @@ export function ProjectsPage() {
           </div>
         </div>
 
-        {/* Sub-navigation tabs with counts + View toggle */}
+        {/* Sub-navigation tabs */}
         <div className="pm-tabs-bar">
           <div className="pm-tabs" role="tablist">
             {(
               [
-                { id: "projects", label: `Đề tài (${scopedProjects.length})` },
-                { id: "members", label: `Thành viên (${members.length})` },
-                { id: "resources", label: `Tài nguyên (${resources.length})` },
-                { id: "meetings", label: `Lịch họp (${events.length})` },
+                { id: "projects", label: "Đề tài" },
+                { id: "members", label: "Thành viên" },
+                { id: "resources", label: "Tài nguyên" },
+                { id: "meetings", label: "Lịch họp" },
               ] as const
             ).map((t) => (
               <button
@@ -346,17 +345,6 @@ export function ProjectsPage() {
               </button>
             ))}
           </div>
-
-          {tab === "projects" && (
-            <div className="pm-view-switch" role="group" aria-label="Kiểu hiển thị">
-              <button type="button" data-active={viewAs === "cards"} onClick={() => setViewAs("cards")}>
-                Thẻ
-              </button>
-              <button type="button" data-active={viewAs === "table"} onClick={() => setViewAs("table")}>
-                Bảng
-              </button>
-            </div>
-          )}
         </div>
 
         {/* Body Grid */}
@@ -364,46 +352,6 @@ export function ProjectsPage() {
           <div className="pm-tables-col">
             {tab === "projects" && (
               <>
-                {viewAs === "cards" ? (
-                  <div className="pm-card-grid">
-                    {scopedProjects.length === 0 ? (
-                      <div className="pm-empty-card">Chưa có đề tài nào trong nhóm này.</div>
-                    ) : (
-                      scopedProjects.map((p, idx) => (
-                        <article
-                          key={p.id}
-                          className="pm-tasky-card"
-                          data-selected={p.id === activeId}
-                          onClick={() => setSelectedProjectId(p.id)}
-                        >
-                          <div className="pm-tasky-top">
-                            <span className="pm-tasky-pill" data-archived={p.status === "archived"}>
-                              {p.status === "archived" ? "LƯU TRỮ" : "ĐANG THỰC HIỆN"}
-                            </span>
-                            <span className="pm-tasky-role">{roleLabel(p.my_role)}</span>
-                          </div>
-                          <h3 className="pm-tasky-title">{p.title}</h3>
-                          <p className="pm-tasky-desc">{p.description || `Mã đề tài: ${p.slug}`}</p>
-                          <div className="pm-tasky-foot">
-                            <span className="pm-proj-dot" style={{ background: dotColors[idx % dotColors.length] }} />
-                            <span className="truncate text-xs text-[var(--text-secondary)]">{p.slug}</span>
-                            <button
-                              type="button"
-                              className="pm-row-arrow ml-auto"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                navigate(`/workspace?project=${p.id}`);
-                              }}
-                              aria-label={`Mở ${p.title}`}
-                            >
-                              →
-                            </button>
-                          </div>
-                        </article>
-                      ))
-                    )}
-                  </div>
-                ) : (
                 <table className="pm-table">
                   <thead>
                     <tr>
@@ -465,7 +413,6 @@ export function ProjectsPage() {
                     )}
                   </tbody>
                 </table>
-                )}
 
                 <h2 className="font-display pm-sub-heading">Việc cần xử lý</h2>
                 <table className="pm-table">
