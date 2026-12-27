@@ -1,8 +1,8 @@
 import { FormEvent, useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { ProjectMember, ProjectSummary, researchApi } from "../../shared/api/client";
-import { CopyChip, EditorialEmptyState, SlideDrawer, StatusPill } from "../../shared/ui/EditorialPrimitives";
+import { CopyChip, SlideDrawer, StatusPill } from "../../shared/ui/EditorialPrimitives";
 import { MaterialIcon } from "../../shared/ui/MaterialIcon";
 
 type WorkspaceFilter = "all" | "standalone" | string;
@@ -114,234 +114,82 @@ export function SystemCorePage() {
     upsertMemberMut.mutate({ projectId: selectedProject.id, email: memberEmail.trim(), role: memberRole });
   }
 
+  const profile = useQuery({queryKey:["folio-profile"],queryFn:researchApi.getMe,retry:false});
+  const allProjects = useQuery({queryKey:["projects","all"],queryFn:()=>researchApi.listProjects(),retry:false});
+  const projectList = allProjects.data ?? [];
+  const taskQueries = useQueries({queries:projectList.map(p=>({queryKey:["tasks",p.id],queryFn:()=>researchApi.listTasks(p.id),enabled:!!profile.data,retry:false}))});
+  const eventQueries = useQueries({queries:projectList.map(p=>({queryKey:["events",p.id],queryFn:()=>researchApi.listEvents(p.id),retry:false}))});
+  const inbox = useQuery({queryKey:["notifications","folio"],queryFn:()=>researchApi.listNotifications(),retry:false});
+  const today = new Date();
+  const dayStart = new Date(today.getFullYear(),today.getMonth(),today.getDate()).getTime();
+  const dayEnd = new Date(today.getFullYear(),today.getMonth(),today.getDate()+1).getTime();
+  const tasks = taskQueries.flatMap(q=>q.data??[]).filter(t=>t.assignee_id===profile.data?.id && t.status!=="done" && t.status!=="cancelled" && t.due_at && new Date(t.due_at).getTime()<dayEnd)
+    .sort((a,b)=>new Date(a.due_at!).getTime()-new Date(b.due_at!).getTime());
+  const events = eventQueries.flatMap(q=>q.data??[]).filter(v=>new Date(v.start_at).getTime()<dayEnd && new Date(v.end_at).getTime()>=dayStart).sort((a,b)=>new Date(a.start_at).getTime()-new Date(b.start_at).getTime());
+  const unread = inbox.data?.filter(n=>!n.read_at);
+  const partial = allProjects.isError || profile.isError || taskQueries.some(q=>q.isError)||eventQueries.some(q=>q.isError);
+  const loadingDay = allProjects.isPending || profile.isPending || taskQueries.some(q=>q.isFetching)||eventQueries.some(q=>q.isFetching);
+  const projectName = (id:string|null) => projectList.find(x=>x.id===id)?.title ?? "";
+  const roleName = (role:string)=>({lead:"Chủ nhiệm",member:"Thành viên",supervisor:"GVHD",viewer:"Chỉ đọc"}[role]??role);
+  const hour = (date:string)=>new Intl.DateTimeFormat("vi-VN",{hour:"2-digit",minute:"2-digit"}).format(new Date(date));
+  function changeFilter(value:string){setWsFilter(value);setSelectedProject(null)}
+  const currentProject=projects.data?.find(p=>p.id===selectedProject?.id) ?? null;
   return (
-    <div className="space-y-8">
-      {/* Editorial Header + Single Focal Banner */}
-      <section className="ros-card-featured overflow-hidden grid grid-cols-1 lg:grid-cols-12">
-        <div className="lg:col-span-8 p-6 sm:p-8 flex flex-col justify-between gap-6">
-          <div>
-            <p className="font-technical text-[11px] tracking-widest uppercase text-[var(--action)] m-0">
-              M00 · Hybrid Workspace–Project Architecture
-            </p>
-            <h1 className="font-display text-3xl sm:text-4xl font-bold mt-2 mb-2 leading-[1.12]">
-              Không gian Nhóm &amp; Đề tài Nghiên cứu
-            </h1>
-            <p className="text-xs sm:text-sm text-[var(--text-muted)] max-w-xl leading-relaxed m-0">
-              Quản trị độc lập từng đề tài khoa học, phân tách rõ phạm vi nhóm nghiên cứu và quyền truy cập theo từng tài nguyên của giảng viên hướng dẫn.
-            </p>
+    <div className="folio-space">
+      <div className="folio-edition-line"><span>Không gian của bạn</span><time dateTime={today.toISOString()}>{new Intl.DateTimeFormat("vi-VN",{weekday:"long",day:"numeric",month:"long",year:"numeric"}).format(today)}</time></div>
+      <div className="folio-spread">
+        <section className="folio-lead-story" aria-labelledby="space-title">
+          <div className="folio-story-copy">
+            <h1 id="space-title">Một ngày<br/> <em>khám phá.</em></h1>
+            <p>{profile.data?.full_name ? "Chào "+profile.data.full_name+"." : "Chào bạn."} Tiếp tục câu hỏi đang bỏ ngỏ và dành chỗ cho những ý tưởng mới.</p>
+            <Link className="folio-story-link" to="/tasks">Việc cần làm <MaterialIcon name="diagonal" size={15}/></Link>
           </div>
-
-          <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-[var(--border-subtle)]">
-            <div className="flex flex-wrap items-center gap-1.5">
-              <button
-                type="button"
-                onClick={() => setWsFilter("all")}
-                className={`font-technical text-[11px] px-3 py-1 rounded-full cursor-pointer transition border ${
-                  wsFilter === "all"
-                    ? "bg-[var(--action)] text-[var(--on-action)] border-transparent font-semibold"
-                    : "bg-transparent border-[var(--border-subtle)] text-[var(--text-muted)] hover:text-[var(--text)]"
-                }`}
-              >
-                Tất cả đề tài
-              </button>
-              <button
-                type="button"
-                onClick={() => setWsFilter("standalone")}
-                className={`font-technical text-[11px] px-3 py-1 rounded-full cursor-pointer transition border ${
-                  wsFilter === "standalone"
-                    ? "bg-[var(--action)] text-[var(--on-action)] border-transparent font-semibold"
-                    : "bg-transparent border-[var(--border-subtle)] text-[var(--text-muted)] hover:text-[var(--text)]"
-                }`}
-              >
-                Đề tài độc lập
-              </button>
-              {workspaces.data?.map((ws) => (
-                <button
-                  key={ws.id}
-                  type="button"
-                  onClick={() => setWsFilter(ws.id)}
-                  className={`font-technical text-[11px] px-3 py-1 rounded-full cursor-pointer transition border ${
-                    wsFilter === ws.id
-                      ? "bg-[var(--action)] text-[var(--on-action)] border-transparent font-semibold"
-                      : "bg-transparent border-[var(--border-subtle)] text-[var(--text-muted)] hover:text-[var(--text)]"
-                  }`}
-                >
-                  {ws.name}
-                </button>
-              ))}
-            </div>
-
-            <div className="flex items-center gap-2">
-              <button type="button" onClick={() => setDrawer("workspace")} className="ros-btn-ghost">
-                <MaterialIcon name="add" size={15} />
-                <span>Nhóm mới</span>
-              </button>
-              <button type="button" onClick={() => setDrawer("project")} className="ros-btn-primary">
-                <MaterialIcon name="add" size={15} />
-                <span>Đề tài mới</span>
-              </button>
-            </div>
-          </div>
-        </div>
-
-        {/* Restrained Surreal Tech Architectural Graphic */}
-        <div className="lg:col-span-4 bg-[#151525] flex items-center justify-center p-5 border-t lg:border-t-0 lg:border-l border-[var(--border-subtle)]">
-          <svg viewBox="0 0 300 190" className="w-full h-40" aria-hidden="true">
-            <path d="M50 0V190 M110 0V190 M170 0V190 M230 0V190 M0 48H300 M0 96H300 M0 144H300" stroke="#F6FBFA" strokeOpacity="0.07" strokeWidth="1" />
-            <path d="M104 190 V94 A46 46 0 0 1 196 94 V190 Z" fill="#2A28AD" stroke="#F6FBFA" strokeWidth="1.4" />
-            <circle cx="150" cy="94" r="22" fill="#E23D8B" />
-            <ellipse cx="150" cy="94" rx="86" ry="28" transform="rotate(-15 150 94)" fill="none" stroke="#5DEA90" strokeWidth="1.75" />
-            <rect x="48" y="132" width="24" height="24" fill="#5DEA90" />
-            <rect x="224" y="34" width="14" height="14" transform="rotate(45 231 41)" fill="#FBF09E" />
-          </svg>
-        </div>
-      </section>
-
-      {feedback && (
-        <div className="font-technical text-xs px-4 py-2.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-elevated)] text-[var(--text)] flex items-center justify-between">
-          <span>{feedback}</span>
-          <button type="button" onClick={() => setFeedback(null)} className="text-[var(--text-muted)] hover:text-[var(--text)] cursor-pointer">
-            <MaterialIcon name="close" size={15} />
-          </button>
-        </div>
-      )}
-
-      {/* Main Split: Editorial Hairline Project Index (7 cols) + Selected Project Roster (5 cols) */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-        <section className="lg:col-span-7 ros-card p-6">
-          <div className="flex items-baseline justify-between gap-4 pb-4">
-            <div>
-              <h2 className="font-display text-2xl font-bold m-0">Danh mục đề tài</h2>
-              <p className="font-technical text-[11px] text-[var(--text-muted)] mt-0.5 mb-0">
-                {projects.data ? `${projects.data.length} đề tài trong phạm vi lọc` : "Đang đồng bộ..."}
-              </p>
-            </div>
-            <Link to="/workspace" className="ros-btn-ghost no-underline">
-              <span>Mở Workspace</span>
-              <MaterialIcon name="external" size={14} />
-            </Link>
-          </div>
-
-          {projects.isError && <p className="text-xs text-[#E23D8B]">{(projects.error as Error).message}</p>}
-
-          {projects.data && projects.data.length === 0 ? (
-            <EditorialEmptyState
-              variant="orbit"
-              title="Chưa có đề tài nghiên cứu"
-              description="Khởi tạo đề tài độc lập hoặc gắn vào một nhóm nghiên cứu để bắt đầu quản lý tài liệu, dữ liệu và phản biện."
-              actionLabel="Tạo đề tài đầu tiên"
-              onAction={() => setDrawer("project")}
-            />
-          ) : (
-            <div className="ros-hairline-list">
-              {projects.data?.map((proj, index) => {
-                const isSelected = selectedProject?.id === proj.id;
-                return (
-                  <div
-                    key={proj.id}
-                    data-active={isSelected}
-                    onClick={() => setSelectedProject(proj)}
-                    className="ros-hairline-row flex items-center justify-between gap-4 cursor-pointer"
-                  >
-                    <div className="min-w-0 flex items-start gap-3">
-                      <span className="font-technical text-[11px] text-[var(--text-muted)] pt-0.5">
-                        {String(index + 1).padStart(2, "0")}
-                      </span>
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <span className="font-semibold text-sm text-[var(--text)]">{proj.title}</span>
-                          <StatusPill value={proj.my_role} />
-                        </div>
-                        <div className="font-technical text-[11px] text-[var(--text-muted)] mt-1 flex items-center gap-2">
-                          <span>/{proj.slug}</span>
-                          <span>·</span>
-                          <span>{proj.workspace_id ? "Thuộc nhóm" : "Độc lập"}</span>
-                        </div>
-                      </div>
-                    </div>
-
-                    <div className="ros-row-actions flex items-center gap-1.5 shrink-0">
-                      <CopyChip text={proj.slug} label="Slug" />
-                      <Link
-                        to="/library"
-                        onClick={(e) => e.stopPropagation()}
-                        className="ros-btn-ghost !py-1 !px-2 !text-[11px] no-underline"
-                      >
-                        Thư viện
-                      </Link>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          )}
+          <div className="folio-story-art"><img src="/art/unfolding-folio.webp" alt="" /><div className="folio-story-art-edge"/></div>
         </section>
-
-        {/* Right: Selected Project Roster & Access Scope */}
-        <section className="lg:col-span-5 ros-card p-6 space-y-4">
-          <div className="flex items-start justify-between gap-3">
-            <div>
-              <h2 className="font-display text-2xl font-bold m-0">Hội đồng &amp; Thành viên</h2>
-              <p className="font-technical text-[11px] text-[var(--text-muted)] mt-0.5 mb-0">
-                Phân quyền cô lập theo từng đề tài (Project-level RBAC)
-              </p>
-            </div>
-            {selectedProject?.my_role === "lead" && (
-              <button type="button" onClick={() => setDrawer("member")} className="ros-btn-ghost">
-                <MaterialIcon name="add" size={14} />
-                <span>Mời</span>
-              </button>
-            )}
+        <section className="folio-agenda" aria-labelledby="agenda-title">
+          <div className="folio-section-title"><h2 id="agenda-title">Hôm nay</h2><Link to="/calendar" aria-label="Mở lịch">Lịch <MaterialIcon name="diagonal" size={15}/></Link></div>
+          <p className="folio-agenda-hint">Việc của bạn và lịch đề tài</p>
+          {loadingDay && <p className="folio-muted" role="status">Đang tải lịch hôm nay…</p>}
+          {partial && <p className="folio-inline-warning" role="status">Chưa tải đủ lịch và nhiệm vụ. <Link to="/tasks">Mở nhiệm vụ</Link></p>}
+          {!loadingDay&&!partial&&tasks.length===0&&events.length===0&&<div className="folio-day-empty"><div className="folio-empty-line"/><h3>Một khoảng trống.</h3><p>Chưa có nhiệm vụ đến hạn hoặc sự kiện trong hôm nay.</p><Link to="/calendar">Xem lịch đầy đủ <MaterialIcon name="diagonal" size={13}/></Link></div>}
+          <div className="folio-timeline">
+            {tasks.slice(0,3).map(t=><Link to={"/tasks?project="+encodeURIComponent(t.project_id)} key={t.id} className="folio-timeline-row"><span className="folio-time">{t.is_overdue?"Quá hạn":hour(t.due_at!)}</span><span><strong>{t.title}</strong><small>{projectName(t.project_id)}</small></span></Link>)}
+            {events.slice(0,3).map(v=><Link to={"/calendar"+(v.project_id?"?project="+encodeURIComponent(v.project_id):"")} key={v.id} className="folio-timeline-row"><span className="folio-time">{hour(v.start_at)}</span><span><strong>{v.title}</strong><small>{projectName(v.project_id)}</small></span></Link>)}
           </div>
-
-          {!selectedProject ? (
-            <div className="py-8 px-4 text-center border border-dashed border-[var(--border-subtle)] rounded-xl">
-              <p className="text-xs text-[var(--text-muted)] m-0 leading-relaxed">
-                Chọn một đề tài ở danh sách bên trái để kiểm tra thành viên, vai trò và quyền truy cập của Giảng viên hướng dẫn.
-              </p>
-            </div>
-          ) : (
-            <>
-              <div className="px-3.5 py-2.5 rounded-lg bg-[var(--surface)] border border-[var(--border-subtle)] flex items-center justify-between gap-2">
-                <div className="min-w-0">
-                  <div className="text-xs font-semibold truncate">{selectedProject.title}</div>
-                  <div className="font-technical text-[10px] text-[var(--text-muted)]">/{selectedProject.slug}</div>
-                </div>
-                <StatusPill value={selectedProject.my_role} />
-              </div>
-
-              <div className="ros-hairline-list">
-                {members.data?.map((m) => (
-                  <div key={m.user_id} className="ros-hairline-row flex items-center justify-between gap-3">
-                    <div className="min-w-0">
-                      <div className="text-xs font-semibold truncate">{m.full_name}</div>
-                      <div className="font-technical text-[11px] text-[var(--text-muted)] truncate">{m.email}</div>
-                    </div>
-                    <div className="flex items-center gap-2 shrink-0">
-                      <StatusPill value={m.role} label={m.role === "supervisor" ? "GVHD" : m.role} />
-                      {selectedProject.my_role === "lead" && m.role !== "lead" && (
-                        <button
-                          type="button"
-                          onClick={() => removeMemberMut.mutate({ projectId: selectedProject.id, userId: m.user_id })}
-                          className="ros-row-actions font-technical text-[10px] text-[#E23D8B] hover:underline cursor-pointer bg-transparent border-none"
-                        >
-                          Thu hồi
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </>
-          )}
+          <Link className="folio-inbox-link" to="/notifications"><MaterialIcon name="notifications" size={21}/><span>Hộp thư</span><strong>{inbox.isError?"Mở hộp thư":unread?unread.length+" chưa đọc":"Đang tải…"}</strong><MaterialIcon name="diagonal" size={15}/></Link>
         </section>
       </div>
 
+      <section className="folio-projects" aria-labelledby="project-title">
+        <div className="folio-projects-heading">
+          <div><h2 id="project-title">Đề tài nghiên cứu</h2><p className="folio-muted">{projects.data?projects.data.length+" đề tài trong phạm vi đã chọn":"Chọn nhóm và tiếp tục đề tài."}</p></div>
+          <div className="folio-project-actions"><button type="button" className="folio-secondary" onClick={()=>setDrawer("workspace")}><MaterialIcon name="add" size={17}/> Nhóm mới</button><button type="button" className="folio-primary" onClick={()=>setDrawer("project")}><MaterialIcon name="add" size={17}/> Đề tài mới</button></div>
+        </div>
+        <div className="folio-filter-line"><label htmlFor="folio-group">Nhóm nghiên cứu</label><select id="folio-group" value={wsFilter} onChange={e=>changeFilter(e.target.value)}><option value="all">Tất cả nhóm</option><option value="standalone">Không thuộc nhóm</option>{workspaces.data?.map(ws=><option key={ws.id} value={ws.id}>{ws.name}</option>)}</select>{workspaces.isError&&<span className="folio-muted">Chưa tải được nhóm.</span>}</div>
+        {feedback&&<div className="folio-feedback" role="status"><span>{feedback}</span><button onClick={()=>setFeedback(null)} aria-label="Đóng thông báo" type="button"><MaterialIcon name="close" size={18}/></button></div>}
+        <div className="folio-project-grid">
+          <div className="folio-project-index">
+            {projects.isPending?<p role="status" className="folio-muted">Đang tải đề tài…</p>:projects.isError?<div className="folio-inline-warning" role="alert">Chưa tải được đề tài. <button onClick={()=>projects.refetch()} type="button">Thử lại</button></div>:projects.data?.length===0?<div className="folio-no-project"><h3>Chưa có đề tài.</h3><p>Tạo đề tài độc lập hoặc chọn nhóm để bắt đầu.</p><button type="button" className="folio-primary" onClick={()=>setDrawer("project")}>Tạo đề tài đầu tiên <MaterialIcon name="arrow" size={17}/></button></div>:projects.data?.map((p,index)=><div className="folio-project-row" key={p.id} data-active={currentProject?.id===p.id}>
+              <button type="button" className="folio-project-select" aria-pressed={currentProject?.id===p.id} onClick={()=>setSelectedProject(p)}><span className="folio-project-indexno">{String(index+1).padStart(2,"0")}</span><span className="folio-project-name"><strong>{p.title}</strong><small>{p.workspace_id?workspaces.data?.find(w=>w.id===p.workspace_id)?.name??"Thuộc nhóm":"Đề tài độc lập"} · {roleName(p.my_role)}</small></span><MaterialIcon name="diagonal" size={15}/></button>
+              <div className="folio-project-row-actions"><CopyChip text={p.slug} label="Slug"/><Link to={"/library?project="+encodeURIComponent(p.id)}>Thư viện</Link></div>
+            </div>)}
+          </div>
+          <aside className="folio-project-inspector">
+            <h3>{currentProject?"Đang mở":"Tiếp tục đề tài"}</h3>
+            {!currentProject?<p className="folio-muted">Chọn một đề tài để xem thành viên, tài nguyên và vai trò của bạn.</p>:<>
+              <h4>{currentProject.title}</h4><p className="folio-muted">{currentProject.description||roleName(currentProject.my_role)}</p>
+              <div className="folio-inspector-links"><Link to={"/workspace?project="+encodeURIComponent(currentProject.id)}>Tài nguyên <MaterialIcon name="diagonal" size={13}/></Link><Link to={"/tasks?project="+encodeURIComponent(currentProject.id)}>Nhiệm vụ <MaterialIcon name="diagonal" size={13}/></Link></div>
+              <div className="folio-roster-heading"><h5>Thành viên &amp; GVHD</h5>{currentProject.my_role==="lead"&&<button className="folio-secondary" type="button" onClick={()=>setDrawer("member")}>Mời</button>}</div>
+              {members.isPending?<p className="folio-muted">Đang tải thành viên…</p>:members.isError?<p className="folio-inline-warning">Chưa tải được thành viên.</p>:members.data?.map(m=><div className="folio-member" key={m.user_id}><span><strong>{m.full_name}</strong><small>{m.email}</small></span><StatusPill value={m.role} label={roleName(m.role)}/>{currentProject.my_role==="lead"&&m.role!=="lead"&&<button className="folio-text-button" type="button" disabled={removeMemberMut.isPending} onClick={()=>removeMemberMut.mutate({projectId:currentProject.id,userId:m.user_id})}>Thu hồi</button>}</div>)}
+            </>}
+          </aside>
+        </div>
+      </section>
       {/* Slide-over Drawers (Hiding forms off the main reading canvas) */}
       <SlideDrawer
         open={drawer === "project"}
         onClose={() => setDrawer(null)}
-        eyebrow="M00 · PROJECT CREATION"
+        
         title="Khởi tạo đề tài nghiên cứu"
         description={
           wsFilter !== "all" && wsFilter !== "standalone"
@@ -390,7 +238,7 @@ export function SystemCorePage() {
       <SlideDrawer
         open={drawer === "workspace"}
         onClose={() => setDrawer(null)}
-        eyebrow="M00 · RESEARCH GROUP"
+        
         title="Tạo nhóm / Phòng thí nghiệm"
         description="Nhóm giúp quy hoạch nhiều đề tài cùng hướng nghiên cứu mà vẫn bảo toàn tính cô lập dữ liệu từng đề tài."
       >
@@ -435,7 +283,7 @@ export function SystemCorePage() {
       <SlideDrawer
         open={drawer === "member"}
         onClose={() => setDrawer(null)}
-        eyebrow="M00 · ACCESS CONTROL"
+        
         title="Phân quyền thành viên & GVHD"
         description="Lưu ý: Giảng viên hướng dẫn (supervisor) mặc định chỉ nhìn thấy các tài nguyên được đánh dấu chia sẻ rõ ràng."
       >
@@ -472,3 +320,4 @@ export function SystemCorePage() {
     </div>
   );
 }
+

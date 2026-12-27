@@ -12,7 +12,12 @@ import checkIcon from "@material-design-icons/svg/outlined/check.svg?raw";
 import openInNewIcon from "@material-design-icons/svg/outlined/open_in_new.svg?raw";
 import folderIcon from "@material-design-icons/svg/outlined/folder.svg?raw";
 
+import arrowRightIcon from "@material-design-icons/svg/outlined/arrow_forward.svg?raw";
+import arrowUpRightIcon from "@material-design-icons/svg/outlined/north_east.svg?raw";
+
 const ICON_REGISTRY = {
+  arrow: arrowRightIcon,
+  diagonal: arrowUpRightIcon,
   home: homeIcon,
   library: menuBookIcon,
   workspace: codeIcon,
@@ -49,3 +54,4 @@ export function MaterialIcon({ name, size = 20, label }: MaterialIconProps) {
     />
   );
 }
+

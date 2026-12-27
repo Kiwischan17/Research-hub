@@ -1,5 +1,6 @@
-import { FormEvent, useState } from "react";
+import { FormEvent, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { MaterialIcon } from "../../shared/ui/MaterialIcon";
 import { researchApi } from "../../shared/api/client";
 import { isSupabaseConfigured, supabase } from "../../shared/api/supabase";
 
@@ -7,120 +8,59 @@ export function LoginPage() {
   const navigate = useNavigate();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [visible, setVisible] = useState(false);
   const [status, setStatus] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [unfold, setUnfold] = useState(() => sessionStorage.getItem("ros-unfold-seen") !== "1");
+  useEffect(() => {
+    document.documentElement.removeAttribute("data-theme");
+    document.documentElement.removeAttribute("data-atmosphere");
+    sessionStorage.setItem("ros-unfold-seen", "1");
+  }, []);
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
-    if (!supabase) {
-      setStatus("Chưa cấu hình VITE_SUPABASE_URL / VITE_SUPABASE_PUBLISHABLE_KEY trong .env.");
-      return;
-    }
-    setLoading(true);
-    setStatus(null);
-    const { error } = await supabase.auth.signInWithPassword({ email, password });
-    if (error) {
-      setLoading(false);
-      setStatus(error.message);
-      return;
-    }
+    if (!supabase) { setStatus("Chưa kết nối dịch vụ đăng nhập. Hãy liên hệ người quản trị."); return; }
+    setLoading(true); setStatus(null);
     try {
-      await researchApi.syncAuth();
-    } catch {
-      // retry in AppShell
-    }
-    setLoading(false);
-    navigate("/");
+      const { error } = await supabase.auth.signInWithPassword({ email, password });
+      if (error) { setStatus("Không đăng nhập được. Kiểm tra email và mật khẩu rồi thử lại."); return; }
+      try { await researchApi.syncAuth(); } catch { /* Existing API sync behavior; keep session. */ }
+      navigate("/");
+    } catch { setStatus("Không thể kết nối dịch vụ đăng nhập. Vui lòng thử lại."); }
+    finally { setLoading(false); }
   }
 
   return (
-    <div className="min-h-screen grid grid-cols-1 lg:grid-cols-12">
-      {/* Left Split — Editorial Split × The Unfolding Book */}
-      <section className="lg:col-span-7 bg-[#2A28AD] text-[#F6FBFA] p-8 sm:p-14 flex flex-col justify-between border-b lg:border-b-0 lg:border-r border-[#151525] relative overflow-hidden">
-        <div className="font-technical text-xs tracking-widest text-[#FBF09E] uppercase">
-          ResearchOS · The Poetry of Logic
+    <div className="folio-login">
+      <section className="folio-login-art" aria-label="The Poetry of Logic">
+        <div className="folio-login-mark">ResearchOS<span className="folio-mark-dot" /></div>
+        <div className={"folio-unfold " + (unfold ? "folio-unfold-play" : "")}>
+          <img src="/art/unfolding-folio.webp" alt="" className="folio-login-image" />
         </div>
-
-        <div className="my-10 max-w-xl">
-          <div className="rounded-2xl bg-[#151525] border border-[#F6FBFA]/20 p-6 mb-8 shadow-2xl">
-            <svg viewBox="0 0 380 200" className="w-full h-44" aria-hidden="true">
-              <path d="M50 0V200 M120 0V200 M190 0V200 M260 0V200 M330 0V200 M0 50H380 M0 100H380 M0 150H380" stroke="#F6FBFA" strokeOpacity="0.08" strokeWidth="1" />
-              {/* Unfolding Book Pages */}
-              <path d="M60 165 L190 135 L190 42 L60 72 Z" fill="#222174" stroke="#F6FBFA" strokeWidth="1.75" />
-              <path d="M320 165 L190 135 L190 42 L320 72 Z" fill="#45214D" stroke="#F6FBFA" strokeWidth="1.75" />
-              {/* Surreal Tech Orbit & Sphere */}
-              <circle cx="190" cy="86" r="28" fill="#E23D8B" />
-              <ellipse cx="190" cy="86" rx="95" ry="26" transform="rotate(-14 190 86)" fill="none" stroke="#5DEA90" strokeWidth="2.5" />
-              <rect x="275" y="28" width="20" height="20" transform="rotate(45 285 38)" fill="#FBF09E" />
-              <circle cx="94" cy="128" r="8" fill="#5DEA90" />
-            </svg>
-          </div>
-
-          <h1 className="font-display text-4xl sm:text-5xl font-bold leading-tight m-0">
-            There is beauty in understanding.
-          </h1>
-          <p className="text-sm sm:text-base text-[#E0E7FF] leading-relaxed mt-4">
-            Không gian quản lý tài nguyên, dữ liệu, mã nguồn và phản biện học thuật dành cho nhóm nghiên cứu và giảng viên hướng dẫn.
-          </p>
+        <div className="folio-login-caption">
+          <h1>Tri thức bắt đầu<br />từ một <em>câu hỏi.</em></h1>
+          <p>Không gian dành cho những người luôn muốn hiểu thêm.</p>
         </div>
-
-        <div className="flex items-center justify-between font-technical text-[11px] text-[#5DEA90]">
-          <span>INVITE-ONLY ACCESS · V1.0</span>
-          <span className="text-[#F6FBFA]/60">SURREAL TECH · ELECTRIC POETRY 2.0</span>
-        </div>
+        {unfold && <button className="folio-skip" type="button" onClick={() => setUnfold(false)}>Bỏ qua chuyển động</button>}
       </section>
-
-      {/* Right Split — Clean Auth Form */}
-      <main className="lg:col-span-5 bg-[var(--surface)] flex items-center justify-center p-8 sm:p-12">
-        <form onSubmit={handleSubmit} className="w-full max-w-sm space-y-5">
-          <div>
-            <p className="font-technical text-[11px] uppercase tracking-wider text-[var(--action)] mb-1">Đăng nhập nội bộ</p>
-            <h2 className="font-display text-3xl font-bold m-0">Chào mừng trở lại</h2>
-            <p className="text-xs text-[var(--text-muted)] mt-1.5">
-              Sử dụng tài khoản đã được cấp quyền qua Supabase Auth.
-            </p>
-          </div>
-
-          <div className="space-y-3.5">
-            <label className="block text-xs font-semibold space-y-1.5">
-              <span>Email</span>
-              <input
-                type="email"
-                required
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="researcher@university.edu.vn"
-                className="ros-input"
-              />
+      <main className="folio-login-main">
+        <div className="folio-login-smallmark">ResearchOS</div>
+        <form onSubmit={handleSubmit} className="folio-login-form">
+          <h2>Chào mừng<br />trở lại.</h2>
+          <p className="folio-muted">Đăng nhập để tiếp tục nghiên cứu cùng nhóm của bạn.</p>
+          <div className="folio-login-fields">
+            <label>Email<input autoComplete="email" type="email" required value={email} onChange={e => setEmail(e.target.value)} placeholder="Email của bạn" /></label>
+            <label>Mật khẩu
+              <div className="folio-password"><input autoComplete="current-password" type={visible ? "text" : "password"} required value={password} onChange={e => setPassword(e.target.value)} placeholder="Mật khẩu" /><button type="button" onClick={() => setVisible(v => !v)}>{visible ? "Ẩn" : "Hiện"}</button></div>
             </label>
-
-            <label className="block text-xs font-semibold space-y-1.5">
-              <span>Mật khẩu</span>
-              <input
-                type="password"
-                required
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                className="ros-input"
-              />
-            </label>
+            <button className="folio-primary folio-login-submit" type="submit" disabled={loading}>{loading ? "Đang đăng nhập…" : "Đăng nhập"}<MaterialIcon name="arrow" size={22}/></button>
           </div>
-
-          <button type="submit" disabled={loading} className="ros-btn-primary w-full !py-2.5">
-            {loading ? "Đang xác thực..." : "Vào không gian nghiên cứu →"}
-          </button>
-
-          {!isSupabaseConfigured && (
-            <p className="font-technical text-[11px] text-[var(--text-muted)] bg-[var(--surface-elevated)] p-2.5 rounded-lg border border-[var(--border-subtle)]">
-              Chưa phát hiện biến VITE_SUPABASE_* trong .env.
-            </p>
-          )}
-          {status && (
-            <p className="text-xs p-2.5 rounded-lg bg-[#E23D8B]/10 border border-[#E23D8B] text-[#E23D8B]">
-              {status}
-            </p>
-          )}
+          {status && <p role="alert" className="folio-form-error">{status}</p>}
+          {!isSupabaseConfigured && !status && <p className="folio-form-error" role="status">Dịch vụ đăng nhập chưa được cấu hình trong môi trường này.</p>}
+          <p className="folio-login-note">Chưa có tài khoản? Liên hệ người phụ trách đề tài.</p>
         </form>
+        <div className="folio-login-foot">The Poetry of Logic</div>
       </main>
     </div>
   );
