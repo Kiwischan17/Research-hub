@@ -22,29 +22,23 @@ export function NotificationsPage() {
   });
 
   return (
-    <div style={{ display: "grid", gap: 20 }}>
-      <header style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: 12 }}>
+    <div className="space-y-6">
+      <header className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <p className="font-technical" style={{ fontSize: 11, color: "var(--action)", margin: 0 }}>M05 · NOTIFICATION CENTER</p>
-          <h1 className="font-display" style={{ fontSize: 32, margin: "2px 0 0" }}>Hộp thư Công việc &amp; Thông báo</h1>
+          <p className="font-technical text-[11px] uppercase tracking-widest text-[var(--action)] m-0">M05 · NOTIFICATION CENTER</p>
+          <h1 className="font-display text-3xl sm:text-4xl font-bold mt-1 mb-0">Hộp thư Công việc &amp; Thông báo</h1>
         </div>
-        <div style={{ display: "flex", gap: 8 }}>
+        <div className="flex gap-2">
           {(["inbox_action", "update"] as const).map((cat) => (
             <button
               key={cat}
               type="button"
               onClick={() => setCategory(cat)}
-              className="font-technical"
-              style={{
-                padding: "7px 12px",
-                borderRadius: 6,
-                border: "1px solid var(--border)",
-                background: category === cat ? "var(--action)" : "var(--surface-elevated)",
-                color: category === cat ? "var(--on-action)" : "var(--text)",
-                fontSize: 11,
-                fontWeight: 600,
-                cursor: "pointer",
-              }}
+              className={`font-technical text-[11px] px-3.5 py-2 rounded-lg border cursor-pointer transition ${
+                category === cat
+                  ? "bg-[var(--action)] text-[var(--on-action)] border-[var(--border)] font-bold"
+                  : "bg-[var(--surface-elevated)] border-[var(--border-subtle)] text-[var(--text)]"
+              }`}
             >
               {cat === "inbox_action" ? "Inbox (Cần xử lý)" : "Cập nhật chung"}
             </button>
@@ -52,28 +46,30 @@ export function NotificationsPage() {
         </div>
       </header>
 
-      <section style={{ background: "var(--surface-elevated)", border: "1px solid var(--border)", borderRadius: 12, padding: 18, display: "grid", gap: 10 }}>
+      <section className="ros-card p-5 space-y-3">
         {items.data?.map((n) => (
-          <div key={n.id} style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: 10, padding: "12px 14px", borderRadius: 8, background: "var(--surface)", border: "1px solid var(--border-subtle)" }}>
+          <div key={n.id} className="flex flex-wrap items-center justify-between gap-3 p-3.5 rounded-xl bg-[var(--surface)] border border-[var(--border-subtle)]">
             <div>
-              <div style={{ fontWeight: n.read_at ? 500 : 700, fontSize: 13 }}>{n.title}</div>
-              {n.body && <p style={{ fontSize: 12, color: "var(--text-muted)", margin: "4px 0 0" }}>{n.body}</p>}
+              <div className={`text-sm ${n.read_at ? "font-medium" : "font-bold"}`}>{n.title}</div>
+              {n.body && <p className="text-xs text-[var(--text-muted)] mt-1 mb-0">{n.body}</p>}
             </div>
-            <div style={{ display: "flex", gap: 6 }}>
+            <div className="flex gap-2">
               {!n.read_at && (
-                <button type="button" onClick={() => markReadMut.mutate(n.id)} className="font-technical" style={{ fontSize: 11, padding: "5px 10px", borderRadius: 6, border: "1px solid var(--border)", cursor: "pointer" }}>
+                <button type="button" onClick={() => markReadMut.mutate(n.id)} className="font-technical text-xs px-3 py-1 rounded-lg border border-[var(--border)] cursor-pointer">
                   Đã đọc
                 </button>
               )}
               {!n.resolved_at && (
-                <button type="button" onClick={() => resolveMut.mutate(n.id)} className="font-technical" style={{ fontSize: 11, padding: "5px 10px", borderRadius: 6, border: "1px solid var(--border)", background: "var(--brand-digital-mint)", color: "var(--brand-deep-ink)", fontWeight: 600, cursor: "pointer" }}>
+                <button type="button" onClick={() => resolveMut.mutate(n.id)} className="ros-btn-mint !py-1 !px-3 !text-xs">
                   Đã xử lý
                 </button>
               )}
             </div>
           </div>
         ))}
-        {items.data?.length === 0 && <p style={{ fontSize: 13, color: "var(--text-muted)" }}>Không có mục nào trong danh sách này.</p>}
+        {items.data?.length === 0 && (
+          <p className="text-xs text-[var(--text-muted)] text-center py-6">Không có mục nào trong danh sách này.</p>
+        )}
       </section>
     </div>
   );

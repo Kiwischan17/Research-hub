@@ -18,9 +18,14 @@ export function AppShell() {
   const location = useLocation();
   const navigate = useNavigate();
   const [userEmail, setUserEmail] = useState<string | null>(null);
+  const [dark, setDark] = useState(false);
   const [searchTerm, setSearchTerm] = useState("");
   const [searchResults, setSearchResults] = useState<SearchHit[] | null>(null);
   const health = useQuery({ queryKey: ["api-health"], queryFn: researchApi.health, retry: false });
+
+  useEffect(() => {
+    document.documentElement.setAttribute("data-theme", dark ? "dark" : "light");
+  }, [dark]);
 
   useEffect(() => {
     if (!supabase) return;
@@ -34,9 +39,7 @@ export function AppShell() {
   }, []);
 
   async function handleSignOut() {
-    if (supabase) {
-      await supabase.auth.signOut();
-    }
+    if (supabase) await supabase.auth.signOut();
     navigate("/login");
   }
 
@@ -55,74 +58,99 @@ export function AppShell() {
   }
 
   return (
-    <div style={{ minHeight: "100vh", display: "flex", flexDirection: "column", paddingBottom: 88 }}>
-      <header
-        style={{
-          borderBottom: "1px solid var(--border-subtle)",
-          background: "var(--surface-elevated)",
-          padding: "12px 24px",
-          display: "flex",
-          flexWrap: "wrap",
-          alignItems: "center",
-          justifyContent: "space-between",
-          gap: 16,
-        }}
-      >
-        <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-          <strong className="font-display" style={{ fontSize: 22 }}>ResearchOS</strong>
-          <span className="font-technical" style={{ fontSize: 11, color: "var(--text-muted)" }}>
-            API: {health.isSuccess ? "connected" : health.isError ? "offline" : "checking"}
-          </span>
-        </div>
-
-        <form onSubmit={handleSearch} style={{ display: "flex", alignItems: "center", gap: 6, flex: 1, maxWidth: 380 }}>
-          <input
-            placeholder="Tìm kiếm toàn hệ thống (tiếng Việt có/không dấu)..."
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-            style={{ width: "100%", padding: "6px 12px", borderRadius: 999, border: "1px solid var(--border-subtle)", fontSize: 12 }}
-          />
-          <button type="submit" aria-label="Tìm kiếm" style={{ padding: "6px 10px", borderRadius: 999, border: "1px solid var(--border)", background: "var(--surface)", cursor: "pointer", display: "inline-flex" }}>
-            <MaterialIcon name="search" size={16} />
-          </button>
-        </form>
-
-        <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-          {userEmail ? (
-            <>
-              <span className="font-technical" style={{ fontSize: 11, color: "var(--text-muted)" }}>{userEmail}</span>
-              <button
-                type="button"
-                onClick={handleSignOut}
-                className="font-technical"
-                style={{ fontSize: 12, padding: "6px 12px", borderRadius: 6, border: "1px solid var(--border)", background: "transparent", color: "var(--text)", cursor: "pointer" }}
-              >
-                Đăng xuất
-              </button>
-            </>
-          ) : (
-            <Link to="/login" className="font-technical" style={{ fontSize: 12, padding: "6px 12px", borderRadius: 6, border: "1px solid var(--border)", color: "var(--text)", textDecoration: "none" }}>
-              Đăng nhập
+    <div className="min-h-screen flex flex-col bg-editorial-dots pb-28">
+      {/* Top Bar */}
+      <header className="sticky top-0 z-30 border-b border-[var(--border)] bg-[var(--surface-elevated)]/95 backdrop-blur-sm">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
+          <div className="flex items-center gap-3">
+            <Link to="/" className="flex items-center gap-2.5 no-underline text-[var(--text)]">
+              <div className="w-8 h-8 rounded-lg bg-[#151525] border border-[#5DEA90] flex items-center justify-center">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
+                  <circle cx="12" cy="12" r="8" stroke="#5DEA90" strokeWidth="2" />
+                  <circle cx="12" cy="12" r="3" fill="#E23D8B" />
+                </svg>
+              </div>
+              <span className="font-display text-2xl font-bold tracking-tight">ResearchOS</span>
             </Link>
-          )}
+
+            <span className="hidden sm:inline-flex items-center gap-1.5 font-technical text-[11px] px-2.5 py-0.5 rounded-full border border-[var(--border-subtle)] bg-[var(--surface)] text-[var(--text-muted)]">
+              <span className={`w-1.5 h-1.5 rounded-full ${health.isSuccess ? "bg-[#5DEA90]" : "bg-[#E23D8B]"}`} />
+              {health.isSuccess ? "API Connected" : "API Offline"}
+            </span>
+          </div>
+
+          <form onSubmit={handleSearch} className="hidden md:flex items-center flex-1 max-w-md relative">
+            <input
+              placeholder="Tìm tài liệu, mã nguồn, nhiệm vụ (có/không dấu)..."
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              className="ros-input !rounded-full !pl-4 !pr-10 !py-1.5"
+            />
+            <button
+              type="submit"
+              aria-label="Tìm kiếm"
+              className="absolute right-2 p-1 rounded-full text-[var(--text-muted)] hover:text-[var(--text)] cursor-pointer"
+            >
+              <MaterialIcon name="search" size={18} />
+            </button>
+          </form>
+
+          <div className="flex items-center gap-2.5">
+            <button
+              type="button"
+              onClick={() => setDark((d) => !d)}
+              className="font-technical text-[11px] px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--surface)] text-[var(--text)] cursor-pointer hover:opacity-80"
+            >
+              {dark ? "☀ Vapour" : "☾ Deep Ink"}
+            </button>
+
+            {userEmail ? (
+              <div className="flex items-center gap-2">
+                <span className="hidden lg:inline font-technical text-[11px] text-[var(--text-muted)]">{userEmail}</span>
+                <button
+                  type="button"
+                  onClick={handleSignOut}
+                  className="font-technical text-xs px-3 py-1.5 rounded-lg border border-[var(--border)] bg-transparent text-[var(--text)] cursor-pointer hover:bg-[var(--surface)]"
+                >
+                  Đăng xuất
+                </button>
+              </div>
+            ) : (
+              <Link
+                to="/login"
+                className="ros-btn-primary !py-1.5 !px-3.5 !text-xs no-underline"
+              >
+                Đăng nhập
+              </Link>
+            )}
+          </div>
         </div>
       </header>
 
+      {/* Search Results Drawer */}
       {searchResults !== null && (
-        <div style={{ maxWidth: 1200, width: "100%", margin: "12px auto 0", padding: "0 24px" }}>
-          <div style={{ background: "var(--surface-elevated)", border: "1px solid var(--border)", borderRadius: 10, padding: 14 }}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
-              <strong className="font-technical" style={{ fontSize: 12 }}>Kết quả tìm kiếm ({searchResults.length})</strong>
-              <button type="button" onClick={() => setSearchResults(null)} style={{ fontSize: 11, cursor: "pointer" }}>Đóng</button>
+        <div className="max-w-7xl w-full mx-auto px-4 sm:px-6 pt-4">
+          <div className="ros-card p-4">
+            <div className="flex items-center justify-between mb-3">
+              <strong className="font-technical text-xs uppercase tracking-wider text-[var(--action)]">
+                Kết quả tìm kiếm ({searchResults.length})
+              </strong>
+              <button type="button" onClick={() => setSearchResults(null)} className="font-technical text-xs text-[var(--text-muted)] hover:underline cursor-pointer">
+                Đóng ✕
+              </button>
             </div>
             {searchResults.length === 0 ? (
-              <p style={{ fontSize: 12, color: "var(--text-muted)", margin: 0 }}>Không tìm thấy kết quả phù hợp trong phạm vi quyền của bạn.</p>
+              <p className="text-xs text-[var(--text-muted)] m-0">Không tìm thấy kết quả phù hợp trong phạm vi quyền truy cập của bạn.</p>
             ) : (
-              <div style={{ display: "grid", gap: 6 }}>
+              <div className="grid gap-2">
                 {searchResults.map((hit) => (
-                  <div key={hit.entity_id} style={{ fontSize: 12, padding: "6px 8px", background: "var(--surface)", borderRadius: 6 }}>
-                    <span className="font-technical" style={{ color: "var(--action)", marginRight: 8 }}>[{hit.entity_type}]</span>
-                    <strong>{hit.title}</strong>
+                  <div key={hit.entity_id} className="flex items-center justify-between p-2.5 rounded-lg bg-[var(--surface)] border border-[var(--border-subtle)] text-xs">
+                    <div>
+                      <span className="font-technical text-[11px] px-1.5 py-0.5 rounded bg-[#2A28AD] text-[#F6FBFA] mr-2">
+                        {hit.entity_type}
+                      </span>
+                      <strong>{hit.title}</strong>
+                    </div>
                   </div>
                 ))}
               </div>
@@ -131,27 +159,15 @@ export function AppShell() {
         </div>
       )}
 
-      <main style={{ flex: 1, maxWidth: 1200, width: "100%", margin: "0 auto", padding: "28px 24px" }}>
+      {/* Main Content */}
+      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-7">
         <Outlet />
       </main>
 
+      {/* Adaptive Dock (Phase 06) */}
       <nav
         aria-label="Điều hướng chính"
-        style={{
-          position: "fixed",
-          bottom: 20,
-          left: "50%",
-          transform: "translateX(-50%)",
-          background: "var(--brand-deep-ink)",
-          color: "var(--brand-vapour)",
-          borderRadius: 999,
-          padding: "8px 14px",
-          display: "flex",
-          alignItems: "center",
-          gap: 8,
-          border: "1px solid rgba(93, 234, 144, 0.35)",
-          boxShadow: "0 10px 30px rgba(21, 21, 37, 0.25)",
-        }}
+        className="fixed bottom-5 left-1/2 -translate-x-1/2 z-40 bg-[#151525] text-[#F6FBFA] rounded-full px-3 py-2 flex items-center gap-1.5 border border-[#5DEA90]/40 shadow-xl max-w-[95vw] overflow-x-auto"
       >
         {NAV_ITEMS.map((item) => {
           const active = location.pathname === item.to;
@@ -160,20 +176,13 @@ export function AppShell() {
               key={item.to}
               to={item.to}
               aria-current={active ? "page" : undefined}
-              style={{
-                display: "inline-flex",
-                alignItems: "center",
-                gap: 6,
-                padding: "7px 12px",
-                borderRadius: 999,
-                fontSize: 12,
-                fontWeight: active ? 600 : 400,
-                textDecoration: "none",
-                background: active ? "var(--brand-digital-mint)" : "transparent",
-                color: active ? "var(--brand-deep-ink)" : "var(--brand-vapour)",
-              }}
+              className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs whitespace-nowrap no-underline transition ${
+                active
+                  ? "bg-[#5DEA90] text-[#151525] font-bold"
+                  : "text-[#F6FBFA]/85 hover:bg-white/10 font-medium"
+              }`}
             >
-              <MaterialIcon name={item.icon} size={18} />
+              <MaterialIcon name={item.icon} size={17} />
               <span>{item.label}</span>
             </Link>
           );

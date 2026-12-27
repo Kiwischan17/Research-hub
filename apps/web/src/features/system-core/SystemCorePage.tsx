@@ -1,5 +1,6 @@
 import { FormEvent, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link } from "react-router-dom";
 import { ProjectMember, ProjectSummary, researchApi } from "../../shared/api/client";
 
 type WorkspaceFilter = "all" | "standalone" | string;
@@ -88,121 +89,105 @@ export function SystemCorePage() {
   }
 
   return (
-    <div style={{ display: "grid", gap: 24 }}>
-      {/* Editorial Header */}
-      <section
-        style={{
-          background: "var(--brand-electric-navy)",
-          color: "var(--brand-vapour)",
-          borderRadius: 12,
-          border: "1px solid var(--border)",
-          padding: "24px 28px",
-          display: "flex",
-          flexWrap: "wrap",
-          justifyContent: "space-between",
-          alignItems: "center",
-          gap: 16,
-        }}
-      >
-        <div>
-          <p className="font-technical" style={{ fontSize: 11, color: "var(--brand-electric-yellow)", margin: 0 }}>
-            M00 · HYBRID WORKSPACE–PROJECT MODEL
-          </p>
-          <h1 className="font-display" style={{ fontSize: 34, margin: "4px 0" }}>
-            Không gian Nhóm &amp; Đề tài
-          </h1>
-          <p style={{ fontSize: 13, color: "#E0E7FF", margin: 0 }}>
-            Quản lý nhóm nghiên cứu, dự án độc lập và phân quyền thành viên / GVHD.
-          </p>
+    <div className="space-y-6">
+      {/* Ignite Surreal Tech Hero */}
+      <section className="rounded-2xl border border-[#151525] bg-[#2A28AD] text-[#F6FBFA] overflow-hidden grid grid-cols-1 lg:grid-cols-12 shadow-sm">
+        <div className="lg:col-span-8 p-6 sm:p-8 flex flex-col justify-between gap-5">
+          <div>
+            <p className="font-technical text-[11px] tracking-widest uppercase text-[#FBF09E] m-0">
+              The Poetry of Logic · Hybrid Workspace–Project
+            </p>
+            <h1 className="font-display text-3xl sm:text-4xl font-bold mt-1.5 mb-2">
+              Không gian Nhóm &amp; Đề tài
+            </h1>
+            <p className="text-xs sm:text-sm text-[#E0E7FF] max-w-2xl leading-relaxed m-0">
+              Điều phối nhóm nghiên cứu, đề tài độc lập, tài liệu khoa học và phản biện cùng giảng viên hướng dẫn trong một không gian thống nhất.
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setWsFilter("all")}
+              className={`font-technical text-[11px] px-3.5 py-1.5 rounded-full border cursor-pointer transition ${
+                wsFilter === "all"
+                  ? "bg-[#5DEA90] text-[#151525] border-[#151525] font-bold"
+                  : "border-[#F6FBFA]/40 text-[#F6FBFA] hover:bg-white/10"
+              }`}
+            >
+              Tất cả nhóm
+            </button>
+            <button
+              type="button"
+              onClick={() => setWsFilter("standalone")}
+              className={`font-technical text-[11px] px-3.5 py-1.5 rounded-full border cursor-pointer transition ${
+                wsFilter === "standalone"
+                  ? "bg-[#5DEA90] text-[#151525] border-[#151525] font-bold"
+                  : "border-[#F6FBFA]/40 text-[#F6FBFA] hover:bg-white/10"
+              }`}
+            >
+              Dự án độc lập
+            </button>
+            {workspaces.data?.map((ws) => (
+              <button
+                key={ws.id}
+                type="button"
+                onClick={() => setWsFilter(ws.id)}
+                className={`font-technical text-[11px] px-3.5 py-1.5 rounded-full border cursor-pointer transition ${
+                  wsFilter === ws.id
+                    ? "bg-[#5DEA90] text-[#151525] border-[#151525] font-bold"
+                    : "border-[#F6FBFA]/40 text-[#F6FBFA] hover:bg-white/10"
+                }`}
+              >
+                {ws.name}
+              </button>
+            ))}
+          </div>
         </div>
 
-        {/* Workspace Filter Pills */}
-        <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
-          <button
-            type="button"
-            onClick={() => setWsFilter("all")}
-            className="font-technical"
-            style={{
-              padding: "6px 12px",
-              borderRadius: 999,
-              border: "1px solid var(--brand-vapour)",
-              background: wsFilter === "all" ? "var(--brand-digital-mint)" : "transparent",
-              color: wsFilter === "all" ? "var(--brand-deep-ink)" : "var(--brand-vapour)",
-              fontSize: 11,
-              fontWeight: 600,
-              cursor: "pointer",
-            }}
-          >
-            Tất cả nhóm
-          </button>
-          <button
-            type="button"
-            onClick={() => setWsFilter("standalone")}
-            className="font-technical"
-            style={{
-              padding: "6px 12px",
-              borderRadius: 999,
-              border: "1px solid var(--brand-vapour)",
-              background: wsFilter === "standalone" ? "var(--brand-digital-mint)" : "transparent",
-              color: wsFilter === "standalone" ? "var(--brand-deep-ink)" : "var(--brand-vapour)",
-              fontSize: 11,
-              fontWeight: 600,
-              cursor: "pointer",
-            }}
-          >
-            Dự án độc lập
-          </button>
-          {workspaces.data?.map((ws) => (
-            <button
-              key={ws.id}
-              type="button"
-              onClick={() => setWsFilter(ws.id)}
-              className="font-technical"
-              style={{
-                padding: "6px 12px",
-                borderRadius: 999,
-                border: "1px solid var(--brand-vapour)",
-                background: wsFilter === ws.id ? "var(--brand-digital-mint)" : "transparent",
-                color: wsFilter === ws.id ? "var(--brand-deep-ink)" : "var(--brand-vapour)",
-                fontSize: 11,
-                fontWeight: 600,
-                cursor: "pointer",
-              }}
-            >
-              {ws.name}
-            </button>
-          ))}
+        {/* Surreal Tech 2D Geometric Panel */}
+        <div className="lg:col-span-4 bg-[#151525] flex items-center justify-center p-4 border-t lg:border-t-0 lg:border-l border-[#151525]">
+          <svg viewBox="0 0 300 200" className="w-full h-44" aria-hidden="true">
+            <path d="M50 0V200 M110 0V200 M170 0V200 M230 0V200 M0 50H300 M0 100H300 M0 150H300" stroke="#F6FBFA" strokeOpacity="0.08" strokeWidth="1" />
+            <path d="M100 200 V95 A50 50 0 0 1 200 95 V200 Z" fill="#2A28AD" stroke="#F6FBFA" strokeWidth="1.75" />
+            <circle cx="150" cy="96" r="26" fill="#E23D8B" />
+            <rect x="44" y="136" width="32" height="32" fill="#5DEA90" />
+            <rect x="76" y="104" width="32" height="32" fill="#FBF09E" />
+            <ellipse cx="150" cy="96" rx="92" ry="32" transform="rotate(-16 150 96)" fill="none" stroke="#5DEA90" strokeWidth="2" />
+            <rect x="226" y="34" width="18" height="18" transform="rotate(45 235 43)" fill="#F6FBFA" />
+          </svg>
         </div>
       </section>
 
       {feedback && (
-        <div
-          className="font-technical"
-          style={{
-            padding: "10px 14px",
-            borderRadius: 8,
-            border: "1px solid var(--border)",
-            background: "var(--brand-electric-yellow)",
-            color: "var(--brand-deep-ink)",
-            fontSize: 12,
-          }}
-        >
-          {feedback}
+        <div className="font-technical text-xs px-4 py-2.5 rounded-xl border border-[#151525] bg-[#FBF09E] text-[#151525] flex items-center justify-between">
+          <span>{feedback}</span>
+          <button type="button" onClick={() => setFeedback(null)} className="font-bold cursor-pointer">✕</button>
         </div>
       )}
 
-      {/* Main Grid: Projects + Member Inspector */}
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(320px, 1fr))", gap: 20 }}>
-        {/* Projects List & Create */}
-        <section style={{ background: "var(--surface-elevated)", border: "1px solid var(--border)", borderRadius: 12, padding: 20 }}>
-          <h2 className="font-display" style={{ fontSize: 24, margin: "0 0 12px" }}>Dự án của tôi</h2>
-          {projects.isLoading && <p style={{ fontSize: 13 }}>Đang tải danh sách dự án...</p>}
-          {projects.isError && <p style={{ fontSize: 13, color: "var(--brand-intense-hot-pink)" }}>{(projects.error as Error).message}</p>}
+      {/* Bento Grid */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        {/* Left: Projects List & Create (7 cols) */}
+        <section className="lg:col-span-7 ros-card p-6 space-y-5">
+          <div className="flex items-center justify-between">
+            <h2 className="font-display text-2xl font-bold m-0">Dự án nghiên cứu</h2>
+            <div className="flex gap-2">
+              <Link to="/workspace" className="font-technical text-xs text-[var(--action)] no-underline hover:underline">
+                Mở Workspace →
+              </Link>
+            </div>
+          </div>
+
+          {projects.isLoading && <p className="text-xs text-[var(--text-muted)]">Đang tải danh sách dự án...</p>}
+          {projects.isError && <p className="text-xs text-[#E23D8B]">{(projects.error as Error).message}</p>}
           {projects.data && projects.data.length === 0 && (
-            <p style={{ fontSize: 13, color: "var(--text-muted)" }}>Chưa có dự án nào trong bộ lọc hiện tại.</p>
+            <div className="p-6 rounded-xl border border-dashed border-[var(--border-subtle)] text-center text-xs text-[var(--text-muted)]">
+              Chưa có dự án nào trong bộ lọc này. Hãy tạo dự án đầu tiên bên dưới!
+            </div>
           )}
 
-          <div style={{ display: "grid", gap: 10, marginBottom: 18 }}>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             {projects.data?.map((proj) => {
               const isSelected = selectedProject?.id === proj.id;
               return (
@@ -210,162 +195,114 @@ export function SystemCorePage() {
                   key={proj.id}
                   type="button"
                   onClick={() => setSelectedProject(proj)}
-                  style={{
-                    textAlign: "left",
-                    padding: "12px 14px",
-                    borderRadius: 8,
-                    border: `1px solid ${isSelected ? "var(--action)" : "var(--border-subtle)"}`,
-                    background: isSelected ? "var(--surface)" : "transparent",
-                    cursor: "pointer",
-                    display: "flex",
-                    justifyContent: "space-between",
-                    alignItems: "center",
-                    color: "var(--text)",
-                  }}
+                  className={`text-left p-4 rounded-xl border transition cursor-pointer flex flex-col justify-between gap-3 ${
+                    isSelected
+                      ? "border-[var(--action)] bg-[var(--surface)] ring-1 ring-[var(--action)]"
+                      : "border-[var(--border-subtle)] hover:border-[var(--border)] bg-transparent"
+                  }`}
                 >
-                  <div>
-                    <div style={{ fontWeight: 600, fontSize: 14 }}>{proj.title}</div>
-                    <div className="font-technical" style={{ fontSize: 11, color: "var(--text-muted)" }}>
-                      /{proj.slug} · {proj.workspace_id ? "Thuộc nhóm" : "Độc lập"}
-                    </div>
+                  <div className="flex items-start justify-between gap-2">
+                    <span className="font-semibold text-sm leading-snug">{proj.title}</span>
+                    <span className="font-technical text-[10px] px-2 py-0.5 rounded bg-[#151525] text-[#5DEA90] shrink-0">
+                      {proj.my_role}
+                    </span>
                   </div>
-                  <span
-                    className="font-technical"
-                    style={{
-                      fontSize: 11,
-                      padding: "2px 8px",
-                      borderRadius: 4,
-                      background: "var(--brand-deep-ink)",
-                      color: "var(--brand-digital-mint)",
-                    }}
-                  >
-                    {proj.my_role}
-                  </span>
+                  <div className="font-technical text-[11px] text-[var(--text-muted)]">
+                    /{proj.slug} · {proj.workspace_id ? "Thuộc nhóm" : "Độc lập"}
+                  </div>
                 </button>
               );
             })}
           </div>
 
-          <form onSubmit={onCreateProject} style={{ borderTop: "1px solid var(--border-subtle)", paddingTop: 14, display: "grid", gap: 8 }}>
-            <strong style={{ fontSize: 13 }}>+ Tạo dự án mới</strong>
-            <input
-              required
-              placeholder="Tên dự án (vd: Rủi ro khí hậu & Ngân hàng)"
-              value={projTitle}
-              onChange={(e) => setProjTitle(e.target.value)}
-              style={{ padding: "8px 10px", borderRadius: 6, border: "1px solid var(--border-subtle)" }}
-            />
-            <input
-              required
-              pattern="[a-z0-9-]+"
-              placeholder="Slug (vd: bank-climate-research)"
-              value={projSlug}
-              onChange={(e) => setProjSlug(e.target.value)}
-              className="font-technical"
-              style={{ padding: "8px 10px", borderRadius: 6, border: "1px solid var(--border-subtle)", fontSize: 12 }}
-            />
-            <button
-              type="submit"
-              disabled={createProjectMut.isPending}
-              style={{
-                padding: "9px 14px",
-                borderRadius: 6,
-                border: "1px solid var(--border)",
-                background: "var(--action)",
-                color: "var(--on-action)",
-                fontWeight: 600,
-                cursor: "pointer",
-              }}
-            >
+          <form onSubmit={onCreateProject} className="border-t border-[var(--border-subtle)] pt-4 space-y-3">
+            <div className="text-xs font-bold uppercase tracking-wider text-[var(--text-muted)]">+ Tạo dự án mới</div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <input
+                required
+                placeholder="Tên dự án (vd: Rủi ro khí hậu)"
+                value={projTitle}
+                onChange={(e) => setProjTitle(e.target.value)}
+                className="ros-input"
+              />
+              <input
+                required
+                pattern="[a-z0-9-]+"
+                placeholder="Slug (vd: bank-climate)"
+                value={projSlug}
+                onChange={(e) => setProjSlug(e.target.value)}
+                className="ros-input font-technical"
+              />
+            </div>
+            <button type="submit" disabled={createProjectMut.isPending} className="ros-btn-primary">
               {createProjectMut.isPending ? "Đang tạo..." : "Tạo dự án"}
             </button>
           </form>
         </section>
 
-        {/* Workspace Creation & Selected Project Members */}
-        <div style={{ display: "grid", gap: 20 }}>
-          <section style={{ background: "var(--surface-elevated)", border: "1px solid var(--border)", borderRadius: 12, padding: 20 }}>
-            <h2 className="font-display" style={{ fontSize: 24, margin: "0 0 12px" }}>Thành viên &amp; GVHD</h2>
+        {/* Right: Members & Create Workspace (5 cols) */}
+        <div className="lg:col-span-5 space-y-6">
+          <section className="ros-card p-6 space-y-4">
+            <h2 className="font-display text-2xl font-bold m-0">Thành viên &amp; GVHD</h2>
             {!selectedProject ? (
-              <p style={{ fontSize: 13, color: "var(--text-muted)" }}>Chọn một dự án bên trái để xem và phân quyền thành viên.</p>
+              <p className="text-xs text-[var(--text-muted)]">Chọn một dự án bên trái để xem danh sách thành viên và phân quyền GVHD.</p>
             ) : (
               <>
-                <p className="font-technical" style={{ fontSize: 11, color: "var(--action)", marginTop: 0 }}>
-                  {selectedProject.title} ({selectedProject.my_role})
-                </p>
-                <div style={{ display: "grid", gap: 8, marginBottom: 14 }}>
+                <div className="font-technical text-xs px-3 py-1.5 rounded-lg bg-[var(--surface)] border border-[var(--border-subtle)] flex justify-between">
+                  <span className="font-semibold">{selectedProject.title}</span>
+                  <span className="text-[var(--action)]">{selectedProject.my_role}</span>
+                </div>
+
+                <div className="space-y-2">
                   {members.data?.map((m) => (
-                    <div
-                      key={m.user_id}
-                      style={{
-                        display: "flex",
-                        justifyContent: "space-between",
-                        alignItems: "center",
-                        padding: "8px 10px",
-                        borderRadius: 6,
-                        background: "var(--surface)",
-                        border: "1px solid var(--border-subtle)",
-                        fontSize: 12,
-                      }}
-                    >
+                    <div key={m.user_id} className="flex items-center justify-between p-2.5 rounded-lg bg-[var(--surface)] border border-[var(--border-subtle)] text-xs">
                       <div>
-                        <strong>{m.full_name}</strong>
-                        <div className="font-technical" style={{ fontSize: 11, color: "var(--text-muted)" }}>{m.email}</div>
+                        <div className="font-semibold">{m.full_name}</div>
+                        <div className="font-technical text-[11px] text-[var(--text-muted)]">{m.email}</div>
                       </div>
-                      <span className="font-technical" style={{ fontWeight: 600 }}>{m.role}</span>
+                      <span className="font-technical text-[11px] px-2 py-0.5 rounded bg-[#2A28AD]/10 text-[#2A28AD] font-semibold">
+                        {m.role}
+                      </span>
                     </div>
                   ))}
                 </div>
 
                 {selectedProject.my_role === "lead" && (
-                  <form onSubmit={onAddMember} style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+                  <form onSubmit={onAddMember} className="space-y-2.5 pt-2 border-t border-[var(--border-subtle)]">
                     <input
                       type="email"
                       required
                       placeholder="Email thành viên / GVHD"
                       value={memberEmail}
                       onChange={(e) => setMemberEmail(e.target.value)}
-                      style={{ flex: 1, minWidth: 160, padding: "8px 10px", borderRadius: 6, border: "1px solid var(--border-subtle)" }}
+                      className="ros-input"
                     />
-                    <select
-                      value={memberRole}
-                      onChange={(e) => setMemberRole(e.target.value as ProjectMember["role"])}
-                      style={{ padding: "8px 10px", borderRadius: 6, border: "1px solid var(--border-subtle)" }}
-                    >
-                      <option value="member">member</option>
-                      <option value="supervisor">supervisor (GVHD)</option>
-                      <option value="lead">lead</option>
-                      <option value="viewer">viewer</option>
-                    </select>
-                    <button
-                      type="submit"
-                      style={{
-                        padding: "8px 14px",
-                        borderRadius: 6,
-                        border: "1px solid var(--border)",
-                        background: "var(--brand-deep-ink)",
-                        color: "var(--brand-digital-mint)",
-                        fontWeight: 600,
-                        cursor: "pointer",
-                      }}
-                    >
-                      Thêm / Đổi vai trò
-                    </button>
+                    <div className="flex gap-2">
+                      <select value={memberRole} onChange={(e) => setMemberRole(e.target.value as ProjectMember["role"])} className="ros-input">
+                        <option value="member">member</option>
+                        <option value="supervisor">supervisor (GVHD)</option>
+                        <option value="lead">lead</option>
+                        <option value="viewer">viewer</option>
+                      </select>
+                      <button type="submit" className="ros-btn-mint shrink-0">
+                        Cập nhật
+                      </button>
+                    </div>
                   </form>
                 )}
               </>
             )}
           </section>
 
-          <section style={{ background: "var(--surface-elevated)", border: "1px solid var(--border)", borderRadius: 12, padding: 20 }}>
-            <h2 className="font-display" style={{ fontSize: 22, margin: "0 0 10px" }}>+ Tạo nhóm nghiên cứu</h2>
-            <form onSubmit={onCreateWorkspace} style={{ display: "grid", gap: 8 }}>
+          <section className="ros-card p-6 space-y-3">
+            <h2 className="font-display text-2xl font-bold m-0">+ Tạo nhóm nghiên cứu</h2>
+            <form onSubmit={onCreateWorkspace} className="space-y-2.5">
               <input
                 required
                 placeholder="Tên nhóm (vd: Lab Kinh tế lượng)"
                 value={wsName}
                 onChange={(e) => setWsName(e.target.value)}
-                style={{ padding: "8px 10px", borderRadius: 6, border: "1px solid var(--border-subtle)" }}
+                className="ros-input"
               />
               <input
                 required
@@ -373,22 +310,9 @@ export function SystemCorePage() {
                 placeholder="Slug (vd: lab-kinh-te-luong)"
                 value={wsSlug}
                 onChange={(e) => setWsSlug(e.target.value)}
-                className="font-technical"
-                style={{ padding: "8px 10px", borderRadius: 6, border: "1px solid var(--border-subtle)", fontSize: 12 }}
+                className="ros-input font-technical"
               />
-              <button
-                type="submit"
-                disabled={createWorkspaceMut.isPending}
-                style={{
-                  padding: "9px 14px",
-                  borderRadius: 6,
-                  border: "1px solid var(--border)",
-                  background: "var(--brand-digital-mint)",
-                  color: "var(--brand-deep-ink)",
-                  fontWeight: 600,
-                  cursor: "pointer",
-                }}
-              >
+              <button type="submit" disabled={createWorkspaceMut.isPending} className="ros-btn-mint w-full">
                 {createWorkspaceMut.isPending ? "Đang tạo..." : "Tạo nhóm"}
               </button>
             </form>

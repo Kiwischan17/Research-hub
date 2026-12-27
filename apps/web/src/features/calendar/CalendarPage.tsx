@@ -95,78 +95,84 @@ export function CalendarPage() {
   }
 
   return (
-    <div style={{ display: "grid", gap: 20 }}>
-      <header style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: 12 }}>
+    <div className="space-y-6">
+      <header className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <p className="font-technical" style={{ fontSize: 11, color: "var(--action)", margin: 0 }}>M04 · CALENDAR &amp; SCHEDULING</p>
-          <h1 className="font-display" style={{ fontSize: 32, margin: "2px 0 0" }}>Lịch họp, Khảo sát &amp; Biên bản</h1>
+          <p className="font-technical text-[11px] uppercase tracking-widest text-[var(--action)] m-0">M04 · CALENDAR &amp; SCHEDULING</p>
+          <h1 className="font-display text-3xl sm:text-4xl font-bold mt-1 mb-0">Lịch họp, Khảo sát &amp; Biên bản</h1>
         </div>
-        <select value={projectId} onChange={(e) => setProjectId(e.target.value)} style={{ padding: "8px 12px", borderRadius: 8, border: "1px solid var(--border)", background: "var(--surface-elevated)" }}>
+        <select value={projectId} onChange={(e) => setProjectId(e.target.value)} className="ros-input !w-auto min-w-[200px]">
           {projects.data?.map((p) => (
             <option key={p.id} value={p.id}>{p.title}</option>
           ))}
         </select>
       </header>
 
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(320px, 1fr))", gap: 20 }}>
-        {/* Events & Create */}
-        <section style={{ background: "var(--surface-elevated)", border: "1px solid var(--border)", borderRadius: 12, padding: 18, display: "grid", gap: 10 }}>
-          <h2 className="font-display" style={{ fontSize: 22, margin: 0 }}>Lịch họp dự án</h2>
-          {events.data?.map((ev) => (
-            <button key={ev.id} type="button" onClick={() => setSelectedEvent(ev)} style={{ textAlign: "left", padding: "10px 12px", borderRadius: 8, border: `1px solid ${selectedEvent?.id === ev.id ? "var(--action)" : "var(--border-subtle)"}`, background: selectedEvent?.id === ev.id ? "var(--surface)" : "transparent", cursor: "pointer", color: "var(--text)" }}>
-              <div style={{ fontWeight: 600, fontSize: 13 }}>{ev.title}</div>
-              <div className="font-technical" style={{ fontSize: 11, color: "var(--text-muted)" }}>
-                {new Date(ev.start_at).toLocaleString("vi-VN")}
-              </div>
-            </button>
-          ))}
-          {events.data?.length === 0 && <p style={{ fontSize: 13, color: "var(--text-muted)" }}>Chưa có lịch họp nào.</p>}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <section className="lg:col-span-6 ros-card p-6 space-y-4">
+          <h2 className="font-display text-2xl font-bold m-0">Lịch họp dự án</h2>
+          <div className="space-y-2">
+            {events.data?.map((ev) => (
+              <button
+                key={ev.id}
+                type="button"
+                onClick={() => setSelectedEvent(ev)}
+                className={`w-full text-left p-3.5 rounded-xl border transition cursor-pointer ${
+                  selectedEvent?.id === ev.id
+                    ? "border-[var(--action)] bg-[var(--surface)] ring-1 ring-[var(--action)]"
+                    : "border-[var(--border-subtle)] hover:border-[var(--border)] bg-transparent"
+                }`}
+              >
+                <div className="font-semibold text-sm">{ev.title}</div>
+                <div className="font-technical text-[11px] text-[var(--text-muted)] mt-1">
+                  {new Date(ev.start_at).toLocaleString("vi-VN")}
+                </div>
+              </button>
+            ))}
+            {events.data?.length === 0 && <p className="text-xs text-[var(--text-muted)]">Chưa có lịch họp nào.</p>}
+          </div>
 
-          <form onSubmit={onCreateEvent} style={{ borderTop: "1px solid var(--border-subtle)", paddingTop: 12, display: "grid", gap: 8 }}>
-            <strong style={{ fontSize: 13 }}>+ Tạo cuộc họp</strong>
-            <input required placeholder="Tiêu đề cuộc họp" value={evTitle} onChange={(e) => setEvTitle(e.target.value)} style={{ padding: "8px 10px", borderRadius: 6, border: "1px solid var(--border-subtle)" }} />
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
-              <input type="datetime-local" required value={evStart} onChange={(e) => setEvStart(e.target.value)} style={{ padding: "8px 10px", borderRadius: 6, border: "1px solid var(--border-subtle)", fontSize: 11 }} />
-              <input type="datetime-local" required value={evEnd} onChange={(e) => setEvEnd(e.target.value)} style={{ padding: "8px 10px", borderRadius: 6, border: "1px solid var(--border-subtle)", fontSize: 11 }} />
+          <form onSubmit={onCreateEvent} className="border-t border-[var(--border-subtle)] pt-4 space-y-2.5">
+            <div className="text-xs font-bold uppercase tracking-wider text-[var(--text-muted)]">+ Tạo cuộc họp</div>
+            <input required placeholder="Tiêu đề cuộc họp" value={evTitle} onChange={(e) => setEvTitle(e.target.value)} className="ros-input" />
+            <div className="grid grid-cols-2 gap-2">
+              <input type="datetime-local" required value={evStart} onChange={(e) => setEvStart(e.target.value)} className="ros-input font-technical !text-xs" />
+              <input type="datetime-local" required value={evEnd} onChange={(e) => setEvEnd(e.target.value)} className="ros-input font-technical !text-xs" />
             </div>
-            <input placeholder="Link họp trực tuyến (Google Meet...)" value={evUrl} onChange={(e) => setEvUrl(e.target.value)} style={{ padding: "8px 10px", borderRadius: 6, border: "1px solid var(--border-subtle)" }} />
-            <button type="submit" style={{ padding: "8px 14px", borderRadius: 6, border: "1px solid var(--border)", background: "var(--action)", color: "var(--on-action)", fontWeight: 600, cursor: "pointer" }}>
-              Tạo lịch họp
-            </button>
+            <input placeholder="Link họp trực tuyến (Google Meet...)" value={evUrl} onChange={(e) => setEvUrl(e.target.value)} className="ros-input" />
+            <button type="submit" className="ros-btn-primary w-full">Tạo lịch họp</button>
           </form>
         </section>
 
-        {/* Polls & Meeting Minutes */}
-        <div style={{ display: "grid", gap: 20 }}>
-          <section style={{ background: "var(--surface-elevated)", border: "1px solid var(--border)", borderRadius: 12, padding: 18, display: "grid", gap: 10 }}>
-            <h2 className="font-display" style={{ fontSize: 22, margin: 0 }}>Biên bản cuộc họp</h2>
+        <div className="lg:col-span-6 space-y-6">
+          <section className="ros-card p-6 space-y-3">
+            <h2 className="font-display text-2xl font-bold m-0">Biên bản cuộc họp</h2>
             {!selectedEvent ? (
-              <p style={{ fontSize: 13, color: "var(--text-muted)" }}>Chọn một cuộc họp bên trái để ghi biên bản và phản hồi GVHD.</p>
+              <p className="text-xs text-[var(--text-muted)]">Chọn một cuộc họp bên trái để ghi biên bản và ý kiến GVHD.</p>
             ) : (
-              <form onSubmit={(e) => { e.preventDefault(); saveMinutesMut.mutate(); }} style={{ display: "grid", gap: 8 }}>
-                <div style={{ fontWeight: 600, fontSize: 13 }}>{selectedEvent.title}</div>
-                <textarea rows={3} placeholder="Nội dung & Kết luận cuộc họp..." value={notes} onChange={(e) => setNotes(e.target.value)} style={{ padding: "8px 10px", borderRadius: 6, border: "1px solid var(--border-subtle)" }} />
-                <textarea rows={2} placeholder="Ý kiến GVHD..." value={feedback} onChange={(e) => setFeedback(e.target.value)} style={{ padding: "8px 10px", borderRadius: 6, border: "1px solid var(--border-subtle)" }} />
-                <button type="submit" style={{ padding: "8px 14px", borderRadius: 6, border: "1px solid var(--border)", background: "var(--brand-deep-ink)", color: "var(--brand-digital-mint)", fontWeight: 600, cursor: "pointer" }}>
-                  Lưu biên bản
-                </button>
+              <form onSubmit={(e) => { e.preventDefault(); saveMinutesMut.mutate(); }} className="space-y-3">
+                <div className="font-semibold text-sm">{selectedEvent.title}</div>
+                <textarea rows={3} placeholder="Nội dung & Kết luận cuộc họp..." value={notes} onChange={(e) => setNotes(e.target.value)} className="ros-input" />
+                <textarea rows={2} placeholder="Ý kiến GVHD..." value={feedback} onChange={(e) => setFeedback(e.target.value)} className="ros-input" />
+                <button type="submit" className="ros-btn-mint">Lưu biên bản</button>
               </form>
             )}
           </section>
 
-          <section style={{ background: "var(--surface-elevated)", border: "1px solid var(--border)", borderRadius: 12, padding: 18, display: "grid", gap: 10 }}>
-            <h2 className="font-display" style={{ fontSize: 22, margin: 0 }}>Khảo sát lịch rảnh</h2>
-            {polls.data?.map((p) => (
-              <div key={p.id} style={{ padding: 10, borderRadius: 8, background: "var(--surface)", border: "1px solid var(--border-subtle)", fontSize: 12 }}>
-                <strong>{p.title}</strong> <span className="font-technical" style={{ color: "var(--text-muted)" }}>({p.response_count} phản hồi)</span>
-              </div>
-            ))}
-            <form onSubmit={(e) => { e.preventDefault(); if (pollTitle.trim()) createPollMut.mutate(); }} style={{ display: "grid", gap: 8 }}>
-              <input placeholder="Tiêu đề khảo sát họp" value={pollTitle} onChange={(e) => setPollTitle(e.target.value)} style={{ padding: "8px 10px", borderRadius: 6, border: "1px solid var(--border-subtle)" }} />
-              <input placeholder="Các khung giờ đề xuất (cách nhau dấu phẩy)" value={pollSlots} onChange={(e) => setPollSlots(e.target.value)} style={{ padding: "8px 10px", borderRadius: 6, border: "1px solid var(--border-subtle)", fontSize: 12 }} />
-              <button type="submit" style={{ padding: "8px 14px", borderRadius: 6, border: "1px solid var(--border)", background: "var(--brand-digital-mint)", color: "var(--brand-deep-ink)", fontWeight: 600, cursor: "pointer" }}>
-                + Tạo khảo sát
-              </button>
+          <section className="ros-card p-6 space-y-3">
+            <h2 className="font-display text-2xl font-bold m-0">Khảo sát lịch rảnh</h2>
+            <div className="space-y-2">
+              {polls.data?.map((p) => (
+                <div key={p.id} className="p-3 rounded-xl bg-[var(--surface)] border border-[var(--border-subtle)] text-xs flex justify-between">
+                  <strong>{p.title}</strong>
+                  <span className="font-technical text-[var(--text-muted)]">{p.response_count} phản hồi</span>
+                </div>
+              ))}
+            </div>
+            <form onSubmit={(e) => { e.preventDefault(); if (pollTitle.trim()) createPollMut.mutate(); }} className="space-y-2.5 pt-2 border-t border-[var(--border-subtle)]">
+              <input placeholder="Tiêu đề khảo sát họp" value={pollTitle} onChange={(e) => setPollTitle(e.target.value)} className="ros-input" />
+              <input placeholder="Các khung giờ đề xuất (cách nhau dấu phẩy)" value={pollSlots} onChange={(e) => setPollSlots(e.target.value)} className="ros-input font-technical" />
+              <button type="submit" className="ros-btn-mint w-full">+ Tạo khảo sát</button>
             </form>
           </section>
         </div>

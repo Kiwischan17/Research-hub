@@ -1,3 +1,5 @@
+@import "tailwindcss";
+
 :root {
   /* Phase 03 v1.0 Official Brand Tokens — Electric Poetry 2.0 */
   --brand-electric-navy: #2A28AD;
@@ -16,26 +18,22 @@
   --surface: var(--brand-vapour);
   --surface-elevated: #FFFFFF;
   --text: var(--brand-deep-ink);
-  --text-muted: #4A4A68;
+  --text-muted: #52526E;
   --border: #151525;
-  --border-subtle: #D6DFDD;
+  --border-subtle: #D8E2E0;
   --action: var(--brand-electric-navy);
   --on-action: var(--brand-vapour);
 }
 
 [data-theme="dark"] {
   --surface: var(--brand-deep-ink);
-  --surface-elevated: #1E1E32;
+  --surface-elevated: #1D1D30;
   --text: var(--brand-vapour);
   --text-muted: #A6A6C2;
   --border: #3B3B5C;
-  --border-subtle: #2B2B45;
+  --border-subtle: #2C2C46;
   --action: var(--brand-digital-mint);
   --on-action: var(--brand-deep-ink);
-}
-
-* {
-  box-sizing: border-box;
 }
 
 body {
@@ -52,6 +50,77 @@ body {
 
 .font-technical {
   font-family: var(--font-technical);
+}
+
+.bg-editorial-dots {
+  background-image: radial-gradient(var(--border-subtle) 1px, transparent 1px);
+  background-size: 24px 24px;
+}
+
+.ros-card {
+  background-color: var(--surface-elevated);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  box-shadow: 0 2px 0 0 rgba(21, 21, 37, 0.06);
+}
+
+.ros-input {
+  width: 100%;
+  padding: 0.55rem 0.85rem;
+  border-radius: 8px;
+  border: 1px solid var(--border-subtle);
+  background-color: var(--surface);
+  color: var(--text);
+  font-size: 0.8125rem;
+  outline: none;
+  transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+
+.ros-input:focus {
+  border-color: var(--action);
+  box-shadow: 0 0 0 2px rgba(42, 40, 173, 0.14);
+}
+
+.ros-btn-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  padding: 0.55rem 1rem;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background-color: var(--action);
+  color: var(--on-action);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: transform 120ms ease, opacity 120ms ease;
+}
+
+.ros-btn-primary:hover:not(:disabled) {
+  opacity: 0.92;
+  transform: translateY(-1px);
+}
+
+.ros-btn-mint {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  padding: 0.55rem 1rem;
+  border-radius: 8px;
+  border: 1px solid #151525;
+  background-color: var(--brand-digital-mint);
+  color: #151525;
+  font-size: 0.8125rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: transform 120ms ease, opacity 120ms ease;
+}
+
+.ros-btn-mint:hover:not(:disabled) {
+  opacity: 0.92;
+  transform: translateY(-1px);
 }
 
 @media (prefers-reduced-motion: reduce) {

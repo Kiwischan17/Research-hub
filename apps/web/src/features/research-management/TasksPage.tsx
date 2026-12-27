@@ -74,19 +74,15 @@ export function TasksPage() {
   }
 
   return (
-    <div style={{ display: "grid", gap: 20 }}>
-      <header style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: 12 }}>
+    <div className="space-y-6">
+      <header className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <p className="font-technical" style={{ fontSize: 11, color: "var(--action)", margin: 0 }}>M03 · RESEARCH MANAGEMENT</p>
-          <h1 className="font-display" style={{ fontSize: 32, margin: "2px 0 0" }}>Nhiệm vụ &amp; Cột mốc</h1>
+          <p className="font-technical text-[11px] uppercase tracking-widest text-[var(--action)] m-0">M03 · RESEARCH MANAGEMENT</p>
+          <h1 className="font-display text-3xl sm:text-4xl font-bold mt-1 mb-0">Nhiệm vụ &amp; Cột mốc</h1>
         </div>
 
-        <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
-          <select
-            value={projectId}
-            onChange={(e) => setProjectId(e.target.value)}
-            style={{ padding: "8px 12px", borderRadius: 8, border: "1px solid var(--border)", background: "var(--surface-elevated)" }}
-          >
+        <div className="flex flex-wrap gap-2 items-center">
+          <select value={projectId} onChange={(e) => setProjectId(e.target.value)} className="ros-input !w-auto min-w-[200px]">
             {projects.data?.map((p) => (
               <option key={p.id} value={p.id}>{p.title}</option>
             ))}
@@ -96,17 +92,11 @@ export function TasksPage() {
               key={v}
               type="button"
               onClick={() => setView(v)}
-              className="font-technical"
-              style={{
-                padding: "7px 12px",
-                borderRadius: 6,
-                border: "1px solid var(--border)",
-                background: view === v ? "var(--action)" : "var(--surface-elevated)",
-                color: view === v ? "var(--on-action)" : "var(--text)",
-                fontSize: 11,
-                fontWeight: 600,
-                cursor: "pointer",
-              }}
+              className={`font-technical text-[11px] px-3.5 py-2 rounded-lg border cursor-pointer transition ${
+                view === v
+                  ? "bg-[var(--action)] text-[var(--on-action)] border-[var(--border)] font-bold"
+                  : "bg-[var(--surface-elevated)] border-[var(--border-subtle)] text-[var(--text)]"
+              }`}
             >
               {v === "list" ? "List View" : "Board View"}
             </button>
@@ -114,78 +104,47 @@ export function TasksPage() {
         </div>
       </header>
 
-      {/* Quick Create Task */}
-      <form
-        onSubmit={onCreateTask}
-        style={{
-          background: "var(--surface-elevated)",
-          border: "1px solid var(--border)",
-          borderRadius: 12,
-          padding: 14,
-          display: "flex",
-          flexWrap: "wrap",
-          gap: 8,
-        }}
-      >
+      <form onSubmit={onCreateTask} className="ros-card p-4 flex flex-wrap gap-2.5 items-center">
         <input
           required
           placeholder="Nhiệm vụ mới (vd: Chạy robustness check biến trễ cri_lag1)..."
           value={title}
           onChange={(e) => setTitle(e.target.value)}
-          style={{ flex: 2, minWidth: 220, padding: "8px 10px", borderRadius: 6, border: "1px solid var(--border-subtle)" }}
+          className="ros-input flex-1 min-w-[220px]"
         />
-        <select value={priority} onChange={(e) => setPriority(e.target.value as TaskItem["priority"])} style={{ padding: "8px 10px", borderRadius: 6, border: "1px solid var(--border-subtle)" }}>
+        <select value={priority} onChange={(e) => setPriority(e.target.value as TaskItem["priority"])} className="ros-input !w-28">
           <option value="low">Low</option>
           <option value="medium">Medium</option>
           <option value="high">High</option>
           <option value="urgent">Urgent</option>
         </select>
-        <select value={size} onChange={(e) => setSize(e.target.value as NonNullable<TaskItem["size"]>)} style={{ padding: "8px 10px", borderRadius: 6, border: "1px solid var(--border-subtle)" }}>
+        <select value={size} onChange={(e) => setSize(e.target.value as NonNullable<TaskItem["size"]>)} className="ros-input !w-20 font-technical">
           <option value="XS">XS</option>
           <option value="S">S</option>
           <option value="M">M</option>
           <option value="L">L</option>
           <option value="XL">XL</option>
         </select>
-        <input type="date" value={dueAt} onChange={(e) => setDueAt(e.target.value)} style={{ padding: "8px 10px", borderRadius: 6, border: "1px solid var(--border-subtle)" }} />
-        <button
-          type="submit"
-          disabled={createTaskMut.isPending}
-          style={{ padding: "8px 16px", borderRadius: 6, border: "1px solid var(--border)", background: "var(--action)", color: "var(--on-action)", fontWeight: 600, cursor: "pointer" }}
-        >
+        <input type="date" value={dueAt} onChange={(e) => setDueAt(e.target.value)} className="ros-input !w-36 font-technical" />
+        <button type="submit" disabled={createTaskMut.isPending} className="ros-btn-primary shrink-0">
           + Tạo Task
         </button>
       </form>
 
-      {/* List View */}
       {view === "list" && (
-        <section style={{ background: "var(--surface-elevated)", border: "1px solid var(--border)", borderRadius: 12, padding: 18, display: "grid", gap: 8 }}>
+        <section className="ros-card p-5 space-y-2.5">
           {tasks.data?.map((t) => (
-            <div
-              key={t.id}
-              style={{
-                display: "flex",
-                flexWrap: "wrap",
-                justifyContent: "space-between",
-                alignItems: "center",
-                gap: 10,
-                padding: "10px 12px",
-                borderRadius: 8,
-                background: "var(--surface)",
-                border: "1px solid var(--border-subtle)",
-              }}
-            >
+            <div key={t.id} className="flex flex-wrap items-center justify-between gap-3 p-3.5 rounded-xl bg-[var(--surface)] border border-[var(--border-subtle)]">
               <div>
-                <div style={{ fontWeight: 600, fontSize: 13 }}>{t.title}</div>
-                <div className="font-technical" style={{ fontSize: 11, color: t.is_overdue ? "var(--brand-intense-hot-pink)" : "var(--text-muted)" }}>
+                <div className="font-semibold text-sm">{t.title}</div>
+                <div className={`font-technical text-[11px] mt-0.5 ${t.is_overdue ? "text-[#E23D8B] font-semibold" : "text-[var(--text-muted)]"}`}>
                   {t.priority} · {t.size ?? "—"} {t.is_overdue ? "· QUÁ HẠN" : ""}
                 </div>
               </div>
               <select
                 value={t.status}
                 onChange={(e) => updateStatusMut.mutate({ taskId: t.id, status: e.target.value as TaskItem["status"] })}
-                className="font-technical"
-                style={{ padding: "5px 8px", borderRadius: 6, border: "1px solid var(--border)", fontSize: 11 }}
+                className="ros-input !w-auto font-technical !text-xs !py-1.5"
               >
                 {BOARD_STATUSES.map((s) => (
                   <option key={s.key} value={s.key}>{s.label}</option>
@@ -194,48 +153,42 @@ export function TasksPage() {
               </select>
             </div>
           ))}
-          {tasks.data?.length === 0 && <p style={{ fontSize: 13, color: "var(--text-muted)" }}>Chưa có nhiệm vụ nào.</p>}
+          {tasks.data?.length === 0 && <p className="text-xs text-[var(--text-muted)] text-center py-6">Chưa có nhiệm vụ nào.</p>}
         </section>
       )}
 
-      {/* Board View */}
       {view === "board" && (
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 14 }}>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           {BOARD_STATUSES.map((col) => (
-            <section key={col.key} style={{ background: "var(--surface-elevated)", border: "1px solid var(--border)", borderRadius: 12, padding: 14, display: "grid", gap: 8, alignContent: "start" }}>
-              <div className="font-technical" style={{ fontSize: 11, fontWeight: 700, color: "var(--action)" }}>{col.label}</div>
-              {tasks.data?.filter((t) => t.status === col.key).map((t) => (
-                <div key={t.id} style={{ padding: 10, borderRadius: 8, background: "var(--surface)", border: "1px solid var(--border-subtle)", fontSize: 12 }}>
-                  <div style={{ fontWeight: 600 }}>{t.title}</div>
-                  <div className="font-technical" style={{ fontSize: 10, color: "var(--text-muted)", marginTop: 4 }}>{t.priority} · {t.size ?? "—"}</div>
-                </div>
-              ))}
+            <section key={col.key} className="ros-card p-4 space-y-3">
+              <div className="font-technical text-xs font-bold uppercase tracking-wider text-[var(--action)]">{col.label}</div>
+              <div className="space-y-2">
+                {tasks.data?.filter((t) => t.status === col.key).map((t) => (
+                  <div key={t.id} className="p-3 rounded-xl bg-[var(--surface)] border border-[var(--border-subtle)]">
+                    <div className="font-semibold text-xs leading-snug">{t.title}</div>
+                    <div className="font-technical text-[10px] text-[var(--text-muted)] mt-1.5">
+                      {t.priority} · {t.size ?? "—"}
+                    </div>
+                  </div>
+                ))}
+              </div>
             </section>
           ))}
         </div>
       )}
 
-      {/* Milestones */}
-      <section style={{ background: "var(--surface-elevated)", border: "1px solid var(--border)", borderRadius: 12, padding: 18, display: "grid", gap: 10 }}>
-        <h2 className="font-display" style={{ fontSize: 22, margin: 0 }}>Cột mốc nghiên cứu</h2>
-        <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+      <section className="ros-card p-5 space-y-3">
+        <h2 className="font-display text-2xl font-bold m-0">Cột mốc nghiên cứu</h2>
+        <div className="flex flex-wrap gap-2">
           {milestones.data?.map((m) => (
-            <span key={m.id} className="font-technical" style={{ fontSize: 11, padding: "5px 10px", borderRadius: 999, background: "var(--brand-deep-ink)", color: "var(--brand-digital-mint)" }}>
+            <span key={m.id} className="font-technical text-xs px-3 py-1 rounded-full bg-[#151525] text-[#5DEA90] border border-[#5DEA90]/30">
               {m.title} ({m.status})
             </span>
           ))}
         </div>
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (msTitle.trim()) createMilestoneMut.mutate();
-          }}
-          style={{ display: "flex", gap: 8 }}
-        >
-          <input placeholder="Thêm cột mốc (vd: Nộp đề cương giữa kỳ)" value={msTitle} onChange={(e) => setMsTitle(e.target.value)} style={{ flex: 1, padding: "8px 10px", borderRadius: 6, border: "1px solid var(--border-subtle)" }} />
-          <button type="submit" style={{ padding: "8px 14px", borderRadius: 6, border: "1px solid var(--border)", background: "var(--brand-digital-mint)", color: "var(--brand-deep-ink)", fontWeight: 600, cursor: "pointer" }}>
-            + Cột mốc
-          </button>
+        <form onSubmit={(e) => { e.preventDefault(); if (msTitle.trim()) createMilestoneMut.mutate(); }} className="flex gap-2">
+          <input placeholder="Thêm cột mốc (vd: Nộp đề cương giữa kỳ)" value={msTitle} onChange={(e) => setMsTitle(e.target.value)} className="ros-input" />
+          <button type="submit" className="ros-btn-mint shrink-0">+ Cột mốc</button>
         </form>
       </section>
     </div>

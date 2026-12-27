@@ -13,7 +13,7 @@ export function LoginPage() {
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
     if (!supabase) {
-      setStatus("Chưa cấu hình VITE_SUPABASE_URL / VITE_SUPABASE_PUBLISHABLE_KEY trong apps/web/.env.");
+      setStatus("Chưa cấu hình VITE_SUPABASE_URL / VITE_SUPABASE_PUBLISHABLE_KEY trong .env.");
       return;
     }
     setLoading(true);
@@ -27,126 +27,99 @@ export function LoginPage() {
     try {
       await researchApi.syncAuth();
     } catch {
-      // Backend sync will retry on AppShell load
+      // retry in AppShell
     }
     setLoading(false);
     navigate("/");
   }
 
   return (
-    <div style={{ minHeight: "100vh", display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(340px, 1fr))" }}>
-      <section
-        style={{
-          background: "var(--brand-electric-navy)",
-          color: "var(--brand-vapour)",
-          padding: "48px",
-          display: "flex",
-          flexDirection: "column",
-          justifyContent: "space-between",
-          borderRight: "1px solid var(--brand-deep-ink)",
-        }}
-      >
-        <div className="font-technical" style={{ fontSize: 12, letterSpacing: "0.08em", color: "var(--brand-electric-yellow)" }}>
-          RESEARCHOS · INVITE-ONLY
+    <div className="min-h-screen grid grid-cols-1 lg:grid-cols-12">
+      {/* Left Split — Editorial Split × The Unfolding Book */}
+      <section className="lg:col-span-7 bg-[#2A28AD] text-[#F6FBFA] p-8 sm:p-14 flex flex-col justify-between border-b lg:border-b-0 lg:border-r border-[#151525] relative overflow-hidden">
+        <div className="font-technical text-xs tracking-widest text-[#FBF09E] uppercase">
+          ResearchOS · The Poetry of Logic
         </div>
 
-        <div style={{ maxWidth: 480 }}>
-          <svg viewBox="0 0 320 200" style={{ width: "100%", maxWidth: 340, marginBottom: 28 }} aria-hidden="true">
-            <rect x="0" y="0" width="320" height="200" rx="12" fill="#151525" />
-            <path d="M50 165 L160 140 L160 45 L50 70 Z" fill="#222174" stroke="#F6FBFA" strokeWidth="1.5" />
-            <path d="M270 165 L160 140 L160 45 L270 70 Z" fill="#45214D" stroke="#F6FBFA" strokeWidth="1.5" />
-            <circle cx="160" cy="88" r="24" fill="#E23D8B" />
-            <ellipse cx="160" cy="88" rx="76" ry="22" transform="rotate(-14 160 88)" fill="none" stroke="#5DEA90" strokeWidth="2" />
-            <rect x="228" y="34" width="16" height="16" transform="rotate(45 236 42)" fill="#FBF09E" />
-          </svg>
+        <div className="my-10 max-w-xl">
+          <div className="rounded-2xl bg-[#151525] border border-[#F6FBFA]/20 p-6 mb-8 shadow-2xl">
+            <svg viewBox="0 0 380 200" className="w-full h-44" aria-hidden="true">
+              <path d="M50 0V200 M120 0V200 M190 0V200 M260 0V200 M330 0V200 M0 50H380 M0 100H380 M0 150H380" stroke="#F6FBFA" strokeOpacity="0.08" strokeWidth="1" />
+              {/* Unfolding Book Pages */}
+              <path d="M60 165 L190 135 L190 42 L60 72 Z" fill="#222174" stroke="#F6FBFA" strokeWidth="1.75" />
+              <path d="M320 165 L190 135 L190 42 L320 72 Z" fill="#45214D" stroke="#F6FBFA" strokeWidth="1.75" />
+              {/* Surreal Tech Orbit & Sphere */}
+              <circle cx="190" cy="86" r="28" fill="#E23D8B" />
+              <ellipse cx="190" cy="86" rx="95" ry="26" transform="rotate(-14 190 86)" fill="none" stroke="#5DEA90" strokeWidth="2.5" />
+              <rect x="275" y="28" width="20" height="20" transform="rotate(45 285 38)" fill="#FBF09E" />
+              <circle cx="94" cy="128" r="8" fill="#5DEA90" />
+            </svg>
+          </div>
 
-          <h1 className="font-display" style={{ fontSize: 44, lineHeight: 1.1, margin: 0 }}>
-            The Poetry of Logic
+          <h1 className="font-display text-4xl sm:text-5xl font-bold leading-tight m-0">
+            There is beauty in understanding.
           </h1>
-          <p style={{ fontSize: 15, lineHeight: 1.6, color: "#E0E7FF", marginTop: 14 }}>
-            Không gian quản lý tài nguyên, dữ liệu và cộng tác nghiên cứu khoa học. There is beauty in understanding.
+          <p className="text-sm sm:text-base text-[#E0E7FF] leading-relaxed mt-4">
+            Không gian quản lý tài nguyên, dữ liệu, mã nguồn và phản biện học thuật dành cho nhóm nghiên cứu và giảng viên hướng dẫn.
           </p>
         </div>
 
-        <div className="font-technical" style={{ fontSize: 11, color: "var(--brand-digital-mint)" }}>
-          V1.0 · INTERNAL RESEARCH WORKSPACE
+        <div className="flex items-center justify-between font-technical text-[11px] text-[#5DEA90]">
+          <span>INVITE-ONLY ACCESS · V1.0</span>
+          <span className="text-[#F6FBFA]/60">SURREAL TECH · ELECTRIC POETRY 2.0</span>
         </div>
       </section>
 
-      <main
-        style={{
-          background: "var(--surface)",
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
-          padding: "40px 24px",
-        }}
-      >
-        <form onSubmit={handleSubmit} style={{ width: "100%", maxWidth: 380, display: "flex", flexDirection: "column", gap: 18 }}>
+      {/* Right Split — Clean Auth Form */}
+      <main className="lg:col-span-5 bg-[var(--surface)] flex items-center justify-center p-8 sm:p-12">
+        <form onSubmit={handleSubmit} className="w-full max-w-sm space-y-5">
           <div>
-            <h2 className="font-display" style={{ fontSize: 32, margin: 0 }}>Đăng nhập ResearchOS</h2>
-            <p style={{ fontSize: 13, color: "var(--text-muted)", marginTop: 6 }}>
-              Sử dụng tài khoản nội bộ đã được cấp quyền qua Supabase Auth.
+            <p className="font-technical text-[11px] uppercase tracking-wider text-[var(--action)] mb-1">Đăng nhập nội bộ</p>
+            <h2 className="font-display text-3xl font-bold m-0">Chào mừng trở lại</h2>
+            <p className="text-xs text-[var(--text-muted)] mt-1.5">
+              Sử dụng tài khoản đã được cấp quyền qua Supabase Auth.
             </p>
           </div>
 
-          <label style={{ display: "flex", flexDirection: "column", gap: 6, fontSize: 13, fontWeight: 500 }}>
-            Email
-            <input
-              type="email"
-              required
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder="researcher@university.edu.vn"
-              style={{
-                padding: "10px 12px",
-                borderRadius: 8,
-                border: "1px solid var(--border)",
-                background: "var(--surface-elevated)",
-                color: "var(--text)",
-              }}
-            />
-          </label>
+          <div className="space-y-3.5">
+            <label className="block text-xs font-semibold space-y-1.5">
+              <span>Email</span>
+              <input
+                type="email"
+                required
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="researcher@university.edu.vn"
+                className="ros-input"
+              />
+            </label>
 
-          <label style={{ display: "flex", flexDirection: "column", gap: 6, fontSize: 13, fontWeight: 500 }}>
-            Mật khẩu
-            <input
-              type="password"
-              required
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              style={{
-                padding: "10px 12px",
-                borderRadius: 8,
-                border: "1px solid var(--border)",
-                background: "var(--surface-elevated)",
-                color: "var(--text)",
-              }}
-            />
-          </label>
+            <label className="block text-xs font-semibold space-y-1.5">
+              <span>Mật khẩu</span>
+              <input
+                type="password"
+                required
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                className="ros-input"
+              />
+            </label>
+          </div>
 
-          <button
-            type="submit"
-            disabled={loading}
-            style={{
-              padding: "11px 16px",
-              borderRadius: 8,
-              border: "1px solid var(--border)",
-              background: "var(--action)",
-              color: "var(--on-action)",
-              fontWeight: 600,
-              cursor: "pointer",
-            }}
-          >
-            {loading ? "Đang xác thực..." : "Đăng nhập"}
+          <button type="submit" disabled={loading} className="ros-btn-primary w-full !py-2.5">
+            {loading ? "Đang xác thực..." : "Vào không gian nghiên cứu →"}
           </button>
 
           {!isSupabaseConfigured && (
-            <p className="font-technical" style={{ fontSize: 11, color: "var(--text-muted)" }}>
-              Chưa cấu hình biến môi trường VITE_SUPABASE_* trong apps/web/.env.
+            <p className="font-technical text-[11px] text-[var(--text-muted)] bg-[var(--surface-elevated)] p-2.5 rounded-lg border border-[var(--border-subtle)]">
+              Chưa phát hiện biến VITE_SUPABASE_* trong .env.
             </p>
           )}
-          {status && <p style={{ fontSize: 13, margin: 0 }}>{status}</p>}
+          {status && (
+            <p className="text-xs p-2.5 rounded-lg bg-[#E23D8B]/10 border border-[#E23D8B] text-[#E23D8B]">
+              {status}
+            </p>
+          )}
         </form>
       </main>
     </div>

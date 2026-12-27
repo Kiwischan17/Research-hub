@@ -102,7 +102,7 @@ export function WorkspacePage() {
           setResType("notebook");
         }
       } catch {
-        // ignore invalid JSON
+        // ignore
       }
     };
     reader.readAsText(file);
@@ -123,26 +123,24 @@ export function WorkspacePage() {
   const activeVersion = versions.data?.[0];
 
   return (
-    <div style={{ display: "grid", gap: 20 }}>
-      <header style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: 12 }}>
+    <div className="space-y-6">
+      <header className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <p className="font-technical" style={{ fontSize: 11, color: "var(--action)", margin: 0 }}>M02 · RESEARCH WORKSPACE</p>
-          <h1 className="font-display" style={{ fontSize: 32, margin: "2px 0 0" }}>Tài nguyên, Notebook &amp; Phản biện</h1>
+          <p className="font-technical text-[11px] uppercase tracking-widest text-[var(--action)] m-0">M02 · RESEARCH WORKSPACE</p>
+          <h1 className="font-display text-3xl sm:text-4xl font-bold mt-1 mb-0">Tài nguyên, Notebook &amp; Phản biện</h1>
         </div>
 
-        <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center" }}>
+        <div className="flex flex-wrap items-center gap-2">
           <select
             value={projectId}
             onChange={(e) => {
               setProjectId(e.target.value);
               setSelectedResource(null);
             }}
-            style={{ padding: "8px 12px", borderRadius: 8, border: "1px solid var(--border)", background: "var(--surface-elevated)" }}
+            className="ros-input !w-auto min-w-[200px]"
           >
             {projects.data?.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.title} ({p.my_role})
-              </option>
+              <option key={p.id} value={p.id}>{p.title} ({p.my_role})</option>
             ))}
           </select>
 
@@ -151,17 +149,11 @@ export function WorkspacePage() {
               key={t}
               type="button"
               onClick={() => setTab(t)}
-              className="font-technical"
-              style={{
-                padding: "7px 12px",
-                borderRadius: 6,
-                border: "1px solid var(--border)",
-                background: tab === t ? "var(--action)" : "var(--surface-elevated)",
-                color: tab === t ? "var(--on-action)" : "var(--text)",
-                fontSize: 11,
-                fontWeight: 600,
-                cursor: "pointer",
-              }}
+              className={`font-technical text-[11px] px-3.5 py-2 rounded-lg border cursor-pointer transition ${
+                tab === t
+                  ? "bg-[var(--action)] text-[var(--on-action)] border-[var(--border)] font-bold"
+                  : "bg-[var(--surface-elevated)] border-[var(--border-subtle)] text-[var(--text)]"
+              }`}
             >
               {t === "resources" ? "Tài nguyên" : t === "issues" ? "Research Issues" : "Góc nhìn GVHD"}
             </button>
@@ -170,107 +162,87 @@ export function WorkspacePage() {
       </header>
 
       {tab === "resources" && (
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(320px, 1fr))", gap: 20 }}>
-          {/* Left: Resource List & Create */}
-          <section style={{ background: "var(--surface-elevated)", border: "1px solid var(--border)", borderRadius: 12, padding: 18 }}>
-            <h2 className="font-display" style={{ fontSize: 22, margin: "0 0 12px" }}>Danh sách tài nguyên</h2>
-            <div style={{ display: "grid", gap: 8, marginBottom: 16 }}>
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+          <section className="lg:col-span-5 ros-card p-5 space-y-4">
+            <h2 className="font-display text-2xl font-bold m-0">Danh sách tài nguyên</h2>
+            <div className="space-y-2">
               {resources.data?.map((r) => (
                 <button
                   key={r.id}
                   type="button"
                   onClick={() => setSelectedResource(r)}
-                  style={{
-                    textAlign: "left",
-                    padding: "10px 12px",
-                    borderRadius: 8,
-                    border: `1px solid ${selectedResource?.id === r.id ? "var(--action)" : "var(--border-subtle)"}`,
-                    background: selectedResource?.id === r.id ? "var(--surface)" : "transparent",
-                    cursor: "pointer",
-                    color: "var(--text)",
-                  }}
+                  className={`w-full text-left p-3 rounded-xl border transition cursor-pointer ${
+                    selectedResource?.id === r.id
+                      ? "border-[var(--action)] bg-[var(--surface)] ring-1 ring-[var(--action)]"
+                      : "border-[var(--border-subtle)] hover:border-[var(--border)] bg-transparent"
+                  }`}
                 >
-                  <div style={{ fontWeight: 600, fontSize: 13 }}>{r.title}</div>
-                  <div className="font-technical" style={{ fontSize: 11, color: "var(--text-muted)", marginTop: 2 }}>
+                  <div className="font-semibold text-sm">{r.title}</div>
+                  <div className="font-technical text-[11px] text-[var(--text-muted)] mt-1">
                     {r.resource_type} · {r.share_scope}
                   </div>
                 </button>
               ))}
-              {resources.data?.length === 0 && <p style={{ fontSize: 13, color: "var(--text-muted)" }}>Chưa có tài nguyên nào.</p>}
+              {resources.data?.length === 0 && <p className="text-xs text-[var(--text-muted)]">Chưa có tài nguyên nào.</p>}
             </div>
 
-            <form onSubmit={onCreateResource} style={{ borderTop: "1px solid var(--border-subtle)", paddingTop: 14, display: "grid", gap: 8 }}>
-              <strong style={{ fontSize: 13 }}>+ Thêm tài nguyên / Notebook</strong>
-              <input
-                required
-                placeholder="Tiêu đề tài nguyên"
-                value={resTitle}
-                onChange={(e) => setResTitle(e.target.value)}
-                style={{ padding: "8px 10px", borderRadius: 6, border: "1px solid var(--border-subtle)" }}
-              />
-              <div style={{ display: "flex", gap: 8 }}>
-                <select value={resType} onChange={(e) => setResType(e.target.value)} style={{ flex: 1, padding: "8px 10px", borderRadius: 6, border: "1px solid var(--border-subtle)" }}>
+            <form onSubmit={onCreateResource} className="border-t border-[var(--border-subtle)] pt-4 space-y-2.5">
+              <div className="text-xs font-bold uppercase tracking-wider text-[var(--text-muted)]">+ Thêm tài nguyên / Notebook</div>
+              <input required placeholder="Tiêu đề tài nguyên" value={resTitle} onChange={(e) => setResTitle(e.target.value)} className="ros-input" />
+              <div className="grid grid-cols-2 gap-2">
+                <select value={resType} onChange={(e) => setResType(e.target.value)} className="ros-input">
                   <option value="notebook">notebook (.ipynb)</option>
                   <option value="code">code</option>
                   <option value="dataset">dataset</option>
                   <option value="pdf">pdf</option>
                   <option value="link">link</option>
                 </select>
-                <select value={shareScope} onChange={(e) => setShareScope(e.target.value as ResourceItem["share_scope"])} style={{ flex: 1, padding: "8px 10px", borderRadius: 6, border: "1px solid var(--border-subtle)" }}>
+                <select value={shareScope} onChange={(e) => setShareScope(e.target.value as ResourceItem["share_scope"])} className="ros-input">
                   <option value="project">Nhóm dự án</option>
                   <option value="shared_with_supervisor">Chia sẻ GVHD</option>
                   <option value="lead_only">Chỉ Lead</option>
                 </select>
               </div>
-              <input
-                placeholder="Link GitHub / Google Drive / Colab (tùy chọn)"
-                value={resUrl}
-                onChange={(e) => setResUrl(e.target.value)}
-                style={{ padding: "8px 10px", borderRadius: 6, border: "1px solid var(--border-subtle)" }}
-              />
-              <label style={{ fontSize: 11, color: "var(--text-muted)" }}>
-                Xem trước .ipynb an toàn (tùy chọn):
-                <input type="file" accept=".ipynb" onChange={onNotebookFileChange} style={{ display: "block", marginTop: 4 }} />
+              <input placeholder="Link GitHub / Google Drive / Colab" value={resUrl} onChange={(e) => setResUrl(e.target.value)} className="ros-input" />
+              <label className="block text-[11px] text-[var(--text-muted)]">
+                Đính kèm file .ipynb để xem trước an toàn:
+                <input type="file" accept=".ipynb" onChange={onNotebookFileChange} className="block mt-1 text-xs" />
               </label>
-              <button
-                type="submit"
-                disabled={createResourceMut.isPending}
-                style={{ padding: "9px 14px", borderRadius: 6, border: "1px solid var(--border)", background: "var(--action)", color: "var(--on-action)", fontWeight: 600, cursor: "pointer" }}
-              >
+              <button type="submit" disabled={createResourceMut.isPending} className="ros-btn-primary w-full">
                 {createResourceMut.isPending ? "Đang lưu..." : "Lưu tài nguyên"}
               </button>
             </form>
           </section>
 
-          {/* Right: Safe Notebook Viewer & Version-Pinned Comments */}
-          <section style={{ background: "var(--surface-elevated)", border: "1px solid var(--border)", borderRadius: 12, padding: 18, display: "grid", gap: 14 }}>
+          <section className="lg:col-span-7 ros-card p-6 space-y-4">
             {!selectedResource ? (
-              <p style={{ fontSize: 13, color: "var(--text-muted)" }}>Chọn một tài nguyên bên trái để xem chi tiết, phiên bản và phản biện.</p>
+              <div className="py-12 text-center text-xs text-[var(--text-muted)]">
+                Chọn một tài nguyên bên trái để xem chi tiết, phiên bản và phản biện học thuật.
+              </div>
             ) : (
               <>
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10 }}>
+                <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[var(--border-subtle)] pb-4">
                   <div>
-                    <h2 className="font-display" style={{ fontSize: 24, margin: 0 }}>{selectedResource.title}</h2>
-                    <span className="font-technical" style={{ fontSize: 11, color: "var(--text-muted)" }}>
-                      Phiên bản: {activeVersion?.version_label ?? "v1.0"} · {selectedResource.share_scope}
+                    <h2 className="font-display text-2xl font-bold m-0">{selectedResource.title}</h2>
+                    <span className="font-technical text-[11px] text-[var(--text-muted)]">
+                      Phiên bản: <strong className="text-[var(--action)]">{activeVersion?.version_label ?? "v1.0"}</strong> · {selectedResource.share_scope}
                     </span>
                   </div>
                   {selectedResource.external_url && (
-                    <a href={selectedResource.external_url} target="_blank" rel="noreferrer" className="font-technical" style={{ fontSize: 11, color: "var(--action)" }}>
+                    <a href={selectedResource.external_url} target="_blank" rel="noreferrer" className="ros-btn-mint !py-1.5 !px-3 !text-xs no-underline">
                       Mở nguồn ngoài ↗
                     </a>
                   )}
                 </div>
 
-                {/* Safe Read-Only Notebook Cells (No raw HTML execution) */}
                 {activeVersion?.parsed_preview?.cells && (
-                  <div style={{ display: "grid", gap: 8, maxHeight: 280, overflowY: "auto", padding: 10, background: "var(--surface)", borderRadius: 8, border: "1px solid var(--border-subtle)" }}>
+                  <div className="space-y-2.5 max-h-80 overflow-y-auto p-3 rounded-xl bg-[var(--surface)] border border-[var(--border-subtle)]">
                     {activeVersion.parsed_preview.cells.map((cell, idx) => (
-                      <div key={idx} style={{ padding: 8, borderRadius: 6, background: "var(--surface-elevated)", border: "1px solid var(--border-subtle)" }}>
-                        <div className="font-technical" style={{ fontSize: 10, color: "var(--text-muted)", marginBottom: 4 }}>
-                          [{idx + 1}] {cell.cell_type}
+                      <div key={idx} className="p-3 rounded-lg bg-[var(--surface-elevated)] border border-[var(--border-subtle)]">
+                        <div className="font-technical text-[10px] text-[var(--action)] mb-1">
+                          In [{idx + 1}] · {cell.cell_type}
                         </div>
-                        <pre className="font-technical" style={{ margin: 0, fontSize: 11, whiteSpace: "pre-wrap" }}>
+                        <pre className="font-technical text-xs m-0 whitespace-pre-wrap leading-relaxed">
                           {Array.isArray(cell.source) ? cell.source.join("") : cell.source}
                         </pre>
                       </div>
@@ -278,32 +250,30 @@ export function WorkspacePage() {
                   </div>
                 )}
 
-                {/* Comments Thread */}
-                <div style={{ borderTop: "1px solid var(--border-subtle)", paddingTop: 12, display: "grid", gap: 10 }}>
-                  <strong style={{ fontSize: 13 }}>Thảo luận &amp; Phản biện</strong>
-                  {comments.data?.map((c) => (
-                    <div key={c.id} style={{ padding: 10, borderRadius: 8, background: "var(--surface)", border: "1px solid var(--border-subtle)", fontSize: 12 }}>
-                      <div style={{ fontWeight: 600 }}>{c.author_name}</div>
-                      <p style={{ margin: "4px 0 0" }}>{c.body}</p>
-                    </div>
-                  ))}
+                <div className="space-y-3 pt-2">
+                  <div className="text-xs font-bold uppercase tracking-wider text-[var(--text-muted)]">Thảo luận &amp; Phản biện</div>
+                  <div className="space-y-2">
+                    {comments.data?.map((c) => (
+                      <div key={c.id} className="p-3 rounded-xl bg-[var(--surface)] border border-[var(--border-subtle)] text-xs">
+                        <div className="font-semibold">{c.author_name}</div>
+                        <p className="mt-1 mb-0 leading-relaxed">{c.body}</p>
+                      </div>
+                    ))}
+                  </div>
                   <form
                     onSubmit={(e) => {
                       e.preventDefault();
                       if (commentBody.trim()) createCommentMut.mutate(commentBody.trim());
                     }}
-                    style={{ display: "flex", gap: 8 }}
+                    className="flex gap-2"
                   >
                     <input
                       placeholder="Viết nhận xét gắn với phiên bản hiện tại..."
                       value={commentBody}
                       onChange={(e) => setCommentBody(e.target.value)}
-                      style={{ flex: 1, padding: "8px 10px", borderRadius: 6, border: "1px solid var(--border-subtle)" }}
+                      className="ros-input"
                     />
-                    <button
-                      type="submit"
-                      style={{ padding: "8px 14px", borderRadius: 6, border: "1px solid var(--border)", background: "var(--brand-deep-ink)", color: "var(--brand-digital-mint)", fontWeight: 600, cursor: "pointer" }}
-                    >
+                    <button type="submit" className="ros-btn-mint shrink-0">
                       Gửi
                     </button>
                   </form>
@@ -315,48 +285,42 @@ export function WorkspacePage() {
       )}
 
       {tab === "issues" && (
-        <section style={{ background: "var(--surface-elevated)", border: "1px solid var(--border)", borderRadius: 12, padding: 20, display: "grid", gap: 14 }}>
-          <h2 className="font-display" style={{ fontSize: 24, margin: 0 }}>Research Issues</h2>
-          <div style={{ display: "grid", gap: 8 }}>
+        <section className="ros-card p-6 space-y-4">
+          <h2 className="font-display text-2xl font-bold m-0">Research Issues</h2>
+          <div className="grid gap-3">
             {issues.data?.map((i) => (
-              <div key={i.id} style={{ padding: 12, borderRadius: 8, background: "var(--surface)", border: "1px solid var(--border-subtle)" }}>
-                <div className="font-technical" style={{ fontSize: 11, color: "var(--action)" }}>{i.code} · {i.status}</div>
-                <div style={{ fontWeight: 600, fontSize: 14 }}>{i.title}</div>
-                {i.research_question && <p style={{ fontSize: 12, color: "var(--text-muted)", margin: "4px 0 0" }}>{i.research_question}</p>}
+              <div key={i.id} className="p-4 rounded-xl bg-[var(--surface)] border border-[var(--border-subtle)]">
+                <span className="font-technical text-[11px] px-2 py-0.5 rounded bg-[#2A28AD] text-[#F6FBFA]">{i.code}</span>
+                <span className="font-technical text-[11px] ml-2 text-[var(--text-muted)]">{i.status}</span>
+                <div className="font-semibold text-sm mt-1.5">{i.title}</div>
+                {i.research_question && <p className="text-xs text-[var(--text-muted)] mt-1 mb-0">{i.research_question}</p>}
               </div>
             ))}
           </div>
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              createIssueMut.mutate();
-            }}
-            style={{ display: "flex", flexWrap: "wrap", gap: 8 }}
-          >
-            <input required placeholder="Mã (vd: RES-01)" value={issueCode} onChange={(e) => setIssueCode(e.target.value)} className="font-technical" style={{ width: 120, padding: "8px 10px", borderRadius: 6, border: "1px solid var(--border-subtle)" }} />
-            <input required placeholder="Tiêu đề vấn đề nghiên cứu" value={issueTitle} onChange={(e) => setIssueTitle(e.target.value)} style={{ flex: 1, minWidth: 200, padding: "8px 10px", borderRadius: 6, border: "1px solid var(--border-subtle)" }} />
-            <input placeholder="Câu hỏi nghiên cứu (tùy chọn)" value={issueQuestion} onChange={(e) => setIssueQuestion(e.target.value)} style={{ flex: 1, minWidth: 200, padding: "8px 10px", borderRadius: 6, border: "1px solid var(--border-subtle)" }} />
-            <button type="submit" style={{ padding: "8px 14px", borderRadius: 6, border: "1px solid var(--border)", background: "var(--action)", color: "var(--on-action)", fontWeight: 600, cursor: "pointer" }}>
-              Tạo Issue
-            </button>
+          <form onSubmit={(e) => { e.preventDefault(); createIssueMut.mutate(); }} className="flex flex-wrap gap-2 pt-2 border-t border-[var(--border-subtle)]">
+            <input required placeholder="Mã (RES-01)" value={issueCode} onChange={(e) => setIssueCode(e.target.value)} className="ros-input font-technical !w-32" />
+            <input required placeholder="Tiêu đề vấn đề nghiên cứu" value={issueTitle} onChange={(e) => setIssueTitle(e.target.value)} className="ros-input flex-1 min-w-[200px]" />
+            <input placeholder="Câu hỏi nghiên cứu (tùy chọn)" value={issueQuestion} onChange={(e) => setIssueQuestion(e.target.value)} className="ros-input flex-1 min-w-[200px]" />
+            <button type="submit" className="ros-btn-primary">Tạo Issue</button>
           </form>
         </section>
       )}
 
       {tab === "supervisor" && (
-        <section style={{ background: "var(--surface-elevated)", border: "1px solid var(--border)", borderRadius: 12, padding: 20, display: "grid", gap: 12 }}>
-          <h2 className="font-display" style={{ fontSize: 24, margin: 0 }}>Không gian Giảng viên Hướng dẫn (GVHD)</h2>
-          <p style={{ fontSize: 13, color: "var(--text-muted)", margin: 0 }}>
-            Chỉ hiển thị tài nguyên được chia sẻ rõ ràng (<code>shared_with_supervisor</code>) và các vấn đề đang chờ GVHD.
+        <section className="ros-card p-6 space-y-3">
+          <h2 className="font-display text-2xl font-bold m-0">Không gian Giảng viên Hướng dẫn (GVHD)</h2>
+          <p className="text-xs text-[var(--text-muted)] m-0">
+            Chỉ hiển thị tài nguyên được chia sẻ rõ ràng (<code className="font-technical">shared_with_supervisor</code>) và vấn đề chờ GVHD.
           </p>
-          <div style={{ display: "grid", gap: 8 }}>
+          <div className="grid gap-2.5 pt-2">
             {supervisorView.data?.shared_resources.map((r) => (
-              <div key={r.id} style={{ padding: 10, borderRadius: 8, background: "var(--surface)", border: "1px solid var(--border-subtle)", fontSize: 13 }}>
-                <strong>{r.title}</strong> <span className="font-technical" style={{ fontSize: 11, color: "var(--text-muted)" }}>({r.resource_type})</span>
+              <div key={r.id} className="p-3.5 rounded-xl bg-[var(--surface)] border border-[var(--border-subtle)] text-sm flex justify-between">
+                <strong>{r.title}</strong>
+                <span className="font-technical text-xs text-[var(--text-muted)]">{r.resource_type}</span>
               </div>
             ))}
             {supervisorView.data?.shared_resources.length === 0 && (
-              <p style={{ fontSize: 13, color: "var(--text-muted)" }}>Chưa có tài nguyên nào được chia sẻ với GVHD.</p>
+              <p className="text-xs text-[var(--text-muted)]">Chưa có tài nguyên nào được chia sẻ với GVHD.</p>
             )}
           </div>
         </section>
