@@ -5,13 +5,13 @@ import { SearchHit, researchApi } from "../shared/api/client";
 import { supabase } from "../shared/api/supabase";
 import { MaterialIcon, MaterialIconName } from "../shared/ui/MaterialIcon";
 
-const NAV: { to: string; label: string; icon: MaterialIconName }[] = [
-  { to:"/", label:"My Space", icon:"home" },
-  { to:"/library", label:"Thư viện", icon:"library" },
-  { to:"/workspace", label:"Tài nguyên", icon:"workspace" },
-  { to:"/tasks", label:"Nhiệm vụ", icon:"tasks" },
-  { to:"/calendar", label:"Lịch", icon:"calendar" },
-  { to:"/notifications", label:"Hộp thư", icon:"notifications" },
+const NAV: { to: string; code: string; label: string; icon: MaterialIconName }[] = [
+  { to:"/", code:"M00", label:"Tổng quan", icon:"home" },
+  { to:"/library", code:"M01", label:"Thư viện", icon:"library" },
+  { to:"/workspace", code:"M02", label:"Tài nguyên", icon:"workspace" },
+  { to:"/tasks", code:"M03", label:"Nhiệm vụ", icon:"tasks" },
+  { to:"/calendar", code:"M04", label:"Lịch họp", icon:"calendar" },
+  { to:"/notifications", code:"M05", label:"Hộp thư", icon:"notifications" },
 ];
 const ENTITY_ROUTE: Record<string,string> = {paper:"/library",library_entry:"/library",resource:"/workspace",issue:"/workspace",task:"/tasks",event:"/calendar"};
 const ATMOSPHERES = [
@@ -87,7 +87,7 @@ export function AppShell() {
       </div>
     </header>
     {signOutError&&<p className="folio-global-error" role="alert">Chưa đăng xuất được. Hãy thử lại.</p>}
-    <nav className="folio-nav" aria-label="Điều hướng chính">{NAV.map(i=><Link to={i.to} key={i.to} aria-current={i.to===location.pathname?"page":undefined}><MaterialIcon name={i.icon} size={20}/><span>{i.label}</span></Link>)}</nav>
+    <nav className="folio-nav" aria-label="Điều hướng chính">{NAV.map(i=><Link to={i.to} key={i.to} className="folio-book-tab" aria-current={i.to===location.pathname?"page":undefined}><span className="folio-tab-code">{i.code}</span><MaterialIcon name={i.icon} size={18}/><span>{i.label}</span></Link>)}</nav>
     <main className="folio-canvas"><Outlet/></main>
     <dialog ref={dialog} className="folio-command" onCancel={e=>{e.preventDefault();setSearchOpen(false)}} onClick={e=>{if(e.target===dialog.current)setSearchOpen(false)}}>
       <form onSubmit={submit} className="folio-command-search"><MaterialIcon name="search"/><input ref={input} aria-label="Từ khóa tìm kiếm" placeholder="Tìm tài liệu, đề tài, nhiệm vụ…" value={term} onChange={e=>setTerm(e.target.value)}/><button type="button" onClick={()=>setSearchOpen(false)} aria-label="Đóng tìm kiếm"><MaterialIcon name="close"/></button></form>

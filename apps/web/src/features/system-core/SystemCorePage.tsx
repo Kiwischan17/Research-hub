@@ -114,51 +114,216 @@ export function SystemCorePage() {
     upsertMemberMut.mutate({ projectId: selectedProject.id, email: memberEmail.trim(), role: memberRole });
   }
 
+  const [pinnedIds, setPinnedIds] = useState<string[]>(() => {
+    try {
+      const raw = localStorage.getItem("ros-pinned-projects");
+      return raw ? (JSON.parse(raw) as string[]) : [];
+    } catch {
+      return [];
+    }
+  });
+  const [agendaTab, setAgendaTab] = useState<"today" | "upcoming">("today");
+
+  function togglePinProject(id: string) {
+    setPinnedIds((prev) => {
+      const next = prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id];
+      localStorage.setItem("ros-pinned-projects", JSON.stringify(next));
+      return next;
+    });
+  }
+
   const profile = useQuery({queryKey:["folio-profile"],queryFn:researchApi.getMe,retry:false});
   const allProjects = useQuery({queryKey:["projects","all"],queryFn:()=>researchApi.listProjects(),retry:false});
   const projectList = allProjects.data ?? [];
   const taskQueries = useQueries({queries:projectList.map(p=>({queryKey:["tasks",p.id],queryFn:()=>researchApi.listTasks(p.id),enabled:!!profile.data,retry:false}))});
   const eventQueries = useQueries({queries:projectList.map(p=>({queryKey:["events",p.id],queryFn:()=>researchApi.listEvents(p.id),retry:false}))});
   const inbox = useQuery({queryKey:["notifications","folio"],queryFn:()=>researchApi.listNotifications(),retry:false});
+
   const today = new Date();
   const dayStart = new Date(today.getFullYear(),today.getMonth(),today.getDate()).getTime();
   const dayEnd = new Date(today.getFullYear(),today.getMonth(),today.getDate()+1).getTime();
-  const tasks = taskQueries.flatMap(q=>q.data??[]).filter(t=>t.assignee_id===profile.data?.id && t.status!=="done" && t.status!=="cancelled" && t.due_at && new Date(t.due_at).getTime()<dayEnd)
+  const weekEnd = dayStart + 7 * 86400000;
+
+  const allMyTasks = taskQueries.flatMap(q=>q.data??[]).filter(t=>!profile.data || t.assignee_id===profile.data.id || t.assignee_id===null);
+  const openTasks = allMyTasks.filter(t=>t.status!=="done" && t.status!=="cancelled");
+  const doneTasksCount = allMyTasks.filter(t=>t.status==="done").length;
+  const totalTasksCount = allMyTasks.filter(t=>t.status!=="cancelled").length;
+  const completionPct = totalTasksCount > 0 ? Math.round((doneTasksCount / totalTasksCount) * 100) : 0;
+
+  const tasksToday = openTasks.filter(t=>t.due_at && new Date(t.due_at).getTime()<dayEnd)
     .sort((a,b)=>new Date(a.due_at!).getTime()-new Date(b.due_at!).getTime());
+  const tasksUpcoming = openTasks.filter(t=>t.due_at && new Date(t.due_at).getTime()>=dayEnd && new Date(t.due_at).getTime()<weekEnd)
+    .sort((a,b)=>new Date(a.due_at!).getTime()-new Date(b.due_at!).getTime());
+
   const events = eventQueries.flatMap(q=>q.data??[]).filter(v=>new Date(v.start_at).getTime()<dayEnd && new Date(v.end_at).getTime()>=dayStart).sort((a,b)=>new Date(a.start_at).getTime()-new Date(b.start_at).getTime());
+  const upcomingEvents = eventQueries.flatMap(q=>q.data??[]).filter(v=>new Date(v.start_at).getTime()>=dayEnd && new Date(v.start_at).getTime()<weekEnd).sort((a,b)=>new Date(a.start_at).getTime()-new Date(b.start_at).getTime());
+
+  const recentNotifications = (inbox.data ?? []).slice(0, 3);
   const unread = inbox.data?.filter(n=>!n.read_at);
+  const pinnedProjects = projectList.filter(p => pinnedIds.includes(p.id));
   const partial = allProjects.isError || profile.isError || taskQueries.some(q=>q.isError)||eventQueries.some(q=>q.isError);
   const loadingDay = allProjects.isPending || profile.isPending || taskQueries.some(q=>q.isFetching)||eventQueries.some(q=>q.isFetching);
   const projectName = (id:string|null) => projectList.find(x=>x.id===id)?.title ?? "";
   const roleName = (role:string)=>({lead:"Chủ nhiệm",member:"Thành viên",supervisor:"GVHD",viewer:"Chỉ đọc"}[role]??role);
   const hour = (date:string)=>new Intl.DateTimeFormat("vi-VN",{hour:"2-digit",minute:"2-digit"}).format(new Date(date));
+  const shortDay = (date:string)=>new Intl.DateTimeFormat("vi-VN",{day:"2-digit",month:"2-digit"}).format(new Date(date));
   function changeFilter(value:string){setWsFilter(value);setSelectedProject(null)}
   const currentProject=projects.data?.find(p=>p.id===selectedProject?.id) ?? null;
+
+  const MODULE_BOOKMARKS = [
+    { code: "M01", title: "Thư viện & Matrix", desc: "DOI, PDF, tổng quan nghiên cứu", to: "/library", accent: "#2A28AD" },
+    { code: "M02", title: "Tài nguyên & Phản biện", desc: "Notebook, phiên bản, GVHD", to: "/workspace", accent: "#5DEA90" },
+    { code: "M03", title: "Nhiệm vụ & Cột mốc", desc: "List/Board, tiến độ tuần", to: "/tasks", accent: "#E23D8B" },
+    { code: "M04", title: "Lịch & Biên bản", desc: "Họp nhóm, khảo sát lịch rảnh", to: "/calendar", accent: "#222174" },
+    { code: "M05", title: "Hộp thư Hành động", desc: `${unread ? unread.length : 0} thông báo chưa đọc`, to: "/notifications", accent: "#45214D" },
+  ];
+
+  const ringRadius = 26;
+  const ringCircumference = 2 * Math.PI * ringRadius;
+  const ringOffset = ringCircumference - (completionPct / 100) * ringCircumference;
+
   return (
     <div className="folio-space">
-      <div className="folio-edition-line"><span>Không gian của bạn</span><time dateTime={today.toISOString()}>{new Intl.DateTimeFormat("vi-VN",{weekday:"long",day:"numeric",month:"long",year:"numeric"}).format(today)}</time></div>
+      <div className="folio-edition-line"><span>Không gian tổng hợp · Bảng điều phối nghiên cứu</span><time dateTime={today.toISOString()}>{new Intl.DateTimeFormat("vi-VN",{weekday:"long",day:"numeric",month:"long",year:"numeric"}).format(today)}</time></div>
+
+      {/* Book-Tab Module Strip (M01–M05 Quick Flip Cards) */}
+      <nav className="folio-module-shelf" aria-label="Thẻ phân hệ nhanh">
+        {MODULE_BOOKMARKS.map((m) => (
+          <Link key={m.code} to={m.to} className="folio-module-card">
+            <span className="folio-module-tab" style={{ backgroundColor: m.accent }} />
+            <div className="folio-module-meta">
+              <span className="font-technical">{m.code}</span>
+              <MaterialIcon name="diagonal" size={13} />
+            </div>
+            <strong>{m.title}</strong>
+            <small>{m.desc}</small>
+          </Link>
+        ))}
+      </nav>
+
       <div className="folio-spread">
         <section className="folio-lead-story" aria-labelledby="space-title">
           <div className="folio-story-copy">
             <h1 id="space-title">Một ngày<br/> <em>khám phá.</em></h1>
-            <p>{profile.data?.full_name ? "Chào "+profile.data.full_name+"." : "Chào bạn."} Tiếp tục câu hỏi đang bỏ ngỏ và dành chỗ cho những ý tưởng mới.</p>
-            <Link className="folio-story-link" to="/tasks">Việc cần làm <MaterialIcon name="diagonal" size={15}/></Link>
+            <p>{profile.data?.full_name ? "Chào "+profile.data.full_name+"." : "Chào bạn."} Tổng quan tiến độ, nhiệm vụ đến hạn và các đề tài trọng tâm trong tuần.</p>
+
+            {/* Weekly Efficiency & Summary Metrics */}
+            <div className="folio-kpi-strip">
+              <div className="folio-momentum-ring" aria-label={`Hiệu suất hoàn thành ${completionPct}%`}>
+                <svg width="64" height="64" viewBox="0 0 64 64">
+                  <circle cx="32" cy="32" r={ringRadius} fill="none" stroke="var(--border-subtle)" strokeWidth="5" />
+                  <circle
+                    cx="32"
+                    cy="32"
+                    r={ringRadius}
+                    fill="none"
+                    stroke="#2A28AD"
+                    strokeWidth="5"
+                    strokeLinecap="round"
+                    strokeDasharray={ringCircumference}
+                    strokeDashoffset={ringOffset}
+                    transform="rotate(-90 32 32)"
+                  />
+                </svg>
+                <span className="font-technical">{completionPct}%</span>
+              </div>
+              <div className="folio-kpi-stats">
+                <div><strong className="font-technical">{doneTasksCount}/{totalTasksCount}</strong><small>Hiệu suất nhiệm vụ</small></div>
+                <div><strong className="font-technical">{tasksToday.length}</strong><small>Cần xong hôm nay</small></div>
+                <div><strong className="font-technical">{tasksUpcoming.length}</strong><small>Sắp đến (7 ngày)</small></div>
+              </div>
+            </div>
+
+            <Link className="folio-story-link" to="/tasks">Mở bảng nhiệm vụ <MaterialIcon name="diagonal" size={15}/></Link>
           </div>
           <div className="folio-story-art"><img src="/art/unfolding-folio.webp" alt="" /><div className="folio-story-art-edge"/></div>
         </section>
+
+        {/* Right Agenda: Today + Upcoming + Recent Notifications */}
         <section className="folio-agenda" aria-labelledby="agenda-title">
-          <div className="folio-section-title"><h2 id="agenda-title">Hôm nay</h2><Link to="/calendar" aria-label="Mở lịch">Lịch <MaterialIcon name="diagonal" size={15}/></Link></div>
-          <p className="folio-agenda-hint">Việc của bạn và lịch đề tài</p>
-          {loadingDay && <p className="folio-muted" role="status">Đang tải lịch hôm nay…</p>}
-          {partial && <p className="folio-inline-warning" role="status">Chưa tải đủ lịch và nhiệm vụ. <Link to="/tasks">Mở nhiệm vụ</Link></p>}
-          {!loadingDay&&!partial&&tasks.length===0&&events.length===0&&<div className="folio-day-empty"><div className="folio-empty-line"/><h3>Một khoảng trống.</h3><p>Chưa có nhiệm vụ đến hạn hoặc sự kiện trong hôm nay.</p><Link to="/calendar">Xem lịch đầy đủ <MaterialIcon name="diagonal" size={13}/></Link></div>}
-          <div className="folio-timeline">
-            {tasks.slice(0,3).map(t=><Link to={"/tasks?project="+encodeURIComponent(t.project_id)} key={t.id} className="folio-timeline-row"><span className="folio-time">{t.is_overdue?"Quá hạn":hour(t.due_at!)}</span><span><strong>{t.title}</strong><small>{projectName(t.project_id)}</small></span></Link>)}
-            {events.slice(0,3).map(v=><Link to={"/calendar"+(v.project_id?"?project="+encodeURIComponent(v.project_id):"")} key={v.id} className="folio-timeline-row"><span className="folio-time">{hour(v.start_at)}</span><span><strong>{v.title}</strong><small>{projectName(v.project_id)}</small></span></Link>)}
+          <div className="folio-section-title">
+            <h2 id="agenda-title">{agendaTab === "today" ? "Hôm nay" : "7 ngày tới"}</h2>
+            <div className="folio-agenda-switch">
+              <button type="button" aria-pressed={agendaTab === "today"} onClick={() => setAgendaTab("today")}>Hôm nay ({tasksToday.length + events.length})</button>
+              <button type="button" aria-pressed={agendaTab === "upcoming"} onClick={() => setAgendaTab("upcoming")}>Sắp tới ({tasksUpcoming.length + upcomingEvents.length})</button>
+            </div>
           </div>
-          <Link className="folio-inbox-link" to="/notifications"><MaterialIcon name="notifications" size={21}/><span>Hộp thư</span><strong>{inbox.isError?"Mở hộp thư":unread?unread.length+" chưa đọc":"Đang tải…"}</strong><MaterialIcon name="diagonal" size={15}/></Link>
+
+          {loadingDay && <p className="folio-muted" role="status">Đang đồng bộ lịch và nhiệm vụ…</p>}
+          {partial && <p className="folio-inline-warning" role="status">Chưa tải đủ lịch và nhiệm vụ. <Link to="/tasks">Mở nhiệm vụ</Link></p>}
+
+          {agendaTab === "today" && !loadingDay && !partial && tasksToday.length === 0 && events.length === 0 && (
+            <div className="folio-day-empty"><div className="folio-empty-line"/><h3>Nhịp độ nhẹ nhàng.</h3><p>Không có nhiệm vụ quá hạn hay lịch họp trong hôm nay.</p><Link to="/calendar">Xem lịch đầy đủ <MaterialIcon name="diagonal" size={13}/></Link></div>
+          )}
+
+          {agendaTab === "upcoming" && !loadingDay && !partial && tasksUpcoming.length === 0 && upcomingEvents.length === 0 && (
+            <div className="folio-day-empty"><div className="folio-empty-line"/><h3>Tuần tới đang trống.</h3><p>Chưa có đầu việc hoặc cuộc họp nào đến hạn trong 7 ngày tới.</p><Link to="/tasks">Giao việc mới <MaterialIcon name="diagonal" size={13}/></Link></div>
+          )}
+
+          <div className="folio-timeline">
+            {(agendaTab === "today" ? tasksToday : tasksUpcoming).slice(0, 4).map(t => (
+              <Link to={"/tasks?project="+encodeURIComponent(t.project_id)} key={t.id} className="folio-timeline-row">
+                <span className="folio-time">{t.is_overdue ? "Quá hạn" : agendaTab === "today" ? hour(t.due_at!) : shortDay(t.due_at!)}</span>
+                <span><strong>{t.title}</strong><small>{projectName(t.project_id)} · {t.priority}</small></span>
+              </Link>
+            ))}
+            {(agendaTab === "today" ? events : upcomingEvents).slice(0, 3).map(v => (
+              <Link to={"/calendar"+(v.project_id?"?project="+encodeURIComponent(v.project_id):"")} key={v.id} className="folio-timeline-row">
+                <span className="folio-time">{agendaTab === "today" ? hour(v.start_at) : shortDay(v.start_at)}</span>
+                <span><strong>{v.title}</strong><small>{projectName(v.project_id)}</small></span>
+              </Link>
+            ))}
+          </div>
+
+          {/* Recent Notifications Preview */}
+          <div className="folio-recent-inbox">
+            <div className="folio-roster-heading">
+              <h5>Thông báo gần nhất</h5>
+              <Link to="/notifications" className="font-technical text-[11px] text-[var(--action)]">
+                {unread ? `${unread.length} chưa đọc` : "Tất cả"} →
+              </Link>
+            </div>
+            {recentNotifications.length === 0 ? (
+              <p className="folio-muted" style={{ margin: "6px 0 0" }}>Hộp thư hiện không có thông báo mới.</p>
+            ) : (
+              recentNotifications.map((n) => (
+                <Link key={n.id} to="/notifications" className="folio-inbox-preview-row">
+                  <span className="folio-inbox-dot" data-unread={!n.read_at} />
+                  <span className="folio-inbox-preview-text">{n.title}</span>
+                </Link>
+              ))
+            )}
+          </div>
         </section>
       </div>
+
+      {/* Pinned Projects Strip */}
+      {pinnedProjects.length > 0 && (
+        <section className="folio-pinned-section" aria-label="Đề tài được ghim">
+          <div className="folio-roster-heading" style={{ borderTop: 0, paddingTop: 0 }}>
+            <h5>Đề tài đang ghim ({pinnedProjects.length})</h5>
+            <span className="folio-muted">Truy cập nhanh các đề tài trọng tâm</span>
+          </div>
+          <div className="folio-pinned-grid">
+            {pinnedProjects.map((p) => (
+              <div key={p.id} className="folio-pinned-card">
+                <div className="folio-pinned-head">
+                  <StatusPill value={p.my_role} label={roleName(p.my_role)} />
+                  <button type="button" onClick={() => togglePinProject(p.id)} className="folio-text-button" title="Bỏ ghim">
+                    Bỏ ghim
+                  </button>
+                </div>
+                <strong>{p.title}</strong>
+                <div className="folio-pinned-links">
+                  <Link to={`/library?project=${encodeURIComponent(p.id)}`}>Thư viện</Link>
+                  <Link to={`/workspace?project=${encodeURIComponent(p.id)}`}>Tài nguyên</Link>
+                  <Link to={`/tasks?project=${encodeURIComponent(p.id)}`}>Nhiệm vụ</Link>
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
 
       <section className="folio-projects" aria-labelledby="project-title">
         <div className="folio-projects-heading">
@@ -171,7 +336,7 @@ export function SystemCorePage() {
           <div className="folio-project-index">
             {projects.isPending?<p role="status" className="folio-muted">Đang tải đề tài…</p>:projects.isError?<div className="folio-inline-warning" role="alert">Chưa tải được đề tài. <button onClick={()=>projects.refetch()} type="button">Thử lại</button></div>:projects.data?.length===0?<div className="folio-no-project"><h3>Chưa có đề tài.</h3><p>Tạo đề tài độc lập hoặc chọn nhóm để bắt đầu.</p><button type="button" className="folio-primary" onClick={()=>setDrawer("project")}>Tạo đề tài đầu tiên <MaterialIcon name="arrow" size={17}/></button></div>:projects.data?.map((p,index)=><div className="folio-project-row" key={p.id} data-active={currentProject?.id===p.id}>
               <button type="button" className="folio-project-select" aria-pressed={currentProject?.id===p.id} onClick={()=>setSelectedProject(p)}><span className="folio-project-indexno">{String(index+1).padStart(2,"0")}</span><span className="folio-project-name"><strong>{p.title}</strong><small>{p.workspace_id?workspaces.data?.find(w=>w.id===p.workspace_id)?.name??"Thuộc nhóm":"Đề tài độc lập"} · {roleName(p.my_role)}</small></span><MaterialIcon name="diagonal" size={15}/></button>
-              <div className="folio-project-row-actions"><CopyChip text={p.slug} label="Slug"/><Link to={"/library?project="+encodeURIComponent(p.id)}>Thư viện</Link></div>
+              <div className="folio-project-row-actions"><button type="button" className="folio-text-button" onClick={()=>togglePinProject(p.id)}>{pinnedIds.includes(p.id)?"Đã ghim":"Ghim"}</button><CopyChip text={p.slug} label="Slug"/><Link to={"/library?project="+encodeURIComponent(p.id)}>Thư viện</Link></div>
             </div>)}
           </div>
           <aside className="folio-project-inspector">
