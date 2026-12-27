@@ -1,0 +1,194 @@
+import { ReactNode, useEffect, useState } from "react";
+import { MaterialIcon } from "./MaterialIcon";
+
+interface SlideDrawerProps {
+  open: boolean;
+  onClose: () => void;
+  eyebrow?: string;
+  title: string;
+  description?: string;
+  children: ReactNode;
+}
+
+export function SlideDrawer({ open, onClose, eyebrow, title, description, children }: SlideDrawerProps) {
+  useEffect(() => {
+    if (!open) return;
+    function onKey(e: KeyboardEvent) {
+      if (e.key === "Escape") onClose();
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open, onClose]);
+
+  if (!open) return null;
+
+  return (
+    <div className="fixed inset-0 z-50 flex justify-end">
+      <div
+        className="fixed inset-0 bg-[#151525]/45 backdrop-blur-[2px]"
+        onClick={onClose}
+        aria-hidden="true"
+      />
+      <aside
+        role="dialog"
+        aria-modal="true"
+        aria-label={title}
+        className="relative z-10 w-full max-w-md h-full bg-[var(--surface-elevated)] border-l border-[var(--border-subtle)] shadow-2xl flex flex-col justify-between overflow-y-auto"
+      >
+        <div className="p-6 sm:p-7 space-y-5">
+          <div className="flex items-start justify-between gap-4 border-b border-[var(--border-subtle)] pb-4">
+            <div>
+              {eyebrow && (
+                <p className="font-technical text-[10px] uppercase tracking-widest text-[var(--action)] m-0 mb-1">
+                  {eyebrow}
+                </p>
+              )}
+              <h2 className="font-display text-2xl font-bold m-0 leading-tight">{title}</h2>
+              {description && (
+                <p className="text-xs text-[var(--text-muted)] mt-1.5 mb-0 leading-relaxed">{description}</p>
+              )}
+            </div>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Đóng bảng"
+              className="p-1.5 rounded-lg text-[var(--text-muted)] hover:text-[var(--text)] hover:bg-[var(--surface-tint)] cursor-pointer transition"
+            >
+              <MaterialIcon name="close" size={18} />
+            </button>
+          </div>
+
+          <div>{children}</div>
+        </div>
+
+        <div className="px-6 py-3 border-t border-[var(--border-subtle)] bg-[var(--surface)] flex items-center justify-between font-technical text-[11px] text-[var(--text-muted)]">
+          <span>Nhấn Esc để đóng</span>
+          <span>ResearchOS Editorial Canvas</span>
+        </div>
+      </aside>
+    </div>
+  );
+}
+
+type PillTone = "navy" | "mint" | "pink" | "amber" | "neutral";
+
+const TONE_BY_VALUE: Record<string, PillTone> = {
+  lead: "navy",
+  owner: "navy",
+  supervisor: "amber",
+  shared_with_supervisor: "amber",
+  waiting_supervisor: "amber",
+  in_review: "amber",
+  reading: "amber",
+  medium: "neutral",
+  member: "neutral",
+  viewer: "neutral",
+  project: "neutral",
+  todo: "neutral",
+  unread: "neutral",
+  low: "neutral",
+  planned: "neutral",
+  done: "mint",
+  synthesized: "mint",
+  approved: "mint",
+  achieved: "mint",
+  resolved: "mint",
+  in_progress: "navy",
+  open: "navy",
+  discussing: "navy",
+  high: "pink",
+  urgent: "pink",
+  blocked: "pink",
+  lead_only: "pink",
+  missed: "pink",
+};
+
+export function StatusPill({ value, label }: { value: string; label?: string }) {
+  const tone = TONE_BY_VALUE[value] ?? "neutral";
+  return <span className={`ros-pill ros-pill-${tone}`}>{label ?? value}</span>;
+}
+
+export function CopyChip({ text, label }: { text: string; label?: string }) {
+  const [copied, setCopied] = useState(false);
+
+  async function onCopy(e: React.MouseEvent) {
+    e.stopPropagation();
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      // clipboard unavailable
+    }
+  }
+
+  return (
+    <button
+      type="button"
+      onClick={onCopy}
+      title={`Sao chép ${text}`}
+      className="inline-flex items-center gap-1 font-technical text-[11px] px-2 py-0.5 rounded border border-[var(--border-subtle)] bg-[var(--surface-elevated)] text-[var(--text-muted)] hover:text-[var(--text)] hover:border-[var(--border)] cursor-pointer transition"
+    >
+      <MaterialIcon name={copied ? "check" : "copy"} size={12} />
+      <span>{copied ? "Copied" : label ?? text}</span>
+    </button>
+  );
+}
+
+interface EditorialEmptyStateProps {
+  variant?: "orbit" | "manuscript" | "timeline";
+  title: string;
+  description: string;
+  actionLabel?: string;
+  onAction?: () => void;
+}
+
+export function EditorialEmptyState({
+  variant = "orbit",
+  title,
+  description,
+  actionLabel,
+  onAction,
+}: EditorialEmptyStateProps) {
+  return (
+    <div className="py-10 px-6 text-center flex flex-col items-center justify-center border border-dashed border-[var(--border-subtle)] rounded-xl bg-[var(--surface)]/60">
+      <svg viewBox="0 0 180 96" className="w-36 h-20 mb-3" aria-hidden="true">
+        <line x1="16" y1="48" x2="164" y2="48" stroke="currentColor" strokeOpacity="0.12" strokeDasharray="3 3" />
+        {variant === "orbit" && (
+          <>
+            <ellipse cx="90" cy="48" rx="56" ry="20" transform="rotate(-12 90 48)" fill="none" stroke="#2A28AD" strokeWidth="1.5" strokeOpacity="0.55" />
+            <circle cx="90" cy="48" r="14" fill="#2A28AD" fillOpacity="0.14" stroke="#2A28AD" strokeWidth="1.5" />
+            <circle cx="90" cy="48" r="4.5" fill="#E23D8B" />
+            <circle cx="138" cy="36" r="4" fill="#5DEA90" stroke="#151525" strokeWidth="1" />
+          </>
+        )}
+        {variant === "manuscript" && (
+          <>
+            <rect x="46" y="18" width="42" height="58" rx="3" fill="#2A28AD" fillOpacity="0.08" stroke="#2A28AD" strokeWidth="1.4" />
+            <rect x="92" y="18" width="42" height="58" rx="3" fill="#5DEA90" fillOpacity="0.18" stroke="#151525" strokeWidth="1.4" />
+            <line x1="55" y1="32" x2="79" y2="32" stroke="#2A28AD" strokeWidth="1.4" />
+            <line x1="55" y1="42" x2="75" y2="42" stroke="#2A28AD" strokeWidth="1.4" strokeOpacity="0.5" />
+            <circle cx="113" cy="47" r="8" fill="#E23D8B" fillOpacity="0.85" />
+          </>
+        )}
+        {variant === "timeline" && (
+          <>
+            <line x1="36" y1="52" x2="144" y2="52" stroke="#2A28AD" strokeWidth="1.5" />
+            <circle cx="52" cy="52" r="6" fill="#5DEA90" stroke="#151525" strokeWidth="1.3" />
+            <circle cx="90" cy="52" r="7" fill="#2A28AD" />
+            <rect x="122" y="45" width="14" height="14" transform="rotate(45 129 52)" fill="#E23D8B" />
+          </>
+        )}
+      </svg>
+
+      <h3 className="font-display text-xl font-bold m-0">{title}</h3>
+      <p className="text-xs text-[var(--text-muted)] max-w-sm mt-1 mb-0 leading-relaxed">{description}</p>
+      {actionLabel && onAction && (
+        <button type="button" onClick={onAction} className="ros-btn-primary mt-4">
+          <MaterialIcon name="add" size={16} />
+          <span>{actionLabel}</span>
+        </button>
+      )}
+    </div>
+  );
+}

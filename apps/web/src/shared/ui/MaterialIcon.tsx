@@ -5,6 +5,12 @@ import taskAltIcon from "@material-design-icons/svg/outlined/task_alt.svg?raw";
 import eventIcon from "@material-design-icons/svg/outlined/event.svg?raw";
 import notificationsIcon from "@material-design-icons/svg/outlined/notifications.svg?raw";
 import searchIcon from "@material-design-icons/svg/outlined/search.svg?raw";
+import addIcon from "@material-design-icons/svg/outlined/add.svg?raw";
+import closeIcon from "@material-design-icons/svg/outlined/close.svg?raw";
+import contentCopyIcon from "@material-design-icons/svg/outlined/content_copy.svg?raw";
+import checkIcon from "@material-design-icons/svg/outlined/check.svg?raw";
+import openInNewIcon from "@material-design-icons/svg/outlined/open_in_new.svg?raw";
+import folderIcon from "@material-design-icons/svg/outlined/folder.svg?raw";
 
 const ICON_REGISTRY = {
   home: homeIcon,
@@ -14,6 +20,12 @@ const ICON_REGISTRY = {
   calendar: eventIcon,
   notifications: notificationsIcon,
   search: searchIcon,
+  add: addIcon,
+  close: closeIcon,
+  copy: contentCopyIcon,
+  check: checkIcon,
+  external: openInNewIcon,
+  folder: folderIcon,
 } as const;
 
 export type MaterialIconName = keyof typeof ICON_REGISTRY;

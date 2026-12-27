@@ -17,23 +17,48 @@
 
   --surface: var(--brand-vapour);
   --surface-elevated: #FFFFFF;
+  --surface-tint: #EDF4F2;
   --text: var(--brand-deep-ink);
-  --text-muted: #52526E;
+  --text-muted: #565672;
   --border: #151525;
-  --border-subtle: #D8E2E0;
+  --border-subtle: #DCE5E3;
   --action: var(--brand-electric-navy);
   --on-action: var(--brand-vapour);
+
+  /* Semantic Pastel Tints (Restrained Editorial Accents) */
+  --pill-navy-bg: rgba(42, 40, 173, 0.10);
+  --pill-navy-fg: #222174;
+  --pill-mint-bg: rgba(93, 234, 144, 0.20);
+  --pill-mint-fg: #0F5132;
+  --pill-pink-bg: rgba(226, 61, 139, 0.12);
+  --pill-pink-fg: #A61E5C;
+  --pill-amber-bg: rgba(251, 240, 158, 0.55);
+  --pill-amber-fg: #5C4808;
+  --pill-neutral-bg: rgba(21, 21, 37, 0.06);
+  --pill-neutral-fg: #44445E;
 }
 
 [data-theme="dark"] {
   --surface: var(--brand-deep-ink);
-  --surface-elevated: #1D1D30;
+  --surface-elevated: #1B1B2D;
+  --surface-tint: #23233A;
   --text: var(--brand-vapour);
-  --text-muted: #A6A6C2;
-  --border: #3B3B5C;
-  --border-subtle: #2C2C46;
+  --text-muted: #A2A2BE;
+  --border: #383857;
+  --border-subtle: #282842;
   --action: var(--brand-digital-mint);
   --on-action: var(--brand-deep-ink);
+
+  --pill-navy-bg: rgba(129, 140, 248, 0.16);
+  --pill-navy-fg: #C7D2FE;
+  --pill-mint-bg: rgba(93, 234, 144, 0.15);
+  --pill-mint-fg: #6EE7A0;
+  --pill-pink-bg: rgba(226, 61, 139, 0.18);
+  --pill-pink-fg: #F48FB1;
+  --pill-amber-bg: rgba(251, 240, 158, 0.15);
+  --pill-amber-fg: #FBF09E;
+  --pill-neutral-bg: rgba(246, 251, 250, 0.08);
+  --pill-neutral-fg: #C8D0CE;
 }
 
 body {
@@ -46,49 +71,101 @@ body {
 
 .font-display {
   font-family: var(--font-display);
+  letter-spacing: -0.015em;
 }
 
 .font-technical {
   font-family: var(--font-technical);
+  font-variant-numeric: tabular-nums;
 }
 
 .bg-editorial-dots {
   background-image: radial-gradient(var(--border-subtle) 1px, transparent 1px);
-  background-size: 24px 24px;
+  background-size: 28px 28px;
 }
 
+/* Quiet Editorial Surface (replaces heavy black boxes everywhere) */
 .ros-card {
+  background-color: var(--surface-elevated);
+  border: 1px solid var(--border-subtle);
+  border-radius: 12px;
+  box-shadow: 0 1px 3px rgba(21, 21, 37, 0.03);
+}
+
+/* Focal Editorial Frame (1 per screen max) */
+.ros-card-featured {
   background-color: var(--surface-elevated);
   border: 1px solid var(--border);
   border-radius: 14px;
-  box-shadow: 0 2px 0 0 rgba(21, 21, 37, 0.06);
+  box-shadow: 0 3px 0 0 rgba(21, 21, 37, 0.08);
 }
 
+/* Editorial 1px Hairline List & 140ms Hover-Reveal Actions */
+.ros-hairline-list {
+  border-top: 1px solid var(--border-subtle);
+}
+
+.ros-hairline-row {
+  position: relative;
+  border-bottom: 1px solid var(--border-subtle);
+  padding: 0.875rem 0.75rem;
+  transition: background-color 140ms ease;
+}
+
+.ros-hairline-row:hover {
+  background-color: var(--surface-tint);
+}
+
+.ros-hairline-row[data-active="true"] {
+  background-color: var(--surface-tint);
+  box-shadow: inset 3px 0 0 0 var(--action);
+}
+
+.ros-row-actions {
+  opacity: 0;
+  transition: opacity 140ms ease;
+}
+
+.ros-hairline-row:hover .ros-row-actions,
+.ros-hairline-row:focus-within .ros-row-actions,
+.ros-hairline-row[data-active="true"] .ros-row-actions {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .ros-row-actions {
+    opacity: 1;
+  }
+}
+
+/* Inputs */
 .ros-input {
   width: 100%;
-  padding: 0.55rem 0.85rem;
+  padding: 0.525rem 0.8rem;
   border-radius: 8px;
   border: 1px solid var(--border-subtle);
   background-color: var(--surface);
   color: var(--text);
   font-size: 0.8125rem;
   outline: none;
-  transition: border-color 150ms ease, box-shadow 150ms ease;
+  transition: border-color 140ms ease, box-shadow 140ms ease, background-color 140ms ease;
 }
 
 .ros-input:focus {
   border-color: var(--action);
-  box-shadow: 0 0 0 2px rgba(42, 40, 173, 0.14);
+  background-color: var(--surface-elevated);
+  box-shadow: 0 0 0 3px rgba(42, 40, 173, 0.12);
 }
 
+/* Buttons */
 .ros-btn-primary {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 0.4rem;
-  padding: 0.55rem 1rem;
+  padding: 0.5rem 0.95rem;
   border-radius: 8px;
-  border: 1px solid var(--border);
+  border: 1px solid transparent;
   background-color: var(--action);
   color: var(--on-action);
   font-size: 0.8125rem;
@@ -102,18 +179,23 @@ body {
   transform: translateY(-1px);
 }
 
+.ros-btn-primary:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
 .ros-btn-mint {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 0.4rem;
-  padding: 0.55rem 1rem;
+  padding: 0.5rem 0.95rem;
   border-radius: 8px;
   border: 1px solid #151525;
   background-color: var(--brand-digital-mint);
   color: #151525;
   font-size: 0.8125rem;
-  font-weight: 700;
+  font-weight: 600;
   cursor: pointer;
   transition: transform 120ms ease, opacity 120ms ease;
 }
@@ -123,9 +205,72 @@ body {
   transform: translateY(-1px);
 }
 
+.ros-btn-ghost {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.375rem;
+  padding: 0.45rem 0.8rem;
+  border-radius: 8px;
+  border: 1px solid var(--border-subtle);
+  background-color: var(--surface-elevated);
+  color: var(--text);
+  font-size: 0.78rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: border-color 140ms ease, background-color 140ms ease;
+}
+
+.ros-btn-ghost:hover:not(:disabled) {
+  border-color: var(--border);
+  background-color: var(--surface-tint);
+}
+
+/* Semantic Pastel Tint Pills */
+.ros-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.15rem 0.55rem;
+  border-radius: 9999px;
+  font-family: var(--font-technical);
+  font-size: 0.6875rem;
+  font-weight: 500;
+  line-height: 1.35;
+  white-space: nowrap;
+}
+
+.ros-pill-navy {
+  background-color: var(--pill-navy-bg);
+  color: var(--pill-navy-fg);
+}
+
+.ros-pill-mint {
+  background-color: var(--pill-mint-bg);
+  color: var(--pill-mint-fg);
+}
+
+.ros-pill-pink {
+  background-color: var(--pill-pink-bg);
+  color: var(--pill-pink-fg);
+}
+
+.ros-pill-amber {
+  background-color: var(--pill-amber-bg);
+  color: var(--pill-amber-fg);
+}
+
+.ros-pill-neutral {
+  background-color: var(--pill-neutral-bg);
+  color: var(--pill-neutral-fg);
+}
+
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after {
+  *,
+  *::before,
+  *::after {
     animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
   }
 }
