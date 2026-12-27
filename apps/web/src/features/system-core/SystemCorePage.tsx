@@ -223,7 +223,7 @@ export function SystemCorePage() {
       {/* Minimalist Top Context & Live Telemetry Strip */}
       <div className="folio-hub-top">
         <div>
-          <p className="font-technical text-[11px] uppercase tracking-widest text-[var(--text-muted)] m-0">
+          <p className="text-xs uppercase tracking-widest text-[var(--text-muted)] m-0 font-medium">
             {new Intl.DateTimeFormat("vi-VN", { weekday: "long", day: "numeric", month: "long", year: "numeric" }).format(today)}
           </p>
           <h1 className="font-display text-4xl sm:text-5xl font-semibold tracking-tight mt-1 mb-0 leading-[1.08]">
@@ -233,16 +233,16 @@ export function SystemCorePage() {
 
         <div className="folio-hub-telemetry">
           <button type="button" onClick={() => setAgendaTab("today")} className="folio-telemetry-pill">
-            <span className="font-technical text-[11px] text-[var(--text-muted)]">Hiệu suất tuần</span>
-            <strong className="font-technical text-sm">{completionPct}% ({doneTasksCount}/{totalTasksCount})</strong>
+            <span className="text-[11px] text-[var(--text-muted)] font-medium">Hiệu suất tuần</span>
+            <strong className="text-sm font-semibold tabular-nums">{completionPct}% ({doneTasksCount}/{totalTasksCount})</strong>
           </button>
           <Link to="/tasks" className="folio-telemetry-pill">
-            <span className="font-technical text-[11px] text-[var(--text-muted)]">Hôm nay &amp; 7 ngày</span>
-            <strong className="font-technical text-sm">{tasksToday.length} hôm nay · {tasksUpcoming.length} sắp tới</strong>
+            <span className="text-[11px] text-[var(--text-muted)] font-medium">Hôm nay &amp; 7 ngày</span>
+            <strong className="text-sm font-semibold tabular-nums">{tasksToday.length} hôm nay · {tasksUpcoming.length} sắp tới</strong>
           </Link>
           <Link to="/notifications" className="folio-telemetry-pill">
-            <span className="font-technical text-[11px] text-[var(--text-muted)]">Thông báo</span>
-            <strong className="font-technical text-sm">{unread ? `${unread.length} chưa đọc` : "Sạch sẽ"}</strong>
+            <span className="text-[11px] text-[var(--text-muted)] font-medium">Thông báo</span>
+            <strong className="text-sm font-semibold tabular-nums">{unread ? `${unread.length} chưa đọc` : "Sạch sẽ"}</strong>
           </Link>
         </div>
       </div>
@@ -250,7 +250,7 @@ export function SystemCorePage() {
       {/* Pinned Projects Quick-Jump Bar */}
       {pinnedProjects.length > 0 && (
         <div className="folio-pinned-bar" aria-label="Đề tài đang ghim">
-          <span className="font-technical text-[11px] uppercase tracking-wider text-[var(--text-muted)]">Đang ghim:</span>
+          <span className="text-[11px] uppercase tracking-wider text-[var(--text-muted)] font-semibold">Đang ghim:</span>
           {pinnedProjects.map((p) => (
             <button
               key={p.id}
@@ -260,7 +260,7 @@ export function SystemCorePage() {
               data-active={currentProject?.id === p.id}
             >
               <span>{p.title}</span>
-              <span className="font-technical text-[10px] opacity-70">{roleName(p.my_role)}</span>
+              <span className="text-[10px] opacity-70">{roleName(p.my_role)}</span>
             </button>
           ))}
         </div>
@@ -272,15 +272,15 @@ export function SystemCorePage() {
           {MODULE_BOOKMARKS.map((m) => (
             <Link key={m.code} to={m.to} className={`folio-horizon-card folio-tone-${m.tone}`}>
               <div className="folio-horizon-head">
-                <span className="font-technical text-[11px] tracking-widest uppercase opacity-80">{m.code}</span>
+                <span className="text-[11px] font-semibold tracking-widest uppercase opacity-80">{m.code}</span>
                 <MaterialIcon name="diagonal" size={14} />
               </div>
               <div className="folio-horizon-body">
-                <span className="font-technical text-[10px] uppercase tracking-wider opacity-75">{m.subtitle}</span>
+                <span className="text-[11px] font-medium uppercase tracking-wider opacity-80">{m.subtitle}</span>
                 <h2 className="font-display text-3xl font-semibold m-0 mt-1 leading-tight">{m.title}</h2>
                 <p className="text-xs opacity-85 leading-relaxed mt-2 mb-0">{m.desc}</p>
               </div>
-              <div className="folio-horizon-foot font-technical text-[11px]">
+              <div className="folio-horizon-foot text-[11px] font-medium tabular-nums">
                 <span>{m.stat}</span>
               </div>
             </Link>

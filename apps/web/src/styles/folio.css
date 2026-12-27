@@ -124,7 +124,7 @@
 .folio-timeline{display:grid;gap:0;flex:1}
 .folio-timeline-row{position:relative;display:grid;grid-template-columns:64px minmax(0,1fr);gap:12px;padding:11px 0;border-top:1px solid var(--folio-rule);color:var(--text)}
 .folio-timeline-row:hover{color:var(--action)}
-.folio-time{font-family:var(--font-technical);font-size:11px;line-height:1.7;color:var(--folio-accent)}
+.folio-time{font-family:var(--font-functional);font-variant-numeric:tabular-nums;font-weight:600;font-size:11px;line-height:1.7;color:var(--folio-accent)}
 .folio-timeline-row strong{font-weight:500;font-size:13px;line-height:1.55;display:block;overflow-wrap:anywhere}
 .folio-timeline-row small{display:block;font-size:11px;color:var(--text-muted);line-height:1.5;margin-top:4px}
 .folio-day-empty{min-height:170px;padding:24px 0}
@@ -210,7 +210,7 @@
 .folio-kpi-stats small { display: block; font-size: 11px; color: var(--text-muted); margin-top: 2px; }
 
 .folio-agenda-switch { display: inline-flex; gap: 4px; }
-.folio-agenda-switch button { border: 1px solid var(--folio-rule); background: transparent; color: var(--text-muted); font-family: var(--font-technical); font-size: 10px; padding: 4px 8px; border-radius: 999px; }
+.folio-agenda-switch button { border: 1px solid var(--folio-rule); background: transparent; color: var(--text-muted); font-family: var(--font-functional); font-size: 11px; font-weight: 500; padding: 4px 10px; border-radius: 999px; }
 .folio-agenda-switch button[aria-pressed="true"] { background: var(--action); color: var(--on-action); border-color: var(--action); font-weight: 600; }
 
 .folio-recent-inbox { margin-top: 14px; padding-top: 10px; }
