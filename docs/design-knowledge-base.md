@@ -68,3 +68,10 @@
    - Các badge/status pill lặp lại nhiều lần trong bảng sử dụng **Pastel Semantic Tints** (`.ros-pill-navy`, `.ros-pill-mint`, `.ros-pill-pink`, `.ros-pill-amber`, `.ros-pill-neutral` nền mờ `10%–20%`) để giao diện dày dữ liệu vẫn thoáng và sang.
 3. **Microcopy Chuẩn Học thuật:**
    - Ngắn gọn, điềm tĩnh, chính xác như một bản tóm tắt bài báo khoa học (abstract); tránh câu cảm thán cường điệu, đồng thời luôn thể hiện minh bạch phạm vi quyền truy cập (ví dụ: phân biệt rõ tài nguyên nội bộ đề tài và tài nguyên đã chia sẻ với GVHD).
+
+### 1.6. Open Canvas — Dòng thời gian theo ngữ cảnh (M00)
+- Dùng chung nền matte, phân vùng bằng khoảng trắng và phân cấp chữ; không dựng vách ngăn giữa danh mục, timeline và thanh tra. Thanh tra xuất hiện khi chọn nút, đóng được bằng nút đóng hoặc Escape.
+- Vai trò là góc nhìn theo quyền dự án đã trả về từ API. Dropdown chỉ liệt kê vai trò thực tế trong các đề tài truy cập được; chọn vai trò chuyển sang một đề tài tương ứng, không thay đổi quyền.
+- Nút và đường nối dựa trên thực thể thật. Tài nguyên cấp đề tài nối với đề tài; liên kết nhiệm vụ chỉ hiện khi có trường liên kết cột mốc hoặc nhận xét nguồn. Không tự suy ra tài nguyên liên quan hay phiên bản từ tiêu đề nhiệm vụ.
+- Điều phối nhóm theo thành viên và hạn nộp (hôm nay, 7 ngày, 30 ngày). Không biểu diễn khoảng làm việc, tải nguồn lực, phần trăm tiến độ hay số liệu giả khi hợp đồng API không cung cấp dữ liệu. 
+- Đây là hướng triển khai M00; kiểm tra hình ảnh và hành vi trên dữ liệu thật trước khi áp dụng sang các phân hệ khác.

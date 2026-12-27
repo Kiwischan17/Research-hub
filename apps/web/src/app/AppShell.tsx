@@ -63,7 +63,7 @@ export function AppShell() {
   function go(to:string){setSearchOpen(false);setTerm("");navigate(to)}
   function submit(e:FormEvent){e.preventDefault();if(!term.trim())return;const id=++request.current;setSearching(true);setSearchError(false);setResult(null);researchApi.globalSearch(term.trim()).then(h=>{if(request.current===id)setResult(h)}).catch(()=>{if(request.current===id)setSearchError(true)}).finally(()=>{if(request.current===id)setSearching(false)})}
   const home=location.pathname==="/", current=NAV.find(i=>i.to===location.pathname);
-  return <div className="ros-app-bezel">
+  return <div className="ros-app-bezel" data-overview={home}>
     <header className="ros-bezel-header">
       <div className="ros-bezel-left">
         <Link className="ros-bezel-brand" to="/">
