@@ -192,35 +192,8 @@ export function SystemCorePage() {
     .join("");
 
   return (
-    <div className="ros-canvas-frame">
-      {/* Curved Dark Bezel Top Header */}
-      <div className="ros-bezel-top">
-        <div className="ros-bezel-title-wrap">
-          <span className="ros-bezel-badge" aria-hidden="true">R</span>
-          <div>
-            <h1 className="font-display text-2xl sm:text-3xl font-semibold m-0 leading-none">
-              Không gian Nghiên cứu
-            </h1>
-          </div>
-        </div>
-
-        <nav className="ros-bezel-pills" aria-label="Chuyển phân hệ">
-          {MODULE_TABS.map((m) => (
-            <Link
-              key={m.code}
-              to={m.to}
-              className="ros-bezel-pill"
-              data-active={m.active}
-            >
-              <span>{m.label}</span>
-            </Link>
-          ))}
-        </nav>
-      </div>
-
-      {/* Inner Light Curved Canvas */}
-      <div className="ros-canvas-sheet">
-        {/* Researcher Profile + Live Telemetry Strip */}
+    <div className="ros-main-canvas">
+      {/* Researcher Profile + Live Telemetry Strip */}
         <section className="ros-profile-telemetry">
           <div className="ros-researcher-card">
             <div className="ros-avatar-circle">{initials || "RS"}</div>
@@ -459,7 +432,6 @@ export function SystemCorePage() {
             </div>
           </div>
         </section>
-      </div>
 
       <section className="folio-projects" aria-labelledby="project-title">
         <div className="folio-projects-heading">

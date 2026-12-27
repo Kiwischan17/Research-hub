@@ -364,3 +364,23 @@
   .ros-telemetry-metrics { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .ros-timeline-columns { grid-template-columns: 1fr; }
 }
+
+
+/* Unified App-Wide Curved Bezel Shell (No Separate Sidebar Menu) */
+.ros-app-bezel { min-height: 100svh; background: #151525; padding: 10px 14px 14px; display: flex; flex-direction: column; gap: 10px; font-family: var(--font-functional); color: var(--text); }
+.ros-bezel-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 4px 10px; color: #F6FBFA; }
+.ros-bezel-left { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.ros-bezel-brand { display: inline-flex; align-items: center; gap: 9px; color: #F6FBFA; font-size: 22px; font-weight: 600; letter-spacing: -0.015em; }
+.ros-bezel-divider { color: rgba(246,251,250,0.3); font-size: 16px; }
+.ros-bezel-section { font-size: 12px; color: rgba(246,251,250,0.75); white-space: nowrap; }
+.ros-bezel-tools { display: flex; align-items: center; gap: 10px; }
+.ros-bezel-search { display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px; border-radius: 999px; border: 1px solid rgba(246,251,250,0.18); background: rgba(246,251,250,0.08); color: #F6FBFA; font-size: 12px; cursor: pointer; }
+.ros-bezel-search kbd { font-family: var(--font-functional); font-size: 10px; padding: 1px 6px; border-radius: 4px; background: rgba(246,251,250,0.14); }
+.ros-bezel-dot { width: 8px; height: 8px; border-radius: 999px; background: #E23D8B; }
+.ros-bezel-dot[data-connected="true"] { background: #5DEA90; }
+.ros-bezel-atmo { background: transparent; border: none; padding: 2px; display: inline-flex; align-items: center; cursor: pointer; }
+.ros-bezel-auth { padding: 6px 12px; border-radius: 999px; border: 1px solid rgba(246,251,250,0.22); background: transparent; color: #F6FBFA; font-size: 12px; cursor: pointer; }
+.ros-bezel-auth:hover { background: rgba(246,251,250,0.12); }
+
+.ros-bezel-sheet { flex: 1; background: var(--surface); border-radius: 22px; padding: 26px clamp(18px, 3vw, 38px) 42px; min-width: 0; overflow-x: hidden; }
+.ros-main-canvas { display: grid; gap: 24px; max-width: 1480px; margin: 0 auto; }

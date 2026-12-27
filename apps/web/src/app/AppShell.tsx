@@ -72,23 +72,39 @@ export function AppShell() {
   function go(to:string){setSearchOpen(false);setTerm("");navigate(to)}
   function submit(e:FormEvent){e.preventDefault();if(!term.trim())return;const id=++request.current;setSearching(true);setSearchError(false);setResult(null);researchApi.globalSearch(term.trim()).then(h=>{if(request.current===id)setResult(h)}).catch(()=>{if(request.current===id)setSearchError(true)}).finally(()=>{if(request.current===id)setSearching(false)})}
   const home=location.pathname==="/", current=NAV.find(i=>i.to===location.pathname);
-  return <div className={"folio-shell "+(home?"folio-shell-home":"folio-shell-work")}>
-    <header className="folio-header">
-      <Link className="folio-brand" to="/">ResearchOS<span className="folio-mark-dot"/></Link>
-      <span className="folio-context">{home?"Không gian cá nhân":current?.label}</span>
-      <button type="button" ref={trigger} className="folio-search" onClick={()=>setSearchOpen(true)}><MaterialIcon name="search" size={20}/><span>Tìm trong nghiên cứu</span><kbd>Ctrl K</kbd></button>
-      <div className="folio-header-tools">
-        <span className="folio-health" role="status" title={health.isSuccess?"API phản hồi":"Chưa xác minh kết nối API"}><i data-connected={health.isSuccess}/>{health.isPending?"Đang kết nối":health.isSuccess?"Đã kết nối":"Mất kết nối"}</span>
+  return <div className="ros-app-bezel">
+    <header className="ros-bezel-header">
+      <div className="ros-bezel-left">
+        <Link className="ros-bezel-brand" to="/">
+          <span className="ros-bezel-badge" aria-hidden="true">R</span>
+          <span className="font-display">ResearchOS</span>
+        </Link>
+        <span className="ros-bezel-divider">/</span>
+        <span className="ros-bezel-section">{home?"Không gian Nghiên cứu":current?.label}</span>
+      </div>
+
+      <nav className="ros-bezel-pills" aria-label="Chuyển phân hệ">
+        {NAV.map(i=><Link to={i.to} key={i.to} className="ros-bezel-pill" data-active={i.to===location.pathname}><span>{i.label}</span></Link>)}
+      </nav>
+
+      <div className="ros-bezel-tools">
+        <button type="button" ref={trigger} className="ros-bezel-search" onClick={()=>setSearchOpen(true)} title="Tìm kiếm nhanh (Ctrl + K)">
+          <MaterialIcon name="search" size={16}/>
+          <span className="hidden xl:inline">Tìm nhanh</span>
+          <kbd>Ctrl K</kbd>
+        </button>
+        <span className="ros-bezel-dot" role="status" data-connected={health.isSuccess} title={health.isSuccess?"API đã kết nối":"API mất kết nối"}/>
         <div className="folio-atmosphere-wrap">
-          <button type="button" className="folio-atmosphere" aria-expanded={showAtmosphere} onClick={()=>setShowAtmosphere(v=>!v)} aria-label="Chọn bầu không khí"><span className="folio-atmosphere-swatch" style={{background:ATMOSPHERES.find(x=>x.id===atmosphere)?.color}}/><span>Không khí</span></button>
+          <button type="button" className="ros-bezel-atmo" aria-expanded={showAtmosphere} onClick={()=>setShowAtmosphere(v=>!v)} aria-label="Chọn bầu không khí">
+            <span className="folio-atmosphere-swatch" style={{background:ATMOSPHERES.find(x=>x.id===atmosphere)?.color}}/>
+          </button>
           {showAtmosphere&&<div className="folio-atmosphere-menu">{ATMOSPHERES.map(a=><button key={a.id} type="button" aria-pressed={a.id===atmosphere} onClick={()=>{setAtmosphere(a.id);setShowAtmosphere(false)}}><i style={{background:a.color}}/>{a.name}{a.id===atmosphere&&<MaterialIcon name="check" size={16}/>}</button>)}</div>}
         </div>
-        {email?<><span className="folio-user" title={email}>{email}</span><button className="folio-text-button" type="button" onClick={signOut}>Thoát</button></>:<Link className="folio-login-link" to="/login">Đăng nhập</Link>}
+        {email?<button className="ros-bezel-auth" type="button" onClick={signOut} title={email}>Thoát</button>:<Link className="ros-bezel-auth" to="/login">Đăng nhập</Link>}
       </div>
     </header>
     {signOutError&&<p className="folio-global-error" role="alert">Chưa đăng xuất được. Hãy thử lại.</p>}
-    {!home && <nav className="folio-nav" aria-label="Điều hướng chính">{NAV.map(i=><Link to={i.to} key={i.to} className="folio-book-tab" aria-current={i.to===location.pathname?"page":undefined}><span className="folio-tab-code">{i.code}</span><MaterialIcon name={i.icon} size={18}/><span>{i.label}</span></Link>)}</nav>}
-    <main className="folio-canvas"><Outlet/></main>
+    <main className="ros-bezel-sheet"><Outlet/></main>
     <dialog ref={dialog} className="folio-command" onCancel={e=>{e.preventDefault();setSearchOpen(false)}} onClick={e=>{if(e.target===dialog.current)setSearchOpen(false)}}>
       <form onSubmit={submit} className="folio-command-search"><MaterialIcon name="search"/><input ref={input} aria-label="Từ khóa tìm kiếm" placeholder="Tìm tài liệu, đề tài, nhiệm vụ…" value={term} onChange={e=>setTerm(e.target.value)}/><button type="button" onClick={()=>setSearchOpen(false)} aria-label="Đóng tìm kiếm"><MaterialIcon name="close"/></button></form>
       <div className="folio-command-body" aria-live="polite">
