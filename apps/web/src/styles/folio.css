@@ -1094,6 +1094,19 @@
 .m02-view-switch button { border: none; background: transparent; padding: 4px 10px; border-radius: 5px; font-size: 11.5px; font-weight: 600; color: var(--text-secondary); cursor: pointer; }
 .m02-view-switch button[data-active="true"] { background: var(--canvas); color: var(--text-primary); box-shadow: 0 1px 2px rgba(21, 21, 37, 0.08); }
 
+@keyframes m02MascotBob {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-2.5px); }
+}
+
+.m02-iso-viewport { cursor: grab; touch-action: none; }
+.m02-iso-viewport:active { cursor: grabbing; }
+.m02-scene-box { transition: transform .12s ease-out; transform-origin: center center; }
+.m02-studio-occupant[data-animate="true"] { animation: m02MascotBob 2.6s ease-in-out infinite; }
+.m02-zone-hotspot { position: absolute; transform: translate(-50%, -50%); width: 10%; aspect-ratio: 1 / 1; border: none; background: transparent; padding: 0; cursor: pointer; z-index: 3; }
+.m02-zone-hotspot .m02-desk-pill { opacity: 0.84; transition: opacity .15s ease, transform .15s ease; }
+.m02-zone-hotspot:hover .m02-desk-pill { opacity: 1; transform: translateX(-50%) translateY(-2px); }
+
 @media (prefers-reduced-motion: reduce) {
-  .m02-studio-occupant, .m02-hotspot-ring, .m02-meeting-hotspot .m02-desk-pill, .m02-desk-group { transition: none; }
+  .m02-studio-occupant, .m02-hotspot-ring, .m02-meeting-hotspot .m02-desk-pill, .m02-desk-group, .m02-scene-box { transition: none; animation: none !important; }
 }
