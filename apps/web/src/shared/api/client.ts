@@ -163,6 +163,35 @@ export interface LibraryEntryItem {
   key_findings: string | null;
 }
 
+export interface CalendarEventItem {
+  id: string;
+  project_id: string | null;
+  title: string;
+  event_type: "meeting" | "milestone" | "personal";
+  start_at: string;
+  end_at: string;
+  location: string | null;
+  meeting_url: string | null;
+}
+
+export interface AvailabilityPollItem {
+  id: string;
+  project_id: string;
+  title: string;
+  candidate_slots: string[];
+  status: string;
+  response_count: number;
+}
+
+export interface MeetingMinuteItem {
+  id: string;
+  event_id: string;
+  agenda: string | null;
+  notes: string | null;
+  supervisor_feedback: string | null;
+  decisions: string[];
+}
+
 export interface NotificationItem {
   id: string;
   project_id: string | null;
@@ -281,6 +310,23 @@ export const researchApi = {
   ) => apiFetch<TaskItem>(`/projects/${projectId}/tasks`, { method: "POST", body: JSON.stringify(payload) }),
   updateTask: (projectId: string, taskId: string, payload: { status?: TaskItem["status"] }) =>
     apiFetch<TaskItem>(`/projects/${projectId}/tasks/${taskId}`, { method: "PATCH", body: JSON.stringify(payload) }),
+
+  // M04 — Calendar & Scheduling
+  listEvents: (projectId: string) => apiFetch<CalendarEventItem[]>(`/projects/${projectId}/events`),
+  createEvent: (
+    projectId: string,
+    payload: { title: string; event_type?: CalendarEventItem["event_type"]; start_at: string; end_at: string; meeting_url?: string }
+  ) => apiFetch<CalendarEventItem>(`/projects/${projectId}/events`, { method: "POST", body: JSON.stringify(payload) }),
+  listPolls: (projectId: string) => apiFetch<AvailabilityPollItem[]>(`/projects/${projectId}/polls`),
+  createPoll: (projectId: string, payload: { title: string; candidate_slots: string[] }) =>
+    apiFetch<AvailabilityPollItem>(`/projects/${projectId}/polls`, { method: "POST", body: JSON.stringify(payload) }),
+  getMinutes: (projectId: string, eventId: string) =>
+    apiFetch<MeetingMinuteItem | null>(`/projects/${projectId}/events/${eventId}/minutes`),
+  saveMinutes: (
+    projectId: string,
+    eventId: string,
+    payload: { agenda?: string; notes?: string; supervisor_feedback?: string; decisions?: string[] }
+  ) => apiFetch<MeetingMinuteItem>(`/projects/${projectId}/events/${eventId}/minutes`, { method: "PUT", body: JSON.stringify(payload) }),
 
   // M05 — Notifications
   listNotifications: (category?: "inbox_action" | "update") =>

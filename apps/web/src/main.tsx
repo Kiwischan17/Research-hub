@@ -5,6 +5,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Route, Routes } from "react-router-dom";
 import { AppShell } from "./app/AppShell";
 import { LoginPage } from "./features/auth/LoginPage";
+import { CalendarPage } from "./features/calendar/CalendarPage";
 import { NotificationsPage } from "./features/notifications/NotificationsPage";
 import { LibraryPage } from "./features/research-library/LibraryPage";
 import { TasksPage } from "./features/research-management/TasksPage";
@@ -12,16 +13,6 @@ import { WorkspacePage } from "./features/research-workspace/WorkspacePage";
 import { SystemCorePage } from "./features/system-core/SystemCorePage";
 
 const queryClient = new QueryClient();
-
-function ModulePlaceholder({ code, title, description }: { code: string; title: string; description: string }) {
-  return (
-    <section style={{ background: "var(--surface-elevated)", border: "1px solid var(--border)", borderRadius: 12, padding: 28 }}>
-      <p className="font-technical" style={{ fontSize: 11, color: "var(--action)", margin: 0 }}>{code}</p>
-      <h1 className="font-display" style={{ fontSize: 34, margin: "6px 0 8px" }}>{title}</h1>
-      <p style={{ fontSize: 14, color: "var(--text-muted)", margin: 0 }}>{description}</p>
-    </section>
-  );
-}
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
@@ -34,7 +25,7 @@ createRoot(document.getElementById("root")!).render(
             <Route path="/library" element={<LibraryPage />} />
             <Route path="/workspace" element={<WorkspacePage />} />
             <Route path="/tasks" element={<TasksPage />} />
-            <Route path="/calendar" element={<ModulePlaceholder code="M04 · CALENDAR" title="Lịch & Cuộc họp" description="Wave 3: Khảo sát lịch rảnh và biên bản họp." />} />
+            <Route path="/calendar" element={<CalendarPage />} />
             <Route path="/notifications" element={<NotificationsPage />} />
           </Route>
         </Routes>

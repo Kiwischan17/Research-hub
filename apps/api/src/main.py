@@ -9,16 +9,16 @@ from modules.m00_core.router import router as m00_router
 from modules.m01_library.router import router as m01_router
 from modules.m02_workspace.router import router as m02_router
 from modules.m03_management.router import router as m03_router
+from modules.m04_calendar.router import router as m04_router
 from modules.m05_notifications.router import router as m05_router
 from modules.m06_search.router import router as m06_router
-from modules.stubs import m04_router
 
 
 def create_app() -> FastAPI:
     settings = get_settings()
     app = FastAPI(
         title=settings.app_name,
-        version="0.2.0",
+        version="0.3.0",
         openapi_url=f"{settings.api_prefix}/openapi.json",
         docs_url=f"{settings.api_prefix}/docs",
     )
@@ -36,7 +36,7 @@ def create_app() -> FastAPI:
 
     @v1.get("/health", tags=["System"])
     def health() -> dict:
-        return {"status": "ok", "service": "researchos-api", "version": "0.2.0"}
+        return {"status": "ok", "service": "researchos-api", "version": "0.3.0"}
 
     @v1.get("/health/db", tags=["System"])
     def health_db(db: Session = Depends(get_db)) -> dict:
