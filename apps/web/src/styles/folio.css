@@ -400,93 +400,105 @@
 .ros-wired-item > a, .ros-wired-item > .ros-metric-card { flex: 1; min-width: 0; }
 
 
-/* EHR-Style Spatial Node-Graph Overview */
-.ehr-board { display: grid; gap: 18px; max-width: 1480px; margin: 0 auto; }
+/* EHR-Style Spatial Node-Graph Overview — Smooth, Borderless & Balanced */
+.ehr-board { display: grid; gap: 20px; max-width: 1480px; margin: 0 auto; }
 .ehr-top-strip { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
-.ehr-filter-row, .ehr-top-actions { display: flex; flex-wrap: wrap; gap: 6px; }
-.ehr-top-pill { padding: 7px 14px; border-radius: 999px; border: 1px solid var(--folio-rule); background: var(--surface-elevated); color: var(--text-muted); font-size: 12px; font-weight: 500; transition: all .15s; }
-.ehr-top-pill:hover { border-color: var(--action); color: var(--text); }
-.ehr-top-pill[data-active="true"] { background: #151525; color: #F6FBFA; border-color: #151525; font-weight: 600; }
-.ehr-pill-primary { background: #2A28AD; color: #F6FBFA; border-color: #2A28AD; }
+.ehr-filter-row, .ehr-top-actions { display: flex; flex-wrap: wrap; gap: 7px; }
+.ehr-top-pill { padding: 7px 15px; border-radius: 999px; border: 1px solid rgba(21,21,37,0.06); background: rgba(255,255,255,0.78); color: var(--text-muted); font-size: 12px; font-weight: 500; box-shadow: 0 2px 8px rgba(21,21,37,0.03); transition: all .18s ease; }
+[data-theme="dark"] .ehr-top-pill { background: rgba(255,255,255,0.06); border-color: rgba(255,255,255,0.08); }
+.ehr-top-pill:hover { background: var(--surface-elevated); color: var(--text); transform: translateY(-1px); }
+.ehr-top-pill[data-active="true"] { background: #151525; color: #F6FBFA; border-color: transparent; font-weight: 600; box-shadow: 0 6px 16px rgba(21,21,37,0.14); }
+.ehr-pill-primary { background: #2A28AD; color: #F6FBFA; border-color: transparent; box-shadow: 0 6px 16px rgba(42,40,173,0.20); }
+.ehr-pill-primary:hover { background: #222174; color: #F6FBFA; }
 
-.ehr-workspace { display: grid; grid-template-columns: 235px minmax(0, 1fr); gap: 20px; align-items: start; }
-.ehr-left-rail { display: grid; gap: 12px; }
-.ehr-focus-dark-card { padding: 18px; border-radius: 18px; background: #151525; color: #F6FBFA; display: grid; gap: 12px; }
+.ehr-workspace { display: grid; grid-template-columns: 230px minmax(0, 1fr); gap: 24px; align-items: start; }
+.ehr-left-rail { display: grid; gap: 14px; }
+.ehr-focus-dark-card { padding: 20px; border-radius: 22px; background: linear-gradient(155deg, #1E1E32 0%, #151525 100%); color: #F6FBFA; display: grid; gap: 14px; box-shadow: 0 18px 36px rgba(21,21,37,0.16); }
 .ehr-focus-top { display: flex; align-items: center; justify-content: space-between; }
-.ehr-tag-translucent { font-size: 10px; padding: 3px 9px; border-radius: 999px; background: rgba(246,251,250,0.14); }
-.ehr-circle-btn-light { width: 28px; height: 28px; border-radius: 999px; background: #F6FBFA; color: #151525; border: none; display: inline-flex; align-items: center; justify-content: center; }
-.ehr-focus-title { font-family: var(--font-display); font-size: 24px; line-height: 1.12; margin: 0; font-weight: 600; }
-.ehr-focus-meta { font-size: 11px; color: rgba(246,251,250,0.72); }
+.ehr-tag-translucent { font-size: 10px; padding: 3px 10px; border-radius: 999px; background: rgba(246,251,250,0.12); }
+.ehr-circle-btn-light { width: 28px; height: 28px; border-radius: 999px; background: #F6FBFA; color: #151525; border: none; display: inline-flex; align-items: center; justify-content: center; transition: transform .16s; }
+.ehr-circle-btn-light:hover { transform: scale(1.06); }
+.ehr-focus-title { font-family: var(--font-display); font-size: 25px; line-height: 1.12; margin: 0; font-weight: 600; }
+.ehr-focus-meta { font-size: 11px; color: rgba(246,251,250,0.68); }
 
-.ehr-rail-members { display: grid; gap: 7px; }
-.ehr-rail-label { display: flex; align-items: center; justify-content: space-between; font-size: 11px; font-weight: 600; color: var(--text-muted); padding: 4px 2px; }
+.ehr-rail-members { display: grid; gap: 8px; }
+.ehr-rail-label { display: flex; align-items: center; justify-content: space-between; font-size: 11px; font-weight: 600; color: var(--text-muted); padding: 2px 4px; }
 .ehr-rail-add { border: none; background: transparent; color: var(--action); font-size: 11px; font-weight: 600; }
-.ehr-member-pill { display: flex; align-items: center; gap: 9px; padding: 8px 10px; border-radius: 14px; background: var(--surface-elevated); border: 1px solid var(--folio-rule); }
-.ehr-member-avatar { width: 28px; height: 28px; border-radius: 999px; display: inline-flex; align-items: center; justify-content: center; font-size: 10px; font-weight: 700; color: #F6FBFA; flex-shrink: 0; background: #2A28AD; }
+.ehr-member-pill { display: flex; align-items: center; gap: 10px; padding: 8px 12px 8px 8px; border-radius: 999px; background: rgba(255,255,255,0.88); border: 1px solid rgba(21,21,37,0.05); box-shadow: 0 4px 14px rgba(21,21,37,0.04); transition: transform .16s; }
+[data-theme="dark"] .ehr-member-pill { background: rgba(255,255,255,0.05); border-color: rgba(255,255,255,0.07); }
+.ehr-member-pill:hover { transform: translateX(2px); }
+.ehr-member-avatar { width: 30px; height: 30px; border-radius: 999px; display: inline-flex; align-items: center; justify-content: center; font-size: 10px; font-weight: 700; color: #F6FBFA; flex-shrink: 0; background: #2A28AD; }
 .ehr-member-avatar[data-tone="1"] { background: #1E7A52; }
 .ehr-member-avatar[data-tone="2"] { background: #E23D8B; }
-.ehr-member-count { font-size: 11px; font-weight: 600; color: var(--text-muted); padding: 2px 7px; border-radius: 999px; background: var(--surface-tint); }
+.ehr-member-count { font-size: 11px; font-weight: 600; color: var(--text-muted); padding: 2px 8px; border-radius: 999px; background: var(--surface-tint); }
 
-.ehr-blue-note-card { padding: 14px; border-radius: 16px; background: #2A28AD; color: #F6FBFA; display: grid; gap: 16px; transition: transform .18s; }
+.ehr-blue-note-card { padding: 16px; border-radius: 22px; background: linear-gradient(145deg, #3230C4 0%, #2A28AD 100%); color: #F6FBFA; display: grid; gap: 18px; box-shadow: 0 16px 32px rgba(42,40,173,0.24); transition: transform .2s ease; }
 .ehr-blue-note-card:hover { transform: translateY(-3px); }
-.ehr-blue-icon { width: 26px; height: 26px; border-radius: 999px; background: rgba(246,251,250,0.18); display: inline-flex; align-items: center; justify-content: center; }
-.ehr-blue-plus { width: 26px; height: 26px; border-radius: 999px; background: #F6FBFA; color: #151525; display: inline-flex; align-items: center; justify-content: center; }
+.ehr-blue-icon { width: 28px; height: 28px; border-radius: 999px; background: rgba(246,251,250,0.18); display: inline-flex; align-items: center; justify-content: center; }
+.ehr-blue-plus { width: 28px; height: 28px; border-radius: 999px; background: #F6FBFA; color: #151525; display: inline-flex; align-items: center; justify-content: center; }
 .ehr-blue-note-card strong { display: block; font-size: 13px; }
 .ehr-blue-note-card small { display: block; font-size: 11px; opacity: 0.8; margin-top: 2px; }
 
-.ehr-graph-stage { position: relative; min-height: 520px; border-radius: 20px; background: var(--surface-elevated); border: 1px solid var(--folio-rule); padding: 22px 58px 72px 22px; overflow: hidden; }
-.ehr-wires-svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 1; }
-.ehr-nodes-grid { position: relative; z-index: 2; display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); grid-template-rows: auto auto auto; gap: 18px 14px; }
+/* Open Borderless Graph Canvas with Soft Ambient Glow */
+.ehr-graph-stage { position: relative; min-height: 530px; border-radius: 24px; background: radial-gradient(circle at 68% 46%, rgba(42,40,173,0.06) 0%, rgba(93,234,144,0.04) 36%, transparent 72%); padding: 14px 64px 76px 10px; overflow: visible; }
+.ehr-wires-svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 1; opacity: 0.72; }
+.ehr-nodes-grid { position: relative; z-index: 2; display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); grid-template-rows: auto auto auto; gap: 26px 16px; align-items: center; }
 .ehr-slot-a1 { grid-column: 1 / 5; grid-row: 1; }
-.ehr-slot-a2 { grid-column: 5 / 9; grid-row: 1; padding-top: 18px; }
+.ehr-slot-a2 { grid-column: 5 / 9; grid-row: 1; padding-top: 24px; }
 .ehr-slot-a3 { grid-column: 9 / 13; grid-row: 1; }
 .ehr-slot-b1 { grid-column: 2 / 6; grid-row: 2; }
 .ehr-slot-b2 { grid-column: 6 / 13; grid-row: 2; }
-.ehr-slot-c1 { grid-column: 1 / 6; grid-row: 3; }
-.ehr-slot-c2 { grid-column: 6 / 11; grid-row: 3; }
+.ehr-slot-c1 { grid-column: 1 / 6; grid-row: 3; padding-left: 16px; }
+.ehr-slot-c2 { grid-column: 6 / 11; grid-row: 3; padding-top: 12px; }
 
-.ehr-pill-node { display: flex; align-items: center; gap: 10px; padding: 9px 14px 9px 9px; border-radius: 999px; background: var(--surface); border: 1px solid var(--folio-rule); color: var(--text); box-shadow: 0 6px 18px rgba(21,21,37,0.05); transition: transform .16s, border-color .16s; }
-.ehr-pill-node:hover { transform: translateY(-2px); border-color: #2A28AD; }
-.ehr-node-badge { width: 30px; height: 30px; border-radius: 999px; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
+.ehr-pill-node { display: flex; align-items: center; gap: 10px; padding: 8px 16px 8px 8px; border-radius: 999px; background: rgba(255,255,255,0.92); border: 1px solid rgba(21,21,37,0.05); color: var(--text); box-shadow: 0 10px 26px rgba(21,21,37,0.06); backdrop-filter: blur(8px); transition: transform .2s cubic-bezier(.2,.7,.2,1), box-shadow .2s; }
+[data-theme="dark"] .ehr-pill-node { background: rgba(27,27,45,0.90); border-color: rgba(255,255,255,0.08); }
+.ehr-pill-node:hover { transform: translateY(-3px); box-shadow: 0 14px 32px rgba(42,40,173,0.12); }
+.ehr-node-badge { width: 32px; height: 32px; border-radius: 999px; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
 .ehr-badge-soft { background: var(--surface-tint); color: var(--text); }
-.ehr-badge-navy { background: #2A28AD; color: #F6FBFA; }
+.ehr-badge-navy { background: #2A28AD; color: #F6FBFA; box-shadow: 0 4px 12px rgba(42,40,173,0.28); }
 .ehr-badge-mint { background: #5DEA90; color: #151525; }
 .ehr-node-time { margin-left: auto; font-size: 10px; font-weight: 600; color: var(--text-muted); flex-shrink: 0; }
 
-.ehr-spark-node { display: grid; gap: 8px; padding: 14px; border-radius: 18px; background: var(--surface); border: 1px solid var(--folio-rule); color: var(--text); box-shadow: 0 8px 22px rgba(21,21,37,0.06); transition: transform .16s, border-color .16s; }
-.ehr-spark-node:hover { transform: translateY(-2px); border-color: #2A28AD; }
+.ehr-spark-node { display: grid; gap: 8px; padding: 16px; border-radius: 22px; background: rgba(255,255,255,0.94); border: 1px solid rgba(21,21,37,0.05); color: var(--text); box-shadow: 0 14px 34px rgba(21,21,37,0.07); transition: transform .2s cubic-bezier(.2,.7,.2,1), box-shadow .2s; }
+[data-theme="dark"] .ehr-spark-node { background: rgba(27,27,45,0.92); border-color: rgba(255,255,255,0.08); }
+.ehr-spark-node:hover { transform: translateY(-3px); box-shadow: 0 18px 40px rgba(42,40,173,0.12); }
 .ehr-spark-head { display: flex; align-items: center; gap: 9px; }
-.ehr-spark-pct { font-weight: 700; font-size: 14px; color: #2A28AD; font-variant-numeric: tabular-nums; }
+.ehr-spark-pct { font-weight: 700; font-size: 15px; color: #2A28AD; font-variant-numeric: tabular-nums; }
 .ehr-spark-svg { width: 100%; height: 48px; }
 
-.ehr-focal-cluster { display: grid; grid-template-columns: 1.2fr 0.9fr; gap: 10px; align-items: stretch; }
-.ehr-cluster-blue { padding: 16px; border-radius: 18px; background: #2A28AD; color: #F6FBFA; display: flex; flex-direction: column; justify-content: space-between; box-shadow: 0 14px 28px rgba(42,40,173,0.24); }
-.ehr-cluster-chip { font-size: 10px; padding: 3px 8px; border-radius: 999px; background: rgba(246,251,250,0.18); }
-.ehr-cluster-arrow { width: 26px; height: 26px; border-radius: 999px; background: #F6FBFA; color: #151525; display: inline-flex; align-items: center; justify-content: center; }
-.ehr-cluster-icons { display: flex; gap: 6px; margin-top: 12px; }
-.ehr-cluster-icons a { width: 28px; height: 28px; border-radius: 999px; background: rgba(246,251,250,0.16); color: #F6FBFA; display: inline-flex; align-items: center; justify-content: center; }
+/* Organic Layered Focal Cluster (Tilted Overlapping Cards) */
+.ehr-focal-cluster { display: grid; grid-template-columns: 1.25fr 0.85fr; gap: 0; align-items: center; }
+.ehr-cluster-blue { position: relative; z-index: 2; padding: 20px; border-radius: 24px; background: linear-gradient(145deg, #3230C4 0%, #242294 100%); color: #F6FBFA; display: flex; flex-direction: column; justify-content: space-between; min-height: 176px; box-shadow: 0 20px 44px rgba(42,40,173,0.28); }
+.ehr-cluster-chip { font-size: 10px; padding: 4px 10px; border-radius: 999px; background: rgba(246,251,250,0.18); }
+.ehr-cluster-arrow { width: 28px; height: 28px; border-radius: 999px; background: #F6FBFA; color: #151525; display: inline-flex; align-items: center; justify-content: center; transition: transform .16s; }
+.ehr-cluster-arrow:hover { transform: scale(1.08); }
+.ehr-cluster-icons { display: flex; gap: 7px; margin-top: 14px; }
+.ehr-cluster-icons a { width: 30px; height: 30px; border-radius: 999px; background: rgba(246,251,250,0.16); color: #F6FBFA; display: inline-flex; align-items: center; justify-content: center; transition: background .15s, color .15s; }
 .ehr-cluster-icons a:hover { background: #5DEA90; color: #151525; }
 
-.ehr-cluster-stack { display: grid; gap: 8px; }
-.ehr-mini-dark-card { padding: 12px; border-radius: 16px; background: #151525; color: #F6FBFA; display: grid; gap: 2px; transition: transform .16s; }
-.ehr-mini-dark-card:hover { transform: translateY(-2px); }
-.ehr-mini-dark-tilt { background: #222174; }
+.ehr-cluster-stack { position: relative; z-index: 3; margin-left: -18px; display: grid; gap: 10px; }
+.ehr-mini-dark-card { padding: 14px 16px; border-radius: 20px; background: rgba(21,21,37,0.94); color: #F6FBFA; display: grid; gap: 2px; box-shadow: 0 14px 28px rgba(21,21,37,0.22); transform: rotate(2deg); transition: transform .2s ease; }
+.ehr-mini-dark-card:hover { transform: rotate(0deg) translateY(-3px); }
+.ehr-mini-dark-tilt { background: linear-gradient(145deg, #2C2A8E 0%, #1B1A5C 100%); transform: rotate(-2deg); }
 
-.ehr-right-time-axis { position: absolute; right: 14px; top: 24px; bottom: 72px; display: flex; flex-direction: column; justify-content: space-between; font-size: 10px; color: var(--text-muted); text-align: right; z-index: 2; }
+.ehr-right-time-axis { position: absolute; right: 12px; top: 20px; bottom: 72px; display: flex; flex-direction: column; justify-content: space-between; font-size: 10px; color: var(--text-muted); text-align: right; z-index: 2; }
 
-.ehr-minimap-dock { position: absolute; left: 18px; bottom: 14px; z-index: 3; display: flex; align-items: center; gap: 8px; }
-.ehr-minimap-box { position: relative; width: 132px; height: 48px; border-radius: 12px; background: rgba(21,21,37,0.88); backdrop-filter: blur(6px); }
+.ehr-minimap-dock { position: absolute; left: 10px; bottom: 12px; z-index: 3; display: flex; align-items: center; gap: 8px; }
+.ehr-minimap-box { position: relative; width: 136px; height: 50px; border-radius: 14px; background: rgba(21,21,37,0.86); backdrop-filter: blur(8px); box-shadow: 0 10px 24px rgba(21,21,37,0.18); }
 .ehr-mm-dot { position: absolute; width: 6px; height: 6px; border-radius: 999px; background: rgba(246,251,250,0.45); }
 .ehr-mm-active { background: #5DEA90; box-shadow: 0 0 0 3px rgba(93,234,144,0.3); }
 .ehr-minimap-tools { display: flex; flex-direction: column; gap: 4px; }
-.ehr-minimap-tools a, .ehr-minimap-tools button { width: 24px; height: 24px; border-radius: 999px; background: #151525; color: #F6FBFA; border: none; display: inline-flex; align-items: center; justify-content: center; }
+.ehr-minimap-tools a, .ehr-minimap-tools button { width: 24px; height: 24px; border-radius: 999px; background: #151525; color: #F6FBFA; border: none; display: inline-flex; align-items: center; justify-content: center; box-shadow: 0 4px 10px rgba(21,21,37,0.15); }
 .ehr-minimap-tools .ehr-mm-blue { background: #2A28AD; }
 
 @media (max-width: 1080px) {
   .ehr-workspace { grid-template-columns: 1fr; }
   .ehr-wires-svg, .ehr-right-time-axis, .ehr-minimap-dock { display: none; }
-  .ehr-graph-stage { padding: 16px; min-height: auto; }
-  .ehr-nodes-grid { grid-template-columns: 1fr; }
-  .ehr-slot-a1, .ehr-slot-a2, .ehr-slot-a3, .ehr-slot-b1, .ehr-slot-b2, .ehr-slot-c1, .ehr-slot-c2 { grid-column: 1 / -1; grid-row: auto; padding-top: 0; }
-  .ehr-focal-cluster { grid-template-columns: 1fr; }
+  .ehr-graph-stage { padding: 8px 0; min-height: auto; background: none; }
+  .ehr-nodes-grid { grid-template-columns: 1fr; gap: 12px; }
+  .ehr-slot-a1, .ehr-slot-a2, .ehr-slot-a3, .ehr-slot-b1, .ehr-slot-b2, .ehr-slot-c1, .ehr-slot-c2 { grid-column: 1 / -1; grid-row: auto; padding-top: 0; padding-left: 0; }
+  .ehr-focal-cluster { grid-template-columns: 1fr; gap: 10px; }
+  .ehr-cluster-stack { margin-left: 0; }
+  .ehr-mini-dark-card, .ehr-mini-dark-tilt { transform: none; }
 }
