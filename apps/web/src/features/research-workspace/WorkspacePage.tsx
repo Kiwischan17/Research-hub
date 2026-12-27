@@ -12,10 +12,10 @@ import occupant3Img from "../../assets/studio/occupant-3.png";
 const OCCUPANT_IMGS = [occupant0Img, occupant1Img, occupant2Img, occupant3Img];
 
 const DESK_SLOTS = [
-  { left: "50.51%", top: "39.93%" },
-  { left: "62.19%", top: "48.60%" },
-  { left: "40.86%", top: "47.10%" },
-  { left: "52.54%", top: "55.77%" },
+  { left: "50.25%", top: "41.04%" },
+  { left: "61.43%", top: "49.30%" },
+  { left: "41.11%", top: "47.80%" },
+  { left: "52.29%", top: "56.06%" },
 ];
 
 const SCOPE_LABELS: Record<ResourceItem["share_scope"], string> = {
