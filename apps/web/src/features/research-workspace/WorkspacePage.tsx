@@ -1,7 +1,7 @@
 import { ChangeEvent, FormEvent, useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ResourceItem, researchApi } from "../../shared/api/client";
-import { EditorialEmptyState, SlideDrawer, StatusPill } from "../../shared/ui/EditorialPrimitives";
+import { SlideDrawer, StatusPill } from "../../shared/ui/EditorialPrimitives";
 import { MaterialIcon } from "../../shared/ui/MaterialIcon";
 
 const SCOPE_LABELS: Record<ResourceItem["share_scope"], string> = {
@@ -10,11 +10,33 @@ const SCOPE_LABELS: Record<ResourceItem["share_scope"], string> = {
   lead_only: "Chỉ Chủ nhiệm",
 };
 
+const ROLE_COLORS = [
+  { bg: "var(--task-fill)", fg: "var(--task-text)", suit: "#2A28AD" },
+  { bg: "var(--data-fill)", fg: "var(--data-text)", suit: "#5DEA90" },
+  { bg: "var(--review-fill)", fg: "var(--review-text)", suit: "#E23D8B" },
+  { bg: "var(--paper-fill)", fg: "var(--paper-text)", suit: "#45214D" },
+];
+
+const DESK_COORDS = [
+  { x: 335, y: 145 },
+  { x: 465, y: 210 },
+  { x: 225, y: 235 },
+  { x: 565, y: 140 },
+  { x: 145, y: 175 },
+  { x: 375, y: 295 },
+];
+
+type RoomView = "studio" | "files" | "issues" | "supervisor";
+type InspTab = "inspector" | "output" | "thread";
+
 export function WorkspacePage() {
   const queryClient = useQueryClient();
-  const projects = useQuery({ queryKey: ["projects", "all"], queryFn: () => researchApi.listProjects() });
+  const projects = useQuery({ queryKey: ["projects", "all"], queryFn: () => researchApi.listProjects(), retry: false });
+
   const [projectId, setProjectId] = useState<string>("");
-  const [tab, setTab] = useState<"resources" | "issues" | "supervisor">("resources");
+  const [room, setRoom] = useState<RoomView>("studio");
+  const [inspTab, setInspTab] = useState<InspTab>("inspector");
+  const [selectedMemberId, setSelectedMemberId] = useState<string | null>(null);
   const [selectedResource, setSelectedResource] = useState<ResourceItem | null>(null);
   const [drawer, setDrawer] = useState<"resource" | "issue" | null>(null);
 
@@ -31,34 +53,52 @@ export function WorkspacePage() {
   useEffect(() => {
     if (!projectId && projects.data && projects.data.length > 0) {
       const requested = new URLSearchParams(window.location.search).get("project");
-      setProjectId(projects.data.find(p => p.id === requested)?.id ?? projects.data[0].id);
+      setProjectId(projects.data.find((p) => p.id === requested)?.id ?? projects.data[0].id);
     }
   }, [projects.data, projectId]);
+
+  const activeProject = (projects.data ?? []).find((p) => p.id === projectId) ?? null;
+
+  const members = useQuery({
+    queryKey: ["project-members", projectId],
+    queryFn: () => researchApi.listProjectMembers(projectId),
+    enabled: Boolean(projectId),
+    retry: false,
+  });
 
   const resources = useQuery({
     queryKey: ["resources", projectId],
     queryFn: () => researchApi.listResources(projectId),
     enabled: Boolean(projectId),
+    retry: false,
   });
+
   const versions = useQuery({
     queryKey: ["resource-versions", projectId, selectedResource?.id],
     queryFn: () => researchApi.listResourceVersions(projectId, selectedResource!.id),
     enabled: Boolean(projectId && selectedResource),
+    retry: false,
   });
+
   const comments = useQuery({
     queryKey: ["comments", projectId, selectedResource?.id],
     queryFn: () => researchApi.listComments(projectId, "resource", selectedResource!.id),
     enabled: Boolean(projectId && selectedResource),
+    retry: false,
   });
+
   const issues = useQuery({
     queryKey: ["issues", projectId],
     queryFn: () => researchApi.listIssues(projectId),
-    enabled: Boolean(projectId && tab === "issues"),
+    enabled: Boolean(projectId),
+    retry: false,
   });
+
   const supervisorView = useQuery({
     queryKey: ["supervisor-view", projectId],
     queryFn: () => researchApi.getSupervisorView(projectId),
-    enabled: Boolean(projectId && tab === "supervisor"),
+    enabled: Boolean(projectId && room === "supervisor"),
+    retry: false,
   });
 
   const createResourceMut = useMutation({
@@ -70,6 +110,7 @@ export function WorkspacePage() {
       setNotebookPreview(undefined);
       setDrawer(null);
       setSelectedResource(created);
+      setInspTab("inspector");
       queryClient.invalidateQueries({ queryKey: ["resources", projectId] });
     },
   });
@@ -133,366 +174,589 @@ export function WorkspacePage() {
     });
   }
 
-  const activeVersion = versions.data?.[0];
+  const memberList = members.data ?? [];
+  const activeMember = memberList.find((m) => m.user_id === selectedMemberId) ?? memberList[0] ?? null;
+
+  const rawResources = resources.data ?? [];
+  const authorizedResources =
+    activeProject?.my_role === "supervisor"
+      ? rawResources.filter((r) => r.share_scope === "shared_with_supervisor")
+      : activeProject?.my_role !== "lead"
+        ? rawResources.filter((r) => r.share_scope !== "lead_only")
+        : rawResources;
+
+  const outputResources = authorizedResources.filter((r) => r.kind === "result" || r.is_pinned);
+  const issueList = issues.data ?? [];
+  const pendingReviewIssue = issueList.find((i) => i.status === "waiting_supervisor" || i.status === "discussing");
+  const currentResource = selectedResource ?? authorizedResources[0] ?? null;
+  const currentVersion = versions.data?.find((v) => v.id === currentResource?.current_version_id) ?? versions.data?.[0];
+
+  const roleLabel = (r: string) => ({ lead: "Leader", member: "Member", supervisor: "GVHD", viewer: "Chỉ đọc" }[r] ?? r);
 
   return (
-    <div className="space-y-7">
-      <header className="flex flex-wrap items-end justify-between gap-4 border-b border-[var(--border-subtle)] pb-5">
-        <div>
-          <p className="font-technical text-[11px] uppercase tracking-widest text-[var(--action)] m-0">
-            M02 · RESEARCH WORKSPACE &amp; PEER REVIEW
-          </p>
-          <h1 className="font-display text-3xl sm:text-4xl font-bold mt-1 mb-0">
-            Tài nguyên, Notebook &amp; Phản biện
-          </h1>
+    <div className="m02-shell">
+      {/* Left Studio Sidebar */}
+      <aside className="m02-sidebar" aria-label="Điều hướng không gian tài nguyên">
+        <div className="m02-side-group">
+          <div className="m02-side-label">Đề tài</div>
+          <div className="mp-pill-select w-full">
+            <MaterialIcon name="folder" size={14} />
+            <select
+              aria-label="Chọn đề tài"
+              value={projectId}
+              onChange={(e) => {
+                setProjectId(e.target.value);
+                setSelectedResource(null);
+                setSelectedMemberId(null);
+              }}
+              className="w-full"
+            >
+              {projects.data?.length === 0 && <option value="">Chưa có đề tài</option>}
+              {projects.data?.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.title}
+                </option>
+              ))}
+            </select>
+          </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
-          <select
-            value={projectId}
-            onChange={(e) => {
-              setProjectId(e.target.value);
-              setSelectedResource(null);
-            }}
-            className="ros-input !w-auto min-w-[210px]"
-          >
-            {projects.data?.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.title} ({p.my_role})
-              </option>
-            ))}
-          </select>
-
-          {tab === "resources" && (
-            <button type="button" onClick={() => setDrawer("resource")} className="ros-btn-primary">
-              <MaterialIcon name="add" size={16} />
-              <span>Thêm tài nguyên</span>
-            </button>
-          )}
-          {tab === "issues" && (
-            <button type="button" onClick={() => setDrawer("issue")} className="ros-btn-primary">
-              <MaterialIcon name="add" size={16} />
-              <span>Mở Research Issue</span>
-            </button>
-          )}
-        </div>
-      </header>
-
-      {/* Sub-navigation Tabs */}
-      <div className="flex items-center gap-1.5">
-        {(
-          [
-            { key: "resources", label: "Tài nguyên & Phiên bản" },
-            { key: "issues", label: "Research Issues & Quyết định" },
-            { key: "supervisor", label: "Góc nhìn GVHD" },
-          ] as const
-        ).map((t) => (
-          <button
-            key={t.key}
-            type="button"
-            onClick={() => setTab(t.key)}
-            className={`font-technical text-[11px] px-3.5 py-1.5 rounded-full border cursor-pointer transition ${
-              tab === t.key
-                ? "bg-[var(--action)] text-[var(--on-action)] border-transparent font-semibold"
-                : "bg-[var(--surface-elevated)] border-[var(--border-subtle)] text-[var(--text-muted)] hover:text-[var(--text)]"
-            }`}
-          >
-            {t.label}
-          </button>
-        ))}
-      </div>
-
-      {tab === "resources" && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-          <section className="lg:col-span-5 ros-card p-5">
-            <div className="flex items-baseline justify-between pb-3">
-              <h2 className="font-display text-2xl font-bold m-0">Kho tài nguyên</h2>
-              <span className="font-technical text-[11px] text-[var(--text-muted)]">
-                {resources.data?.length ?? 0} mục
+        <div className="m02-side-group">
+          <div className="m02-side-label">Khu vực Studio</div>
+          {(
+            [
+              { id: "studio", label: "Studio 2.5D", sub: `${memberList.length} bàn · ${authorizedResources.length} tệp`, dot: "#2A28AD" },
+              { id: "files", label: "Tệp & Thư mục", sub: `${authorizedResources.length} tài nguyên`, dot: "#5DEA90" },
+              { id: "issues", label: "Vấn đề phản biện", sub: `${issueList.length} luồng thảo luận`, dot: "#E23D8B" },
+              { id: "supervisor", label: "Góc nhìn GVHD", sub: "Nội dung đã chia sẻ", dot: "#45214D" },
+            ] as const
+          ).map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              className="m02-room-btn"
+              data-active={room === item.id}
+              onClick={() => setRoom(item.id)}
+            >
+              <span className="m02-room-dot" style={{ background: item.dot }} />
+              <span className="min-w-0">
+                <strong className="block text-[13px] font-semibold truncate">{item.label}</strong>
+                <small className="block text-[11px] text-[var(--text-secondary)] truncate">{item.sub}</small>
               </span>
-            </div>
+            </button>
+          ))}
+        </div>
 
-            {resources.data && resources.data.length === 0 ? (
-              <EditorialEmptyState
-                variant="manuscript"
-                title="Chưa có tài nguyên nghiên cứu"
-                description="Lưu trữ Jupyter Notebook (.ipynb), bộ dữ liệu, mã nguồn hoặc bản thảo và kiểm soát phạm vi chia sẻ với GVHD."
-                actionLabel="Tải lên / Liên kết tài nguyên"
-                onAction={() => setDrawer("resource")}
-              />
-            ) : (
-              <div className="ros-hairline-list">
-                {resources.data?.map((r) => (
-                  <div
-                    key={r.id}
-                    data-active={selectedResource?.id === r.id}
-                    onClick={() => setSelectedResource(r)}
-                    className="ros-hairline-row cursor-pointer flex items-start justify-between gap-3"
+        <div className="m02-side-group">
+          <div className="m02-side-label">Thành viên ({memberList.length})</div>
+          {memberList.length === 0 ? (
+            <p className="text-xs text-[var(--text-secondary)] px-2 m-0">Chưa có danh sách thành viên.</p>
+          ) : (
+            memberList.map((m, idx) => {
+              const palette = ROLE_COLORS[idx % ROLE_COLORS.length];
+              return (
+                <button
+                  key={m.user_id}
+                  type="button"
+                  className="m02-member-btn"
+                  data-active={activeMember?.user_id === m.user_id}
+                  onClick={() => {
+                    setSelectedMemberId(m.user_id);
+                    setRoom("studio");
+                    setInspTab("inspector");
+                  }}
+                >
+                  <span className="m02-avatar" style={{ background: palette.bg, color: palette.fg }}>
+                    {m.full_name.slice(0, 2).toUpperCase()}
+                  </span>
+                  <span className="min-w-0">
+                    <strong className="block text-xs font-semibold truncate">{m.full_name}</strong>
+                    <small className="block text-[11px] text-[var(--text-secondary)]">{roleLabel(m.role)}</small>
+                  </span>
+                </button>
+              );
+            })
+          )}
+        </div>
+      </aside>
+
+      {/* Center Stage */}
+      <section className="m02-stage" aria-label="Không gian nghiên cứu M02">
+        <header className="m02-stage-head">
+          <div>
+            <h1 className="font-display text-2xl font-semibold m-0 text-[var(--text-primary)]">
+              {activeProject ? activeProject.title : "Không gian Studio M02"}
+            </h1>
+            <p className="text-xs text-[var(--text-secondary)] mt-0.5 mb-0">
+              {room === "studio"
+                ? "Mỗi bàn đại diện một thành viên đề tài; bấm vào bàn để xem tài nguyên theo đúng quyền truy cập."
+                : room === "files"
+                  ? "Danh mục tài nguyên, notebook và kết quả nghiên cứu."
+                  : room === "issues"
+                    ? "Các vấn đề phương pháp và phản biện theo phiên bản."
+                    : "Nội dung được chia sẻ minh bạch cho Giảng viên hướng dẫn."}
+            </p>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <button type="button" className="pm-invite-ghost" onClick={() => setDrawer("issue")}>
+              + Vấn đề mới
+            </button>
+            <button type="button" className="pm-invite-btn" onClick={() => setDrawer("resource")}>
+              + Thêm tài nguyên
+            </button>
+          </div>
+        </header>
+
+        {room === "studio" && (
+          <div className="m02-iso-viewport">
+            {pendingReviewIssue && (
+              <div className="m02-callout">
+                <span className="m02-callout-tag">CHỜ PHẢN BIỆN · {pendingReviewIssue.code}</span>
+                <p>{pendingReviewIssue.title}</p>
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    className="pm-btn-cancel !py-1 !px-2.5 !text-xs flex-1"
+                    onClick={() => setInspTab("thread")}
                   >
-                    <div className="min-w-0">
-                      <div className="font-semibold text-sm text-[var(--text)] truncate">{r.title}</div>
-                      <div className="font-technical text-[11px] text-[var(--text-muted)] mt-1 flex items-center gap-2">
-                        <span>{r.resource_type}</span>
-                        <span>·</span>
-                        <span>{SCOPE_LABELS[r.share_scope]}</span>
-                      </div>
-                    </div>
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      <StatusPill value={r.share_scope} label={r.resource_type} />
-                      {r.external_url && (
-                        <a
-                          href={r.external_url}
-                          target="_blank"
-                          rel="noreferrer"
-                          onClick={(e) => e.stopPropagation()}
-                          title="Mở liên kết gốc"
-                          className="ros-row-actions p-1 rounded text-[var(--text-muted)] hover:text-[var(--text)]"
-                        >
-                          <MaterialIcon name="external" size={14} />
-                        </a>
-                      )}
-                    </div>
-                  </div>
-                ))}
+                    Xem luồng
+                  </button>
+                  <button
+                    type="button"
+                    className="pm-btn-primary !py-1 !px-2.5 !text-xs flex-1"
+                    onClick={() => setRoom("issues")}
+                  >
+                    Mở Issue
+                  </button>
+                </div>
               </div>
             )}
-          </section>
 
-          <section className="lg:col-span-7 ros-card p-6 space-y-5">
-            {!selectedResource ? (
-              <div className="py-14 text-center">
-                <p className="font-display text-xl font-bold m-0">Chưa chọn tài nguyên</p>
-                <p className="text-xs text-[var(--text-muted)] mt-1 mb-0">
-                  Chọn một mục bên trái để đọc nội dung Notebook, kiểm tra phiên bản bất biến và trao đổi phản biện.
-                </p>
+            <svg className="m02-iso-svg" viewBox="0 0 820 500" fill="none" aria-label="Bản đồ 2.5D Studio nghiên cứu">
+              <defs>
+                <filter id="m02Shadow" x="-10%" y="-10%" width="120%" height="130%">
+                  <feDropShadow dx="0" dy="10" stdDeviation="12" floodColor="#151525" floodOpacity="0.08" />
+                </filter>
+              </defs>
+
+              {/* Layer 1: Raised Floor Platform */}
+              <g filter="url(#m02Shadow)">
+                <path d="M410 74 L760 250 L410 426 L60 250 Z" fill="var(--surface-panel)" stroke="var(--border-subtle)" strokeWidth="1.5" />
+                <path d="M60 250 L410 426 L410 444 L60 268 Z" fill="var(--border-subtle)" />
+                <path d="M760 250 L410 426 L410 444 L760 268 Z" fill="var(--surface-muted)" />
+                <path d="M235 162 L585 338 M322 118 L672 294 M148 206 L498 382" stroke="var(--border-subtle)" strokeWidth="1" opacity="0.7" />
+                <path d="M585 162 L235 338 M498 118 L148 294 M672 206 L322 382" stroke="var(--border-subtle)" strokeWidth="1" opacity="0.7" />
+              </g>
+
+              {/* Layer 2: Back Presentation Screen */}
+              <g transform="translate(155, 118)" className="cursor-pointer" onClick={() => setInspTab("output")}>
+                <polygon points="0,42 120,-18 120,54 0,114" fill="var(--canvas)" stroke="var(--border-input)" strokeWidth="1.5" />
+                <polygon points="8,44 112,-8 112,48 8,100" fill="var(--surface-panel)" />
+                <path d="M20 76 L44 52 L68 58 L98 22" stroke="#2A28AD" strokeWidth="2.5" strokeLinecap="round" />
+                <circle cx="98" cy="22" r="4" fill="#5DEA90" />
+                <line x1="58" y1="86" x2="58" y2="112" stroke="var(--border-input)" strokeWidth="3" />
+                <ellipse cx="58" cy="113" rx="22" ry="9" fill="var(--border-subtle)" />
+              </g>
+
+              {/* Layer 3: Member Desks mapped 1:1 to real project members */}
+              {memberList.slice(0, DESK_COORDS.length).map((m, idx) => {
+                const pos = DESK_COORDS[idx];
+                const palette = ROLE_COLORS[idx % ROLE_COLORS.length];
+                const isSelected = activeMember?.user_id === m.user_id;
+                const firstName = m.full_name.split(" ").slice(-2).join(" ");
+                return (
+                  <g
+                    key={m.user_id}
+                    className="m02-desk-group"
+                    data-selected={isSelected}
+                    transform={`translate(${pos.x}, ${pos.y})`}
+                    onClick={() => {
+                      setSelectedMemberId(m.user_id);
+                      setInspTab("inspector");
+                    }}
+                  >
+                    <ellipse
+                      className="m02-desk-ring"
+                      cx="46"
+                      cy="56"
+                      rx="68"
+                      ry="34"
+                      fill="none"
+                      stroke={palette.suit}
+                      strokeWidth="2"
+                      strokeDasharray="5 4"
+                    />
+                    <polygon points="0,24 56,-4 104,20 48,48" fill="var(--canvas)" stroke="var(--border-input)" strokeWidth="1.4" />
+                    <polygon points="0,24 48,48 48,55 0,31" fill="var(--border-subtle)" />
+                    <polygon points="48,48 104,20 104,27 48,55" fill="var(--surface-muted)" />
+                    <polygon points="36,12 64,-2 64,18 36,32" fill="#222174" />
+                    <polygon points="39,13 61,2 61,16 39,27" fill="#5DEA90" fillOpacity="0.32" />
+                    <circle cx="24" cy="4" r="11" fill={palette.bg} stroke="var(--text-primary)" strokeWidth="1.2" />
+                    <path d="M13 4 C13 -6, 35 -6, 35 4" fill={palette.suit} />
+                    <rect x="16" y="15" width="16" height="16" rx="6" fill={palette.suit} />
+                    <rect x="4" y="38" width="84" height="18" rx="9" fill="var(--canvas)" stroke="var(--border-subtle)" />
+                    <text x="46" y="50" textAnchor="middle" fill="var(--text-primary)" fontSize="9" fontWeight="600">
+                      {firstName} · {roleLabel(m.role)}
+                    </text>
+                  </g>
+                );
+              })}
+
+              {/* Layer 4: Ceramic Plant Accent */}
+              <g transform="translate(390, 325)">
+                <ellipse cx="18" cy="36" rx="14" ry="7" fill="var(--border-subtle)" />
+                <rect x="8" y="16" width="20" height="20" rx="5" fill="var(--surface-muted)" stroke="var(--border-input)" />
+                <path d="M18 18 C8 6, 4 0, 14 -6 C18 2, 18 10, 18 18 Z" fill="#5DEA90" />
+                <path d="M18 18 C28 6, 34 2, 24 -8 C18 0, 18 10, 18 18 Z" fill="#21543D" />
+              </g>
+            </svg>
+
+            {memberList.length > DESK_COORDS.length && (
+              <div className="text-xs text-[var(--text-secondary)] mt-2">
+                Đang hiển thị {DESK_COORDS.length}/{memberList.length} bàn trên sơ đồ; xem đầy đủ ở cột Thành viên bên trái.
               </div>
-            ) : (
-              <>
-                <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[var(--border-subtle)] pb-4">
-                  <div>
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <h2 className="font-display text-2xl font-bold m-0">{selectedResource.title}</h2>
-                      <StatusPill
-                        value={selectedResource.share_scope}
-                        label={SCOPE_LABELS[selectedResource.share_scope]}
-                      />
-                    </div>
-                    <div className="font-technical text-[11px] text-[var(--text-muted)] mt-1">
-                      Phiên bản hiện hành:{" "}
-                      <strong className="text-[var(--action)]">{activeVersion?.version_label ?? "v1.0"}</strong>
-                      {activeVersion?.is_pinned_version && " · Pinned (Bất biến)"}
+            )}
+          </div>
+        )}
+
+        {room === "files" && (
+          <div className="m02-stage-scroll">
+            <table className="pm-table">
+              <thead>
+                <tr>
+                  <th>Tài nguyên</th>
+                  <th>Loại</th>
+                  <th>Phạm vi</th>
+                  <th className="text-right">Thao tác</th>
+                </tr>
+              </thead>
+              <tbody>
+                {authorizedResources.length === 0 ? (
+                  <tr>
+                    <td colSpan={4} className="pm-empty-cell">
+                      Chưa có tài nguyên nào trong phạm vi quyền của bạn.
+                    </td>
+                  </tr>
+                ) : (
+                  authorizedResources.map((r) => (
+                    <tr
+                      key={r.id}
+                      data-selected={currentResource?.id === r.id}
+                      onClick={() => {
+                        setSelectedResource(r);
+                        setInspTab("inspector");
+                      }}
+                    >
+                      <td>
+                        <strong>{r.title}</strong>
+                      </td>
+                      <td className="text-xs text-[var(--text-secondary)]">{r.resource_type}</td>
+                      <td>
+                        <span className="m02-scope-pill" data-scope={r.share_scope}>
+                          {SCOPE_LABELS[r.share_scope]}
+                        </span>
+                      </td>
+                      <td className="text-right">
+                        <button type="button" className="pm-row-arrow">
+                          Xem →
+                        </button>
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+        )}
+
+        {room === "issues" && (
+          <div className="m02-stage-scroll">
+            <table className="pm-table">
+              <thead>
+                <tr>
+                  <th>Mã</th>
+                  <th>Vấn đề phản biện</th>
+                  <th>Câu hỏi nghiên cứu</th>
+                  <th>Trạng thái</th>
+                </tr>
+              </thead>
+              <tbody>
+                {issueList.length === 0 ? (
+                  <tr>
+                    <td colSpan={4} className="pm-empty-cell">
+                      Chưa có vấn đề nào được mở.
+                    </td>
+                  </tr>
+                ) : (
+                  issueList.map((i) => (
+                    <tr key={i.id}>
+                      <td className="font-semibold text-[var(--action-primary)]">{i.code}</td>
+                      <td>
+                        <strong>{i.title}</strong>
+                      </td>
+                      <td className="text-xs text-[var(--text-secondary)]">{i.research_question || "—"}</td>
+                      <td>
+                        <StatusPill value={i.status} />
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+        )}
+
+        {room === "supervisor" && (
+          <div className="m02-stage-scroll space-y-5">
+            <div className="m02-insp-box">
+              <strong className="text-sm">Tài nguyên đã chia sẻ với GVHD</strong>
+              {(supervisorView.data?.shared_resources ?? []).length === 0 ? (
+                <p className="text-xs text-[var(--text-secondary)] m-0">Chưa có tài nguyên nào ở phạm vi shared_with_supervisor.</p>
+              ) : (
+                supervisorView.data?.shared_resources.map((r) => (
+                  <div key={r.id} className="m02-res-row">
+                    <span>{r.title}</span>
+                    <span className="m02-scope-pill">{r.resource_type}</span>
+                  </div>
+                ))
+              )}
+            </div>
+            <div className="m02-insp-box">
+              <strong className="text-sm">Vấn đề đang chờ GVHD góp ý</strong>
+              {(supervisorView.data?.waiting_issues ?? []).length === 0 ? (
+                <p className="text-xs text-[var(--text-secondary)] m-0">Không có vấn đề chờ duyệt.</p>
+              ) : (
+                supervisorView.data?.waiting_issues.map((i) => (
+                  <div key={i.id} className="m02-res-row">
+                    <span>
+                      <strong>{i.code}</strong> · {i.title}
+                    </span>
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* Bottom Floating Dock */}
+        <div className="m02-stage-dock">
+          <button type="button" className="m02-dock-pill" data-active={room === "studio"} onClick={() => setRoom("studio")}>
+            Studio 2.5D
+          </button>
+          <button type="button" className="m02-dock-pill" data-active={room === "files"} onClick={() => setRoom("files")}>
+            Tệp &amp; Thư mục
+          </button>
+          <button type="button" className="m02-dock-pill" data-active={room === "issues"} onClick={() => setRoom("issues")}>
+            Phản biện
+          </button>
+          <button type="button" className="m02-dock-pill" onClick={() => setDrawer("resource")}>
+            + Tài nguyên
+          </button>
+        </div>
+      </section>
+
+      {/* Right Inspector */}
+      <aside className="m02-inspector" aria-label="Chi tiết tài nguyên và phản biện">
+        <div className="m02-insp-tabs">
+          {(
+            [
+              { id: "inspector", label: "Inspector" },
+              { id: "output", label: "Output" },
+              { id: "thread", label: "Thread" },
+            ] as const
+          ).map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              className="m02-insp-tab"
+              data-active={inspTab === t.id}
+              onClick={() => setInspTab(t.id)}
+            >
+              {t.label}
+            </button>
+          ))}
+        </div>
+
+        <div className="m02-insp-body">
+          {inspTab === "inspector" && (
+            <>
+              {activeMember && (
+                <div className="m02-insp-box">
+                  <div className="flex items-center gap-2.5">
+                    <span className="m02-avatar" style={{ background: "var(--task-fill)", color: "var(--task-text)" }}>
+                      {activeMember.full_name.slice(0, 2).toUpperCase()}
+                    </span>
+                    <div className="min-w-0">
+                      <strong className="block text-xs truncate">{activeMember.full_name}</strong>
+                      <small className="text-[11px] text-[var(--text-secondary)]">{roleLabel(activeMember.role)}</small>
                     </div>
                   </div>
+                </div>
+              )}
 
-                  {selectedResource.external_url && (
+              <div className="text-xs font-semibold">Tài nguyên được phép truy cập ({authorizedResources.length})</div>
+              {authorizedResources.length === 0 ? (
+                <p className="text-xs text-[var(--text-secondary)] m-0">Chưa có tài nguyên nào.</p>
+              ) : (
+                authorizedResources.slice(0, 6).map((r) => (
+                  <button
+                    key={r.id}
+                    type="button"
+                    className="m02-res-row w-full text-left cursor-pointer"
+                    data-active={currentResource?.id === r.id}
+                    onClick={() => setSelectedResource(r)}
+                  >
+                    <span className="truncate font-medium">{r.title}</span>
+                    <span className="m02-scope-pill" data-scope={r.share_scope}>
+                      {r.resource_type}
+                    </span>
+                  </button>
+                ))
+              )}
+
+              {currentResource && (
+                <div className="m02-insp-box mt-2">
+                  <strong className="text-xs">{currentResource.title}</strong>
+                  <div className="text-[11px] text-[var(--text-secondary)]">
+                    Phiên bản: {versions.data?.length ?? 0} · {SCOPE_LABELS[currentResource.share_scope]}
+                  </div>
+                  {currentResource.external_url && (
                     <a
-                      href={selectedResource.external_url}
+                      href={currentResource.external_url}
                       target="_blank"
                       rel="noreferrer"
-                      className="ros-btn-ghost no-underline"
+                      className="text-xs font-medium text-[var(--action-primary)]"
                     >
-                      <span>Mở nguồn ngoài</span>
-                      <MaterialIcon name="external" size={14} />
+                      Mở liên kết ngoài →
                     </a>
                   )}
-                </div>
-
-                {activeVersion?.parsed_preview?.cells && (
-                  <div className="space-y-2.5 max-h-96 overflow-y-auto p-3.5 rounded-xl bg-[var(--surface)] border border-[var(--border-subtle)]">
-                    {activeVersion.parsed_preview.cells.map((cell, idx) => (
-                      <div key={idx} className="p-3 rounded-lg bg-[var(--surface-elevated)] border border-[var(--border-subtle)]">
-                        <div className="font-technical text-[10px] text-[var(--action)] mb-1.5">
-                          In [{idx + 1}] · {cell.cell_type}
-                        </div>
-                        <pre className="font-technical text-xs m-0 whitespace-pre-wrap leading-relaxed">
-                          {Array.isArray(cell.source) ? cell.source.join("") : cell.source}
+                  {currentVersion?.parsed_preview?.cells && (
+                    <div className="space-y-1.5 pt-2 border-t border-[var(--border-subtle)]">
+                      {currentVersion.parsed_preview.cells.slice(0, 3).map((c, idx) => (
+                        <pre key={idx} className="m02-code-preview">
+                          {Array.isArray(c.source) ? c.source.join("") : c.source}
                         </pre>
-                      </div>
-                    ))}
-                  </div>
-                )}
-
-                <div className="space-y-3 pt-1">
-                  <div className="font-technical text-[10px] uppercase tracking-widest text-[var(--text-muted)]">
-                    Luồng phản biện gắn với phiên bản ({comments.data?.length ?? 0})
-                  </div>
-
-                  {comments.data && comments.data.length > 0 && (
-                    <div className="ros-hairline-list">
-                      {comments.data.map((c) => (
-                        <div key={c.id} className="ros-hairline-row text-xs">
-                          <div className="flex items-center justify-between">
-                            <span className="font-semibold">{c.author_name}</span>
-                            <span className="font-technical text-[10px] text-[var(--text-muted)]">
-                              {new Date(c.created_at).toLocaleString("vi-VN")}
-                            </span>
-                          </div>
-                          <p className="mt-1 mb-0 leading-relaxed text-[var(--text)]">{c.body}</p>
-                        </div>
                       ))}
                     </div>
                   )}
-
-                  <form
-                    onSubmit={(e) => {
-                      e.preventDefault();
-                      if (commentBody.trim()) createCommentMut.mutate(commentBody.trim());
-                    }}
-                    className="flex gap-2 pt-2"
-                  >
-                    <input
-                      placeholder="Ghi nhận xét học thuật gắn với phiên bản này..."
-                      value={commentBody}
-                      onChange={(e) => setCommentBody(e.target.value)}
-                      className="ros-input"
-                    />
-                    <button type="submit" disabled={createCommentMut.isPending} className="ros-btn-primary shrink-0">
-                      Gửi
-                    </button>
-                  </form>
                 </div>
-              </>
-            )}
-          </section>
-        </div>
-      )}
+              )}
+            </>
+          )}
 
-      {tab === "issues" && (
-        <section className="ros-card p-6">
-          <div className="flex items-baseline justify-between pb-4">
-            <div>
-              <h2 className="font-display text-2xl font-bold m-0">Research Issues &amp; Decision Archive</h2>
-              <p className="font-technical text-[11px] text-[var(--text-muted)] mt-0.5 mb-0">
-                Theo dõi các câu hỏi phương pháp luận và quyết định học thuật
-              </p>
-            </div>
-          </div>
-
-          {issues.data && issues.data.length === 0 ? (
-            <EditorialEmptyState
-              variant="orbit"
-              title="Chưa có vấn đề nghiên cứu nào được mở"
-              description="Ghi lại các câu hỏi về nội sinh, chọn biến kiểm soát hoặc phương pháp ước lượng để thảo luận có cấu trúc."
-              actionLabel="Mở Research Issue đầu tiên"
-              onAction={() => setDrawer("issue")}
-            />
-          ) : (
-            <div className="ros-hairline-list">
-              {issues.data?.map((i) => (
-                <div key={i.id} className="ros-hairline-row flex items-start justify-between gap-4">
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <span className="font-technical text-xs font-semibold text-[var(--action)]">{i.code}</span>
-                      <span className="font-semibold text-sm">{i.title}</span>
-                    </div>
-                    {i.research_question && (
-                      <p className="text-xs text-[var(--text-muted)] mt-1 mb-0 leading-relaxed">{i.research_question}</p>
-                    )}
+          {inspTab === "output" && (
+            <>
+              <div className="text-xs font-semibold">Kết quả &amp; Phiên bản đã ghim ({outputResources.length})</div>
+              {outputResources.length === 0 ? (
+                <p className="text-xs text-[var(--text-secondary)] m-0">Chưa có kết quả nào được ghim.</p>
+              ) : (
+                outputResources.map((r) => (
+                  <div key={r.id} className="m02-res-row">
+                    <span className="truncate font-medium">{r.title}</span>
+                    <span className="m02-scope-pill">{r.kind}</span>
                   </div>
-                  <StatusPill value={i.status} />
-                </div>
-              ))}
-            </div>
+                ))
+              )}
+            </>
           )}
-        </section>
-      )}
 
-      {tab === "supervisor" && (
-        <section className="ros-card p-6 space-y-4">
-          <div className="border-b border-[var(--border-subtle)] pb-3">
-            <h2 className="font-display text-2xl font-bold m-0">Không gian Giảng viên Hướng dẫn (GVHD)</h2>
-            <p className="text-xs text-[var(--text-muted)] mt-1 mb-0">
-              Chế độ hiển thị có kiểm soát: chỉ liệt kê các tài nguyên được cấp quyền chia sẻ rõ ràng với GVHD (ghim tài liệu nội bộ không làm lộ tài nguyên).
-            </p>
-          </div>
+          {inspTab === "thread" && (
+            <>
+              <div className="text-xs font-semibold">
+                Trao đổi {currentResource ? `· ${currentResource.title}` : ""}
+              </div>
+              <div className="space-y-3">
+                {(comments.data ?? []).length === 0 ? (
+                  <p className="text-xs text-[var(--text-secondary)] m-0">Chưa có bình luận cho tài nguyên này.</p>
+                ) : (
+                  comments.data?.map((c) => (
+                    <div key={c.id} className="m02-thread-item">
+                      <strong>{c.author_name}</strong>
+                      <p>{c.body}</p>
+                    </div>
+                  ))
+                )}
+              </div>
 
-          {supervisorView.data?.shared_resources.length === 0 ? (
-            <p className="text-xs text-[var(--text-muted)] py-6 text-center m-0">
-              Hiện chưa có tài nguyên nào ở trạng thái chia sẻ với GVHD.
-            </p>
-          ) : (
-            <div className="ros-hairline-list">
-              {supervisorView.data?.shared_resources.map((r) => (
-                <div key={r.id} className="ros-hairline-row flex items-center justify-between">
-                  <span className="font-semibold text-sm">{r.title}</span>
-                  <StatusPill value="shared_with_supervisor" label={r.resource_type} />
-                </div>
-              ))}
-            </div>
+              {currentResource && (
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    if (commentBody.trim()) createCommentMut.mutate(commentBody.trim());
+                  }}
+                  className="space-y-2 pt-2 border-t border-[var(--border-subtle)]"
+                >
+                  <textarea
+                    rows={2}
+                    placeholder="Ghi chú theo phiên bản hiện tại…"
+                    value={commentBody}
+                    onChange={(e) => setCommentBody(e.target.value)}
+                    className="w-full rounded-md border border-[var(--border-input)] bg-[var(--canvas)] px-2.5 py-1.5 text-xs outline-none"
+                  />
+                  <button type="submit" disabled={createCommentMut.isPending} className="pm-btn-primary w-full">
+                    {createCommentMut.isPending ? "Đang gửi…" : "Gửi góp ý"}
+                  </button>
+                </form>
+              )}
+            </>
           )}
-        </section>
-      )}
+        </div>
+      </aside>
 
-      {/* Create Resource Drawer */}
+      {/* Add Resource Drawer */}
       <SlideDrawer
         open={drawer === "resource"}
         onClose={() => setDrawer(null)}
         eyebrow="M02 · ADD RESOURCE"
-        title="Thêm tài nguyên hoặc Notebook"
-        description="Hỗ trợ đọc trước cấu trúc cell của tệp .ipynb ngay trên trình duyệt mà không thực thi mã tùy ý."
+        title="Thêm tài nguyên nghiên cứu"
+        description="Gắn kết notebook, dataset, bản thảo và phân định phạm vi truy cập."
       >
         <form onSubmit={onCreateResource} className="space-y-4">
-          <label className="block space-y-1.5 text-xs font-semibold">
-            <span>Tiêu đề tài nguyên</span>
-            <input
-              required
-              placeholder="Vd: Mô hình hồi quy GMM dữ liệu bảng v1"
-              value={resTitle}
-              onChange={(e) => setResTitle(e.target.value)}
-              className="ros-input"
-            />
+          <label className="pm-field">
+            <span>Tên tài nguyên</span>
+            <input required placeholder="Vd: Mô hình thực nghiệm v1.ipynb" value={resTitle} onChange={(e) => setResTitle(e.target.value)} />
           </label>
           <div className="grid grid-cols-2 gap-3">
-            <label className="block space-y-1.5 text-xs font-semibold">
-              <span>Loại tài nguyên</span>
-              <select value={resType} onChange={(e) => setResType(e.target.value)} className="ros-input">
-                <option value="notebook">notebook (.ipynb)</option>
-                <option value="code">code</option>
-                <option value="dataset">dataset</option>
-                <option value="pdf">pdf</option>
-                <option value="doc">doc</option>
-                <option value="link">link</option>
+            <label className="pm-field">
+              <span>Loại tài liệu</span>
+              <select value={resType} onChange={(e) => setResType(e.target.value)}>
+                <option value="notebook">Notebook</option>
+                <option value="dataset">Dataset</option>
+                <option value="manuscript">Bản thảo</option>
+                <option value="chart">Biểu đồ / Bảng</option>
               </select>
             </label>
-            <label className="block space-y-1.5 text-xs font-semibold">
+            <label className="pm-field">
               <span>Phạm vi chia sẻ</span>
-              <select
-                value={shareScope}
-                onChange={(e) => setShareScope(e.target.value as ResourceItem["share_scope"])}
-                className="ros-input"
-              >
+              <select value={shareScope} onChange={(e) => setShareScope(e.target.value as ResourceItem["share_scope"])}>
                 <option value="project">Nội bộ đề tài</option>
                 <option value="shared_with_supervisor">Chia sẻ GVHD</option>
                 <option value="lead_only">Chỉ Chủ nhiệm</option>
               </select>
             </label>
           </div>
-          <label className="block space-y-1.5 text-xs font-semibold">
-            <span>Liên kết GitHub / Google Drive / Colab (tùy chọn)</span>
-            <input
-              placeholder="https://..."
-              value={resUrl}
-              onChange={(e) => setResUrl(e.target.value)}
-              className="ros-input font-technical"
-            />
+          <label className="pm-field">
+            <span>Đường dẫn ngoài (Drive, GitHub)</span>
+            <input placeholder="https://drive.google.com/..." value={resUrl} onChange={(e) => setResUrl(e.target.value)} />
           </label>
-          <label className="block space-y-1.5 text-xs font-semibold">
-            <span>Tệp Jupyter Notebook (.ipynb) để tạo bản xem trước</span>
-            <input type="file" accept=".ipynb" onChange={onNotebookFileChange} className="ros-input !py-1.5 text-xs" />
+          <label className="pm-field">
+            <span>Hoặc chọn file .ipynb để xem trước cells</span>
+            <input type="file" accept=".ipynb,application/json" onChange={onNotebookFileChange} />
           </label>
-          <button type="submit" disabled={createResourceMut.isPending} className="ros-btn-primary w-full">
-            {createResourceMut.isPending ? "Đang lưu..." : "Lưu tài nguyên"}
+          <button type="submit" disabled={createResourceMut.isPending} className="pm-btn-primary w-full">
+            {createResourceMut.isPending ? "Đang tạo…" : "Lưu tài nguyên"}
           </button>
         </form>
       </SlideDrawer>
 
-      {/* Create Research Issue Drawer */}
+      {/* Create Issue Drawer */}
       <SlideDrawer
         open={drawer === "issue"}
         onClose={() => setDrawer(null)}
         eyebrow="M02 · RESEARCH ISSUE"
-        title="Mở vấn đề nghiên cứu mới"
-        description="Định danh rõ mã vấn đề và câu hỏi nghiên cứu để lưu vết quyết định học thuật."
+        title="Mở vấn đề phản biện"
+        description="Ghi nhận câu hỏi phương pháp hoặc điểm cần GVHD góp ý."
       >
         <form
           onSubmit={(e) => {
@@ -501,42 +765,23 @@ export function WorkspacePage() {
           }}
           className="space-y-4"
         >
-          <label className="block space-y-1.5 text-xs font-semibold">
-            <span>Mã định danh</span>
-            <input
-              required
-              placeholder="RES-01"
-              value={issueCode}
-              onChange={(e) => setIssueCode(e.target.value)}
-              className="ros-input font-technical"
-            />
+          <label className="pm-field">
+            <span>Mã vấn đề</span>
+            <input required placeholder="ISS-04" value={issueCode} onChange={(e) => setIssueCode(e.target.value)} />
           </label>
-          <label className="block space-y-1.5 text-xs font-semibold">
-            <span>Tiêu đề vấn đề</span>
-            <input
-              required
-              placeholder="Vd: Kiểm định tính nội sinh của biến rủi ro khí hậu"
-              value={issueTitle}
-              onChange={(e) => setIssueTitle(e.target.value)}
-              className="ros-input"
-            />
+          <label className="pm-field">
+            <span>Tiêu đề</span>
+            <input required placeholder="Kiểm định độ nhạy theo quý" value={issueTitle} onChange={(e) => setIssueTitle(e.target.value)} />
           </label>
-          <label className="block space-y-1.5 text-xs font-semibold">
-            <span>Câu hỏi nghiên cứu chi tiết</span>
-            <textarea
-              rows={3}
-              placeholder="Các phương án biến công cụ (IV) đang cân nhắc..."
-              value={issueQuestion}
-              onChange={(e) => setIssueQuestion(e.target.value)}
-              className="ros-input"
-            />
+          <label className="pm-field">
+            <span>Câu hỏi nghiên cứu</span>
+            <textarea rows={3} value={issueQuestion} onChange={(e) => setIssueQuestion(e.target.value)} />
           </label>
-          <button type="submit" disabled={createIssueMut.isPending} className="ros-btn-primary w-full">
-            {createIssueMut.isPending ? "Đang tạo..." : "Lưu Research Issue"}
+          <button type="submit" disabled={createIssueMut.isPending} className="pm-btn-primary w-full">
+            {createIssueMut.isPending ? "Đang mở…" : "Tạo vấn đề"}
           </button>
         </form>
       </SlideDrawer>
     </div>
   );
 }
-
