@@ -40,6 +40,7 @@ export function WorkspacePage() {
 
   const [projectId, setProjectId] = useState<string>("");
   const [room, setRoom] = useState<RoomView>("studio");
+  const [studioMode, setStudioMode] = useState<"scene" | "list">("scene");
   const [inspTab, setInspTab] = useState<InspTab>("inspector");
   const [selectedMemberId, setSelectedMemberId] = useState<string | null>(null);
   const [selectedResource, setSelectedResource] = useState<ResourceItem | null>(null);
@@ -95,6 +96,13 @@ export function WorkspacePage() {
   const issues = useQuery({
     queryKey: ["issues", projectId],
     queryFn: () => researchApi.listIssues(projectId),
+    enabled: Boolean(projectId),
+    retry: false,
+  });
+
+  const tasksQuery = useQuery({
+    queryKey: ["tasks", projectId],
+    queryFn: () => researchApi.listTasks(projectId),
     enabled: Boolean(projectId),
     retry: false,
   });
@@ -304,6 +312,16 @@ export function WorkspacePage() {
           </div>
 
           <div className="flex items-center gap-2">
+            {room === "studio" && (
+              <div className="m02-view-switch" role="group" aria-label="Chế độ hiển thị Studio">
+                <button type="button" data-active={studioMode === "scene"} onClick={() => setStudioMode("scene")}>
+                  2.5D
+                </button>
+                <button type="button" data-active={studioMode === "list"} onClick={() => setStudioMode("list")}>
+                  Danh sách
+                </button>
+              </div>
+            )}
             <button type="button" className="pm-invite-ghost" onClick={() => setDrawer("issue")}>
               + Vấn đề mới
             </button>
@@ -313,7 +331,44 @@ export function WorkspacePage() {
           </div>
         </header>
 
-        {room === "studio" && (
+        {room === "studio" && studioMode === "list" && (
+          <div className="m02-stage-scroll">
+            <div className="grid gap-2 max-w-[680px]">
+              {memberList.length === 0 ? (
+                <p className="text-xs text-[var(--text-secondary)]">Chưa có thành viên trong đề tài.</p>
+              ) : (
+                memberList.map((m) => {
+                  const memberTasks = (tasksQuery.data ?? []).filter(
+                    (t) => t.assignee_id === m.user_id && t.status !== "done" && t.status !== "cancelled"
+                  );
+                  const isSelected = activeMember?.user_id === m.user_id;
+                  return (
+                    <button
+                      key={m.user_id}
+                      type="button"
+                      className="m02-res-row text-left cursor-pointer"
+                      data-active={isSelected}
+                      onClick={() => {
+                        setSelectedMemberId(m.user_id);
+                        setInspTab("inspector");
+                      }}
+                    >
+                      <span>
+                        <strong className="block text-[13px]">{m.full_name}</strong>
+                        <small className="text-[11px] text-[var(--text-secondary)]">{roleLabel(m.role)}</small>
+                      </span>
+                      <span className="m02-scope-pill">
+                        {memberTasks.length > 0 ? `${memberTasks.length} việc đang mở` : "Sẵn sàng"}
+                      </span>
+                    </button>
+                  );
+                })
+              )}
+            </div>
+          </div>
+        )}
+
+        {room === "studio" && studioMode === "scene" && (
           <div className="m02-iso-viewport">
             {pendingReviewIssue && (
               <div className="m02-callout">
@@ -338,9 +393,9 @@ export function WorkspacePage() {
               </div>
             )}
 
-            {/* Composed Pre-rendered 2.5D Studio Scene (Kenney CC0 1.0) */}
+            {/* Composed Pre-rendered 2.5D Studio Scene (CC0 1.0 + Procedural Architecture) */}
             <div className="m02-scene-box" aria-label="Bản đồ 2.5D Studio nghiên cứu">
-              <img src={studioBaseImg} alt="Không gian Studio nghiên cứu 2.5D" className="m02-studio-base" />
+              <img src={studioBaseImg} alt="Không gian Studio nghiên cứu 2.5D" className="m02-studio-base" loading="lazy" />
 
               {memberList.slice(0, DESK_SLOTS.length).map((m, idx) => (
                 <img
@@ -349,6 +404,7 @@ export function WorkspacePage() {
                   alt=""
                   className="m02-studio-occupant"
                   data-selected={activeMember?.user_id === m.user_id}
+                  loading="lazy"
                 />
               ))}
 
@@ -358,13 +414,24 @@ export function WorkspacePage() {
                 onClick={() => setInspTab("output")}
                 title="Xem kết quả thảo luận (Output)"
               >
-                <span className="m02-desk-pill">Thảo luận · Output</span>
+                <span className="m02-desk-pill">
+                  {pendingReviewIssue && <span className="m02-status-dot" data-state="review" aria-hidden="true" />}
+                  Thảo luận · Output
+                </span>
               </button>
 
               {memberList.slice(0, DESK_SLOTS.length).map((m, idx) => {
                 const slot = DESK_SLOTS[idx];
                 const isSelected = activeMember?.user_id === m.user_id;
                 const shortName = m.full_name.split(" ").slice(-2).join(" ");
+                const memberTasks = (tasksQuery.data ?? []).filter(
+                  (t) => t.assignee_id === m.user_id && t.status !== "done" && t.status !== "cancelled"
+                );
+                const statusState = memberTasks.some((t) => t.status === "in_review" || t.status === "blocked")
+                  ? "review"
+                  : memberTasks.length > 0
+                    ? "active"
+                    : "idle";
                 return (
                   <button
                     key={m.user_id}
@@ -372,6 +439,7 @@ export function WorkspacePage() {
                     className="m02-desk-hotspot"
                     data-selected={isSelected}
                     style={{ left: slot.left, top: slot.top }}
+                    title={`${m.full_name} (${roleLabel(m.role)}) · ${memberTasks.length} việc đang mở`}
                     onClick={() => {
                       setSelectedMemberId(m.user_id);
                       setInspTab("inspector");
@@ -379,6 +447,7 @@ export function WorkspacePage() {
                   >
                     <span className="m02-hotspot-ring" aria-hidden="true" />
                     <span className="m02-desk-pill" data-role={m.role} data-stagger={idx % 2 === 1 ? "up" : "down"}>
+                      <span className="m02-status-dot" data-state={statusState} aria-hidden="true" />
                       {shortName} · {roleLabel(m.role)}
                     </span>
                   </button>

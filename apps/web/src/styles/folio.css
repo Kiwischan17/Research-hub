@@ -1082,6 +1082,18 @@
 .m02-meeting-hotspot .m02-desk-pill { opacity: 0.78; transition: opacity .16s ease, transform .16s ease; }
 .m02-meeting-hotspot:hover .m02-desk-pill { opacity: 1; transform: translateX(-50%) translateY(-2px); }
 
-.m02-desk-pill { position: absolute; left: 50%; bottom: -18%; transform: translateX(-50%); z-index: 5; white-space: nowrap; padding: 2px 7px; border-radius: 999px; background: var(--canvas); border: 1px solid var(--border-subtle); color: var(--text-primary); font-size: 9.5px; font-weight: 600; box-shadow: 0 3px 10px rgba(21, 21, 37, 0.09); }
+.m02-desk-pill { position: absolute; left: 50%; bottom: -18%; transform: translateX(-50%); z-index: 5; white-space: nowrap; padding: 2px 7px; border-radius: 999px; background: var(--canvas); border: 1px solid var(--border-subtle); color: var(--text-primary); font-size: 9.5px; font-weight: 600; box-shadow: 0 3px 10px rgba(21, 21, 37, 0.09); display: inline-flex; align-items: center; gap: 5px; }
 .m02-desk-pill[data-stagger="up"] { bottom: auto; top: -22%; }
 .m02-desk-hotspot[data-selected="true"] .m02-desk-pill { background: var(--action-primary); color: var(--action-on-primary); border-color: var(--action-primary); z-index: 6; }
+
+.m02-status-dot { width: 6px; height: 6px; border-radius: 999px; background: #94A3B8; flex-shrink: 0; }
+.m02-status-dot[data-state="active"] { background: #5DEA90; }
+.m02-status-dot[data-state="review"] { background: #E23D8B; }
+
+.m02-view-switch { display: inline-flex; padding: 2px; border-radius: 7px; background: var(--surface-muted); border: 1px solid var(--border-subtle); }
+.m02-view-switch button { border: none; background: transparent; padding: 4px 10px; border-radius: 5px; font-size: 11.5px; font-weight: 600; color: var(--text-secondary); cursor: pointer; }
+.m02-view-switch button[data-active="true"] { background: var(--canvas); color: var(--text-primary); box-shadow: 0 1px 2px rgba(21, 21, 37, 0.08); }
+
+@media (prefers-reduced-motion: reduce) {
+  .m02-studio-occupant, .m02-hotspot-ring, .m02-meeting-hotspot .m02-desk-pill, .m02-desk-group { transition: none; }
+}
