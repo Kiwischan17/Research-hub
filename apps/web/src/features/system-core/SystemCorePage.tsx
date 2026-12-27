@@ -1,4 +1,4 @@
-import { FormEvent, useState } from "react";
+import { FormEvent, useLayoutEffect, useRef, useState } from "react";
 import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { ProjectMember, ProjectSummary, researchApi } from "../../shared/api/client";
@@ -166,19 +166,88 @@ export function SystemCorePage() {
 
   const [graphFilter, setGraphFilter] = useState<"all" | "projects" | "tasks" | "library" | "workspace">("all");
   const activeFocusProject = currentProject ?? pinnedProjects[0] ?? projectList[0] ?? null;
+  const pq = activeFocusProject ? `?project=${encodeURIComponent(activeFocusProject.id)}` : "";
   const focusMembers = useQuery({
     queryKey: ["project-members", activeFocusProject?.id],
     queryFn: () => researchApi.listProjectMembers(activeFocusProject!.id),
     enabled: Boolean(activeFocusProject),
   });
 
+  const stageRef = useRef<HTMLElement>(null);
+  const nodeRefs = useRef<Record<string, HTMLElement | null>>({});
+  const setNodeRef = (key: string) => (el: HTMLElement | null) => {
+    nodeRefs.current[key] = el;
+  };
+  const [wires, setWires] = useState<{
+    w: number;
+    h: number;
+    edges: Array<{ id: string; d: string; color: string; dashed?: boolean; x1: number; y1: number; x2: number; y2: number }>;
+  }>({ w: 900, h: 520, edges: [] });
+
+  useLayoutEffect(() => {
+    const stage = stageRef.current;
+    if (!stage) return;
+
+    const computeWires = () => {
+      const sr = stage.getBoundingClientRect();
+      if (sr.width < 10 || sr.height < 10) return;
+
+      const box = (k: string) => {
+        const el = nodeRefs.current[k];
+        if (!el) return null;
+        const r = el.getBoundingClientRect();
+        return {
+          l: r.left - sr.left,
+          r: r.right - sr.left,
+          t: r.top - sr.top,
+          b: r.bottom - sr.top,
+          cx: (r.left + r.right) / 2 - sr.left,
+          cy: (r.top + r.bottom) / 2 - sr.top,
+        };
+      };
+
+      const lib = box("lib");
+      const cal = box("cal");
+      const inbox = box("inbox");
+      const spark = box("spark");
+      const cluster = box("cluster");
+      const task1 = box("task1");
+      const task2 = box("task2");
+
+      const next: typeof wires.edges = [];
+      const hCurve = (id: string, x1: number, y1: number, x2: number, y2: number, color: string, dashed = false) => {
+        const dx = (x2 - x1) * 0.5;
+        next.push({ id, d: `M ${x1} ${y1} C ${x1 + dx} ${y1}, ${x2 - dx} ${y2}, ${x2} ${y2}`, color, dashed, x1, y1, x2, y2 });
+      };
+      const vCurve = (id: string, x1: number, y1: number, x2: number, y2: number, color: string, dashed = false) => {
+        const dy = (y2 - y1) * 0.52;
+        next.push({ id, d: `M ${x1} ${y1} C ${x1} ${y1 + dy}, ${x2} ${y2 - dy}, ${x2} ${y2}`, color, dashed, x1, y1, x2, y2 });
+      };
+
+      if (lib && cal) hCurve("lib-cal", lib.r, lib.cy, cal.l, cal.cy, "rgba(21,21,37,0.22)", true);
+      if (lib && spark) vCurve("lib-spark", lib.cx, lib.b, spark.cx, spark.t, "#2A28AD");
+      if (spark && cluster) hCurve("spark-cluster", spark.r, spark.cy, cluster.l, cluster.cy, "#2A28AD");
+      if (cluster && inbox) vCurve("cluster-inbox", cluster.cx, cluster.t, inbox.cx, inbox.b, "#2A28AD");
+      if (spark && task1) vCurve("spark-task1", spark.cx, spark.b, task1.cx, task1.t, "#E23D8B");
+      if (task1 && task2) hCurve("task1-task2", task1.r, task1.cy, task2.l, task2.cy, "#2A28AD");
+      if (task2 && cluster) vCurve("task2-cluster", task2.cx, task2.t, cluster.cx, cluster.b, "rgba(42,40,173,0.45)");
+
+      setWires({ w: sr.width, h: sr.height, edges: next });
+    };
+
+    computeWires();
+    const ro = new ResizeObserver(computeWires);
+    ro.observe(stage);
+    return () => ro.disconnect();
+  }, [activeFocusProject?.id, tasksToday.length, tasksUpcoming.length, recentNotifications.length, projectList.length]);
+
   const MODULE_PILLS = [
     { key: "all", label: "Tất cả", to: null },
     { key: "projects", label: "Đề tài", to: null },
-    { key: "tasks", label: "Nhiệm vụ", to: "/tasks" },
-    { key: "library", label: "Thư viện", to: "/library" },
-    { key: "workspace", label: "Tài nguyên", to: "/workspace" },
-    { key: "calendar", label: "Lịch họp", to: "/calendar" },
+    { key: "tasks", label: "Nhiệm vụ", to: `/tasks${pq}` },
+    { key: "library", label: "Thư viện", to: `/library${pq}` },
+    { key: "workspace", label: "Tài nguyên", to: `/workspace${pq}` },
+    { key: "calendar", label: "Lịch họp", to: `/calendar${pq}` },
     { key: "notifications", label: "Hộp thư", to: "/notifications" },
   ] as const;
 
@@ -262,6 +331,23 @@ export function SystemCorePage() {
             <h1 className="ehr-focus-title">
               {activeFocusProject ? activeFocusProject.title : "Không gian Nghiên cứu"}
             </h1>
+            {projectList.length > 1 && (
+              <select
+                aria-label="Chuyển đề tài tiêu điểm"
+                value={activeFocusProject?.id ?? ""}
+                onChange={(e) => {
+                  const found = projectList.find((p) => p.id === e.target.value) ?? null;
+                  setSelectedProject(found);
+                }}
+                className="ehr-focus-select"
+              >
+                {projectList.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.title}
+                  </option>
+                ))}
+              </select>
+            )}
             <div className="ehr-focus-meta">
               <span>{projectList.length} đề tài · {openTasks.length} việc mở</span>
             </div>
@@ -304,7 +390,7 @@ export function SystemCorePage() {
           </div>
 
           {/* Pop-out Electric Navy Quick Card */}
-          <Link to="/workspace" className="ehr-blue-note-card">
+          <Link to={`/workspace${pq}`} className="ehr-blue-note-card">
             <div className="flex items-center justify-between">
               <span className="ehr-blue-icon"><MaterialIcon name="workspace" size={14} /></span>
               <span className="ehr-blue-plus"><MaterialIcon name="diagonal" size={13} /></span>
@@ -317,50 +403,29 @@ export function SystemCorePage() {
         </aside>
 
         {/* Center: Connected S-Curve Node-Graph Canvas */}
-        <section className="ehr-graph-stage" aria-label="Bản đồ liên kết nghiên cứu">
-          {/* Continuous S-Curve SVG Wires */}
-          <svg className="ehr-wires-svg" viewBox="0 0 900 520" preserveAspectRatio="none" aria-hidden="true">
-            {/* Wire 1: Top-left project -> Sparkline -> Top-right cluster */}
-            <path
-              d="M 160 64 C 240 64, 230 148, 315 148 C 430 148, 490 66, 610 66"
-              fill="none"
-              stroke="#2A28AD"
-              strokeWidth="1.6"
-            />
-            {/* Wire 2: Left -> Mid lower task -> Focal Cluster */}
-            <path
-              d="M 120 265 C 210 265, 220 320, 340 320 C 440 320, 470 215, 560 215"
-              fill="none"
-              stroke="#2A28AD"
-              strokeWidth="1.6"
-            />
-            {/* Wire 3: Subtle secondary grey branches */}
-            <path
-              d="M 280 56 C 360 56, 370 112, 470 112"
-              fill="none"
-              stroke="rgba(21,21,37,0.18)"
-              strokeWidth="1.25"
-            />
-            <path
-              d="M 410 385 C 520 385, 580 340, 680 340 C 770 340, 790 250, 760 190"
-              fill="none"
-              stroke="#2A28AD"
-              strokeWidth="1.4"
-              strokeOpacity="0.65"
-            />
-            {/* Connection Dots */}
-            <circle cx="160" cy="64" r="4" fill="#2A28AD" />
-            <circle cx="315" cy="148" r="4" fill="#5DEA90" stroke="#151525" strokeWidth="1.2" />
-            <circle cx="610" cy="66" r="4" fill="#2A28AD" />
-            <circle cx="340" cy="320" r="4" fill="#E23D8B" />
-            <circle cx="560" cy="215" r="4" fill="#5DEA90" stroke="#151525" strokeWidth="1.2" />
+        <section ref={stageRef} className="ehr-graph-stage" aria-label="Bản đồ liên kết nghiên cứu">
+          {/* Dynamic DOM-Measured S-Curve SVG Wires */}
+          <svg className="ehr-wires-svg" viewBox={`0 0 ${wires.w} ${wires.h}`} aria-hidden="true">
+            {wires.edges.map((edge) => (
+              <g key={edge.id}>
+                <path
+                  d={edge.d}
+                  fill="none"
+                  stroke={edge.color}
+                  strokeWidth={edge.dashed ? "1.25" : "1.65"}
+                  strokeDasharray={edge.dashed ? "4 4" : undefined}
+                />
+                <circle cx={edge.x1} cy={edge.y1} r="3.5" fill={edge.color} />
+                <circle cx={edge.x2} cy={edge.y2} r="3.8" fill="#5DEA90" stroke="#151525" strokeWidth="1.2" />
+              </g>
+            ))}
           </svg>
 
           {/* Staggered Graph Nodes */}
           <div className="ehr-nodes-grid">
             {/* Row 1 */}
-            <div className="ehr-slot-a1">
-              <Link to="/library" className="ehr-pill-node">
+            <div className="ehr-slot-a1" data-dimmed={graphFilter === "projects"}>
+              <Link ref={setNodeRef("lib")} to={`/library${pq}`} className="ehr-pill-node">
                 <span className="ehr-node-badge ehr-badge-soft"><MaterialIcon name="library" size={14} /></span>
                 <div className="min-w-0">
                   <div className="text-xs font-semibold truncate">Thư viện DOI</div>
@@ -370,8 +435,8 @@ export function SystemCorePage() {
               </Link>
             </div>
 
-            <div className="ehr-slot-a2">
-              <Link to="/calendar" className="ehr-pill-node">
+            <div className="ehr-slot-a2" data-dimmed={graphFilter === "projects"}>
+              <Link ref={setNodeRef("cal")} to={`/calendar${pq}`} className="ehr-pill-node">
                 <span className="ehr-node-badge ehr-badge-soft"><MaterialIcon name="calendar" size={14} /></span>
                 <div className="min-w-0">
                   <div className="text-xs font-semibold truncate">
@@ -385,8 +450,8 @@ export function SystemCorePage() {
               </Link>
             </div>
 
-            <div className="ehr-slot-a3">
-              <Link to="/notifications" className="ehr-pill-node ehr-pill-blue-icon">
+            <div className="ehr-slot-a3" data-dimmed={graphFilter === "projects"}>
+              <Link ref={setNodeRef("inbox")} to="/notifications" className="ehr-pill-node ehr-pill-blue-icon">
                 <span className="ehr-node-badge ehr-badge-navy"><MaterialIcon name="notifications" size={14} /></span>
                 <div className="min-w-0">
                   <div className="text-xs font-semibold truncate">
@@ -401,8 +466,8 @@ export function SystemCorePage() {
             </div>
 
             {/* Row 2: Sparkline Node + Focal Electric Navy Cluster */}
-            <div className="ehr-slot-b1">
-              <Link to="/tasks" className="ehr-spark-node">
+            <div className="ehr-slot-b1" data-dimmed={graphFilter === "projects"}>
+              <Link ref={setNodeRef("spark")} to={`/tasks${pq}`} className="ehr-spark-node">
                 <div className="ehr-spark-head">
                   <span className="ehr-node-badge ehr-badge-navy"><MaterialIcon name="tasks" size={14} /></span>
                   <div className="min-w-0 flex-1">
@@ -427,11 +492,11 @@ export function SystemCorePage() {
             </div>
 
             <div className="ehr-slot-b2">
-              <div className="ehr-focal-cluster">
+              <div ref={setNodeRef("cluster")} className="ehr-focal-cluster">
                 <div className="ehr-cluster-blue">
                   <div className="flex items-center justify-between">
                     <span className="ehr-cluster-chip">{projectList.length} đề tài</span>
-                    <Link to="/workspace" className="ehr-cluster-arrow" title="Mở Workspace">
+                    <Link to={`/workspace${pq}`} className="ehr-cluster-arrow" title="Mở Workspace">
                       <MaterialIcon name="diagonal" size={14} />
                     </Link>
                   </div>
@@ -442,15 +507,15 @@ export function SystemCorePage() {
                     {tasksToday.length} việc hôm nay · {tasksUpcoming.length} sắp tới
                   </p>
                   <div className="ehr-cluster-icons">
-                    <Link to="/library" title="Thư viện"><MaterialIcon name="library" size={14} /></Link>
-                    <Link to="/workspace" title="Tài nguyên"><MaterialIcon name="workspace" size={14} /></Link>
-                    <Link to="/tasks" title="Nhiệm vụ"><MaterialIcon name="tasks" size={14} /></Link>
+                    <Link to={`/library${pq}`} title="Thư viện"><MaterialIcon name="library" size={14} /></Link>
+                    <Link to={`/workspace${pq}`} title="Tài nguyên"><MaterialIcon name="workspace" size={14} /></Link>
+                    <Link to={`/tasks${pq}`} title="Nhiệm vụ"><MaterialIcon name="tasks" size={14} /></Link>
                   </div>
                 </div>
 
                 {/* Layered Floating Dark Metric Sub-cards */}
                 <div className="ehr-cluster-stack">
-                  <Link to="/tasks" className="ehr-mini-dark-card">
+                  <Link to={`/tasks${pq}`} className="ehr-mini-dark-card">
                     <div className="flex justify-between items-center text-[10px] opacity-75">
                       <span>Hôm nay</span>
                       <MaterialIcon name="diagonal" size={12} />
@@ -458,7 +523,7 @@ export function SystemCorePage() {
                     <strong className="text-2xl font-semibold tabular-nums">{tasksToday.length}</strong>
                     <span className="text-[10px] opacity-80">Việc đến hạn</span>
                   </Link>
-                  <Link to="/calendar" className="ehr-mini-dark-card ehr-mini-dark-tilt">
+                  <Link to={`/calendar${pq}`} className="ehr-mini-dark-card ehr-mini-dark-tilt">
                     <div className="flex justify-between items-center text-[10px] opacity-75">
                       <span>7 ngày</span>
                       <MaterialIcon name="diagonal" size={12} />
@@ -471,9 +536,10 @@ export function SystemCorePage() {
             </div>
 
             {/* Row 3: Task & Milestone Nodes */}
-            <div className="ehr-slot-c1">
+            <div className="ehr-slot-c1" data-dimmed={graphFilter === "projects"}>
               <Link
-                to={primaryTask ? `/tasks?project=${encodeURIComponent(primaryTask.project_id)}` : "/tasks"}
+                ref={setNodeRef("task1")}
+                to={primaryTask ? `/tasks?project=${encodeURIComponent(primaryTask.project_id)}` : `/tasks${pq}`}
                 className="ehr-pill-node ehr-pill-blue-icon"
               >
                 <span className="ehr-node-badge ehr-badge-navy"><MaterialIcon name="tasks" size={14} /></span>
@@ -488,9 +554,10 @@ export function SystemCorePage() {
               </Link>
             </div>
 
-            <div className="ehr-slot-c2">
+            <div className="ehr-slot-c2" data-dimmed={graphFilter === "projects"}>
               <Link
-                to={secondaryTask ? `/tasks?project=${encodeURIComponent(secondaryTask.project_id)}` : "/tasks"}
+                ref={setNodeRef("task2")}
+                to={secondaryTask ? `/tasks?project=${encodeURIComponent(secondaryTask.project_id)}` : `/tasks${pq}`}
                 className="ehr-pill-node ehr-pill-blue-icon"
               >
                 <span className="ehr-node-badge ehr-badge-mint"><MaterialIcon name="check" size={14} /></span>
