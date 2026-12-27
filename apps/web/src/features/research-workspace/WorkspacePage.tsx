@@ -3,28 +3,19 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ResourceItem, researchApi } from "../../shared/api/client";
 import { SlideDrawer, StatusPill } from "../../shared/ui/EditorialPrimitives";
 import { MaterialIcon } from "../../shared/ui/MaterialIcon";
-import bookcaseImg from "../../assets/studio/bookcaseOpen.png";
-import chairDeskImg from "../../assets/studio/chairDesk.png";
-import charFemaleA from "../../assets/studio/character-female-a.png";
-import charFemaleC from "../../assets/studio/character-female-c.png";
-import charMaleA from "../../assets/studio/character-male-a.png";
-import charMaleC from "../../assets/studio/character-male-c.png";
-import computerScreenImg from "../../assets/studio/computerScreen.png";
-import deskImg from "../../assets/studio/desk.png";
-import laptopImg from "../../assets/studio/laptop.png";
-import loungeSofaImg from "../../assets/studio/loungeSofa.png";
-import pottedPlantImg from "../../assets/studio/pottedPlant.png";
-import tableRoundImg from "../../assets/studio/tableRound.png";
+import studioBaseImg from "../../assets/studio/studio-base.png";
+import occupant0Img from "../../assets/studio/occupant-0.png";
+import occupant1Img from "../../assets/studio/occupant-1.png";
+import occupant2Img from "../../assets/studio/occupant-2.png";
+import occupant3Img from "../../assets/studio/occupant-3.png";
 
-const CHAR_SPRITES = [charFemaleA, charMaleA, charFemaleC, charMaleC];
+const OCCUPANT_IMGS = [occupant0Img, occupant1Img, occupant2Img, occupant3Img];
 
 const DESK_SLOTS = [
-  { left: "34%", top: "24%", z: 20 },
-  { left: "53%", top: "36%", z: 30 },
-  { left: "21%", top: "42%", z: 32 },
-  { left: "58%", top: "18%", z: 18 },
-  { left: "16%", top: "26%", z: 16 },
-  { left: "41%", top: "54%", z: 40 },
+  { left: "50.51%", top: "39.93%" },
+  { left: "62.19%", top: "48.60%" },
+  { left: "40.86%", top: "47.10%" },
+  { left: "52.54%", top: "55.77%" },
 ];
 
 const SCOPE_LABELS: Record<ResourceItem["share_scope"], string> = {
@@ -347,43 +338,31 @@ export function WorkspacePage() {
               </div>
             )}
 
-            {/* Layered Pre-rendered 2.5D Studio Scene (Kenney CC0 Assets) */}
+            {/* Composed Pre-rendered 2.5D Studio Scene (Kenney CC0 1.0) */}
             <div className="m02-scene-box" aria-label="Bản đồ 2.5D Studio nghiên cứu">
-              {/* Layer 1: Raised Architectural Floor Platform */}
-              <svg className="m02-floor-svg" viewBox="0 0 820 500" fill="none" aria-hidden="true">
-                <defs>
-                  <filter id="m02FloorShadow" x="-10%" y="-10%" width="120%" height="130%">
-                    <feDropShadow dx="0" dy="14" stdDeviation="16" floodColor="#151525" floodOpacity="0.09" />
-                  </filter>
-                </defs>
-                <g filter="url(#m02FloorShadow)">
-                  <path d="M410 72 L770 252 L410 432 L50 252 Z" fill="var(--canvas)" stroke="var(--border-subtle)" strokeWidth="1.5" />
-                  <path d="M50 252 L410 432 L410 450 L50 270 Z" fill="var(--border-subtle)" />
-                  <path d="M770 252 L410 432 L410 450 L770 270 Z" fill="var(--surface-muted)" />
-                  <path d="M230 162 L590 342 M320 117 L680 297 M140 207 L500 387" stroke="var(--border-subtle)" strokeWidth="0.9" opacity="0.55" />
-                  <path d="M590 162 L230 342 M500 117 L140 297 M680 207 L320 387" stroke="var(--border-subtle)" strokeWidth="0.9" opacity="0.55" />
-                </g>
-              </svg>
+              <img src={studioBaseImg} alt="Không gian Studio nghiên cứu 2.5D" className="m02-studio-base" />
 
-              {/* Layer 2: Pre-rendered Architecture & Environment Props */}
-              <img src={bookcaseImg} alt="" className="m02-prop" style={{ left: "42%", top: "10%", width: "12%", zIndex: 10 }} />
+              {memberList.slice(0, DESK_SLOTS.length).map((m, idx) => (
+                <img
+                  key={`occ-${m.user_id}`}
+                  src={OCCUPANT_IMGS[idx]}
+                  alt=""
+                  className="m02-studio-occupant"
+                  data-selected={activeMember?.user_id === m.user_id}
+                />
+              ))}
+
               <button
                 type="button"
-                className="m02-prop-btn"
-                style={{ left: "16%", top: "48%", width: "12%", zIndex: 35 }}
+                className="m02-meeting-hotspot"
                 onClick={() => setInspTab("output")}
                 title="Xem kết quả thảo luận (Output)"
               >
-                <img src={tableRoundImg} alt="Bàn thảo luận" className="w-full h-auto" />
+                <span className="m02-desk-pill">Thảo luận · Output</span>
               </button>
-              <img src={loungeSofaImg} alt="" className="m02-prop" style={{ left: "58%", top: "55%", width: "15%", zIndex: 45 }} />
-              <img src={pottedPlantImg} alt="" className="m02-prop" style={{ left: "38%", top: "67%", width: "8%", zIndex: 50 }} />
-              <img src={pottedPlantImg} alt="" className="m02-prop" style={{ left: "73%", top: "36%", width: "7.5%", zIndex: 25 }} />
 
-              {/* Layer 3: Member Desks (1:1 mapped to real project members) */}
               {memberList.slice(0, DESK_SLOTS.length).map((m, idx) => {
                 const slot = DESK_SLOTS[idx];
-                const charImg = CHAR_SPRITES[idx % CHAR_SPRITES.length];
                 const isSelected = activeMember?.user_id === m.user_id;
                 const shortName = m.full_name.split(" ").slice(-2).join(" ");
                 return (
@@ -392,16 +371,13 @@ export function WorkspacePage() {
                     type="button"
                     className="m02-desk-hotspot"
                     data-selected={isSelected}
-                    style={{ left: slot.left, top: slot.top, zIndex: slot.z }}
+                    style={{ left: slot.left, top: slot.top }}
                     onClick={() => {
                       setSelectedMemberId(m.user_id);
                       setInspTab("inspector");
                     }}
                   >
-                    <img src={chairDeskImg} alt="" className="m02-sprite-chair" />
-                    <img src={deskImg} alt="" className="m02-sprite-desk" />
-                    <img src={idx % 2 === 0 ? computerScreenImg : laptopImg} alt="" className="m02-sprite-screen" />
-                    <img src={charImg} alt={m.full_name} className="m02-sprite-char" />
+                    <span className="m02-hotspot-ring" aria-hidden="true" />
                     <span className="m02-desk-pill" data-role={m.role}>
                       {shortName} · {roleLabel(m.role)}
                     </span>

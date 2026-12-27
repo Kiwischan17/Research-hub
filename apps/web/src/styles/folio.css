@@ -1067,19 +1067,20 @@
   .m02-callout { position: static; width: 100%; margin-bottom: 12px; }
 }
 
-/* Pre-rendered Kenney 2.5D Sprite Scene Layers */
-.m02-scene-box { position: relative; width: 100%; max-width: 780px; aspect-ratio: 820 / 500; user-select: none; }
-.m02-floor-svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 1; }
-.m02-prop { position: absolute; height: auto; pointer-events: none; }
-.m02-prop-btn { position: absolute; border: none; background: transparent; padding: 0; cursor: pointer; transition: transform .18s ease; }
-.m02-prop-btn:hover { transform: translateY(-3px); }
+/* Pre-rendered Kenney 2.5D Composed Studio Scene */
+.m02-scene-box { position: relative; width: 100%; max-width: 860px; aspect-ratio: 1600 / 1000; user-select: none; }
+.m02-studio-base { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; pointer-events: none; z-index: 1; filter: drop-shadow(0 18px 34px rgba(21, 21, 37, 0.08)); }
+.m02-studio-occupant { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; pointer-events: none; z-index: 2; transition: filter .18s ease; }
+.m02-studio-occupant[data-selected="true"] { filter: drop-shadow(0 4px 10px rgba(42, 40, 173, 0.25)); }
 
-.m02-desk-hotspot { position: absolute; width: 18%; aspect-ratio: 1 / 1; border: none; background: transparent; padding: 0; cursor: pointer; transition: transform .18s ease, filter .18s ease; }
-.m02-desk-hotspot:hover { transform: translateY(-3px); filter: drop-shadow(0 8px 14px rgba(42, 40, 173, 0.16)); }
-.m02-desk-hotspot[data-selected="true"] { filter: drop-shadow(0 0 0 #2A28AD) drop-shadow(0 10px 18px rgba(42, 40, 173, 0.24)); }
-.m02-sprite-desk { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; pointer-events: none; z-index: 2; }
-.m02-sprite-chair { position: absolute; left: 28%; top: 18%; width: 52%; height: auto; pointer-events: none; z-index: 1; }
-.m02-sprite-screen { position: absolute; left: 34%; top: -4%; width: 34%; height: auto; pointer-events: none; z-index: 3; }
-.m02-sprite-char { position: absolute; left: 10%; top: -22%; width: 54%; height: auto; pointer-events: none; z-index: 4; }
-.m02-desk-pill { position: absolute; left: 50%; bottom: -8%; transform: translateX(-50%); z-index: 5; white-space: nowrap; padding: 2px 8px; border-radius: 999px; background: var(--canvas); border: 1px solid var(--border-subtle); color: var(--text-primary); font-size: 10px; font-weight: 600; box-shadow: 0 2px 8px rgba(21, 21, 37, 0.08); }
+.m02-desk-hotspot { position: absolute; transform: translate(-50%, -50%); width: 14%; aspect-ratio: 1 / 1; border: none; background: transparent; padding: 0; cursor: pointer; z-index: 4; }
+.m02-hotspot-ring { position: absolute; inset: 12%; border-radius: 999px; border: 2px dashed transparent; transition: border-color .18s ease, background .18s ease; }
+.m02-desk-hotspot:hover .m02-hotspot-ring { border-color: rgba(42, 40, 173, 0.45); background: rgba(42, 40, 173, 0.06); }
+.m02-desk-hotspot[data-selected="true"] .m02-hotspot-ring { border-color: #2A28AD; border-style: solid; background: rgba(42, 40, 173, 0.10); }
+
+.m02-meeting-hotspot { position: absolute; left: 26%; top: 47%; transform: translate(-50%, -50%); width: 12%; aspect-ratio: 1 / 1; border: none; background: transparent; padding: 0; cursor: pointer; z-index: 3; }
+.m02-meeting-hotspot .m02-desk-pill { opacity: 0.78; transition: opacity .16s ease, transform .16s ease; }
+.m02-meeting-hotspot:hover .m02-desk-pill { opacity: 1; transform: translateX(-50%) translateY(-2px); }
+
+.m02-desk-pill { position: absolute; left: 50%; bottom: -6%; transform: translateX(-50%); z-index: 5; white-space: nowrap; padding: 3px 9px; border-radius: 999px; background: var(--canvas); border: 1px solid var(--border-subtle); color: var(--text-primary); font-size: 10.5px; font-weight: 600; box-shadow: 0 3px 10px rgba(21, 21, 37, 0.09); }
 .m02-desk-hotspot[data-selected="true"] .m02-desk-pill { background: var(--action-primary); color: var(--action-on-primary); border-color: var(--action-primary); }
