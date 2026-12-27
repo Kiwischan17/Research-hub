@@ -1,5 +1,5 @@
 /* ResearchOS — The Living Editorial. Scoped to shell, login and My Space. */
-:root { --folio-rule: #15152529; --folio-wash: #edf4f2; --folio-accent: #2A28AD; --folio-reading: #F6FBFA; }
+:root { --folio-rule: var(--border-subtle); --folio-wash: var(--surface-muted); --folio-accent: var(--action-primary); --folio-reading: var(--canvas); }
 [data-theme="dark"] { --folio-rule: #F6FBFA30; --folio-wash: #222174; --folio-accent: #5DEA90; --folio-reading: #151525; }
 [data-atmosphere="cozy"] { --surface: #FBF09E; --surface-elevated: #F6FBFA; --surface-tint: #f5eab2; --folio-wash: #fbf0c0; --folio-accent: #45214D; --action: #45214D; }
 [data-atmosphere="energy"] { --folio-wash: #e1e1fa; --folio-accent: #2A28AD; }
