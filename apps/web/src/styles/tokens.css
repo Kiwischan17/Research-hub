@@ -6,7 +6,9 @@
   --font-mono: "IBM Plex Mono", Consolas, monospace;
 }
 
-:root {
+:root,
+[data-theme="soft-matte"] {
+  color-scheme: light;
   /* Phase 03 v1.0 Official Brand Tokens — Electric Poetry 2.0 */
   --brand-electric-navy: #2A28AD;
   --brand-digital-mint: #5DEA90;
@@ -18,42 +20,94 @@
   --brand-deep-ink: #151525;
 
   --font-display: "Cormorant Garamond", Georgia, serif;
-  --font-technical: "Be Vietnam Pro", Arial, sans-serif;
+  --font-technical: "IBM Plex Mono", Consolas, monospace;
   --font-functional: "Be Vietnam Pro", Arial, sans-serif;
 
-  --surface: var(--brand-vapour);
-  --surface-elevated: #FFFFFF;
-  --surface-tint: #EDF4F2;
-  --text: var(--brand-deep-ink);
-  --text-muted: #565672;
-  --border: #151525;
-  --border-subtle: #DCE5E3;
-  --action: var(--brand-electric-navy);
-  --on-action: var(--brand-vapour);
+  /* Soft Matte Semantic Tokens */
+  --canvas: #F6FBFA;
+  --surface-panel: #FFFFFF;
+  --surface-muted: #F0F1F3;
+  --text-primary: #151525;
+  --text-secondary: #606773;
+  --border-subtle: #E4E7EB;
+  --border-input: #858B96;
+  --grid-dot: #D7DCE1;
+  --action-primary: #2A28AD;
+  --action-primary-hover: #222174;
+  --action-on-primary: #FFFFFF;
 
-  /* Semantic Pastel Tints (Restrained Editorial Accents) */
-  --pill-navy-bg: rgba(42, 40, 173, 0.10);
-  --pill-navy-fg: #222174;
-  --pill-mint-bg: rgba(93, 234, 144, 0.20);
-  --pill-mint-fg: #0F5132;
-  --pill-pink-bg: rgba(226, 61, 139, 0.12);
-  --pill-pink-fg: #A61E5C;
-  --pill-amber-bg: rgba(251, 240, 158, 0.55);
-  --pill-amber-fg: #5C4808;
-  --pill-neutral-bg: rgba(21, 21, 37, 0.06);
-  --pill-neutral-fg: #44445E;
+  /* Node & Stream Semantic Tokens */
+  --task-fill: #E9E8F7;
+  --task-line: #9694D2;
+  --task-text: #222174;
+  --data-fill: #E4F5EA;
+  --data-line: #8DC8A4;
+  --data-text: #21543D;
+  --review-fill: #F8E5EF;
+  --review-line: #D89BB8;
+  --review-text: #7A204C;
+  --paper-fill: #FAF6DD;
+  --paper-line: #C6BA79;
+  --paper-text: #594A17;
+
+  /* Legacy Aliases for Shared Components & M01–M05 */
+  --surface: var(--canvas);
+  --surface-elevated: var(--surface-panel);
+  --surface-tint: var(--surface-muted);
+  --text: var(--text-primary);
+  --text-muted: var(--text-secondary);
+  --border: var(--border-input);
+  --action: var(--action-primary);
+  --on-action: var(--action-on-primary);
+
+  /* Semantic Pastel Tints */
+  --pill-navy-bg: var(--task-fill);
+  --pill-navy-fg: var(--task-text);
+  --pill-mint-bg: var(--data-fill);
+  --pill-mint-fg: var(--data-text);
+  --pill-pink-bg: var(--review-fill);
+  --pill-pink-fg: var(--review-text);
+  --pill-amber-bg: var(--paper-fill);
+  --pill-amber-fg: var(--paper-text);
+  --pill-neutral-bg: var(--surface-muted);
+  --pill-neutral-fg: var(--text-secondary);
 }
 
 [data-theme="dark"] {
-  --surface: #151525;
-  --surface-elevated: #1B1B2E;
-  --surface-tint: #222238;
-  --text: #F6FBFA;
-  --text-muted: #9D9DB8;
-  --border: rgba(246, 251, 250, 0.22);
+  color-scheme: dark;
+  --canvas: #11101C;
+  --surface-panel: #181728;
+  --surface-muted: #222238;
+  --text-primary: #F6FBFA;
+  --text-secondary: #9D9DB8;
   --border-subtle: rgba(246, 251, 250, 0.12);
-  --action: #5DEA90;
-  --on-action: #151525;
+  --border-input: rgba(246, 251, 250, 0.24);
+  --grid-dot: rgba(246, 251, 250, 0.09);
+  --action-primary: #C084FC;
+  --action-primary-hover: #A855F7;
+  --action-on-primary: #11101C;
+
+  --task-fill: #1D1B35;
+  --task-line: #A78BFA;
+  --task-text: #E9D5FF;
+  --data-fill: #132A24;
+  --data-line: #5DEA90;
+  --data-text: #6EE7A0;
+  --review-fill: #2E1729;
+  --review-line: #E23D8B;
+  --review-text: #F9A8D4;
+  --paper-fill: #292519;
+  --paper-line: #FBF09E;
+  --paper-text: #FBF09E;
+
+  --surface: var(--canvas);
+  --surface-elevated: var(--surface-panel);
+  --surface-tint: var(--surface-muted);
+  --text: var(--text-primary);
+  --text-muted: var(--text-secondary);
+  --border: var(--border-input);
+  --action: var(--action-primary);
+  --on-action: var(--action-on-primary);
 
   --pill-navy-bg: rgba(129, 140, 248, 0.16);
   --pill-navy-fg: #C7D2FE;

@@ -1,8 +1,7 @@
-import { FormEvent, useLayoutEffect, useRef, useState } from "react";
+import { FormEvent, useState } from "react";
 import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link, useNavigate } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 import { ProjectMember, ProjectSummary, researchApi } from "../../shared/api/client";
-import { DEMO_EVENTS, DEMO_MEMBERS, DEMO_PROJECTS, DEMO_RESOURCES, DEMO_TASKS, DEMO_WORKSPACES } from "../../shared/api/demoData";
 import { MaterialIcon } from "../../shared/ui/MaterialIcon";
 
 type ProjectTab = "projects" | "members" | "resources" | "meetings";
@@ -18,18 +17,7 @@ export function ProjectsPage() {
   const [tab, setTab] = useState<ProjectTab>("projects");
   const [modal, setModal] = useState<ActiveModal>(null);
   const [inviteTab, setInviteTab] = useState<"email" | "link">("email");
-  const [demoMode, setDemoMode] = useState(() => localStorage.getItem("ros-demo-mode") === "1");
   const [feedback, setFeedback] = useState<string | null>(null);
-
-  function toggleDemoMode() {
-    setDemoMode((prev) => {
-      const next = !prev;
-      localStorage.setItem("ros-demo-mode", next ? "1" : "0");
-      setSelectedWsId("all");
-      setSelectedProjectId(null);
-      return next;
-    });
-  }
 
   // Forms
   const [wsName, setWsName] = useState("");
@@ -45,8 +33,8 @@ export function ProjectsPage() {
   const workspaces = useQuery({ queryKey: ["workspaces"], queryFn: researchApi.listWorkspaces, retry: false });
   const projects = useQuery({ queryKey: ["projects"], queryFn: () => researchApi.listProjects(), retry: false });
 
-  const wsList = demoMode ? DEMO_WORKSPACES : workspaces.data ?? [];
-  const projectList = demoMode ? DEMO_PROJECTS : projects.data ?? [];
+  const wsList = workspaces.data ?? [];
+  const projectList = projects.data ?? [];
 
   const activeWsId = selectedWsId === "all" ? (wsList[0]?.id ?? "standalone") : selectedWsId;
   const activeWs = wsList.find((w) => w.id === activeWsId) ?? null;
@@ -61,26 +49,26 @@ export function ProjectsPage() {
   const activeProject: ProjectSummary | null =
     projectList.find((p) => p.id === selectedProjectId) ?? scopedProjects[0] ?? projectList[0] ?? null;
   const activeId = activeProject?.id ?? "";
-  const pq = activeId && !demoMode ? `?project=${activeId}` : "";
+  const pq = activeId ? `?project=${activeId}` : "";
 
   const membersQuery = useQuery({
     queryKey: ["project-members", activeId],
     queryFn: () => researchApi.listProjectMembers(activeId),
-    enabled: Boolean(activeId) && !demoMode,
+    enabled: Boolean(activeId),
     retry: false,
   });
 
   const resourcesQuery = useQuery({
     queryKey: ["resources", activeId],
     queryFn: () => researchApi.listResources(activeId),
-    enabled: Boolean(activeId) && !demoMode,
+    enabled: Boolean(activeId),
     retry: false,
   });
 
   const eventsQuery = useQuery({
     queryKey: ["events", activeId],
     queryFn: () => researchApi.listEvents(activeId),
-    enabled: Boolean(activeId) && !demoMode,
+    enabled: Boolean(activeId),
     retry: false,
   });
 
@@ -88,7 +76,6 @@ export function ProjectsPage() {
     queries: scopedProjects.slice(0, 6).map((p) => ({
       queryKey: ["tasks", p.id],
       queryFn: () => researchApi.listTasks(p.id),
-      enabled: !demoMode,
       retry: false,
     })),
   });
@@ -165,13 +152,13 @@ export function ProjectsPage() {
     inviteMut.mutate({ projectId: targetId, email: memberEmail.trim(), role: memberRole });
   }
 
-  const members = demoMode ? DEMO_MEMBERS : membersQuery.data ?? [];
-  const resources = demoMode ? DEMO_RESOURCES : resourcesQuery.data ?? [];
-  const events = demoMode ? DEMO_EVENTS : eventsQuery.data ?? [];
+  const members = membersQuery.data ?? [];
+  const resources = resourcesQuery.data ?? [];
+  const events = eventsQuery.data ?? [];
   const pendingTasks = scopedProjects
     .slice(0, 6)
     .flatMap((p, idx) =>
-      (demoMode ? (DEMO_TASKS[p.id] ?? []) : (taskQueries[idx]?.data ?? []))
+      (taskQueries[idx]?.data ?? [])
         .filter((t) => t.status !== "done" && t.status !== "cancelled")
         .map((t) => ({ ...t, projectTitle: p.title, projectId: p.id }))
     )
@@ -180,41 +167,8 @@ export function ProjectsPage() {
   const shortDate = (d?: string | null) =>
     d ? new Intl.DateTimeFormat("vi-VN", { day: "2-digit", month: "2-digit", year: "numeric" }).format(new Date(d)) : "—";
   const roleLabel = (r: string) => ({ lead: "Owner", member: "Member", supervisor: "GVHD", viewer: "Chỉ đọc" }[r] ?? r);
-  const avatarColors = ["#C7D2FE", "#BBF7D0", "#FBCFE8", "#FDE68A"];
-  const dotColors = ["#5DEA90", "#E23D8B", "#C084FC", "#FBF09E"];
-
-  // Right-side "Liên kết đề tài" Bezier wires
-  const graphRef = useRef<HTMLDivElement>(null);
-  const [wires, setWires] = useState<{ w: number; h: number; paths: string[] }>({ w: 320, h: 240, paths: [] });
-
-  useLayoutEffect(() => {
-    const el = graphRef.current;
-    if (!el) return;
-    const draw = () => {
-      const r = el.getBoundingClientRect();
-      const src = el.querySelector<HTMLElement>("[data-pm-src]");
-      const targets = Array.from(el.querySelectorAll<HTMLElement>("[data-pm-dst]"));
-      if (!src || targets.length === 0) {
-        setWires({ w: r.width, h: r.height, paths: [] });
-        return;
-      }
-      const sr = src.getBoundingClientRect();
-      const sx = sr.right - r.left;
-      const sy = sr.top + sr.height / 2 - r.top;
-      const paths = targets.map((t) => {
-        const tr = t.getBoundingClientRect();
-        const ex = tr.left - r.left;
-        const ey = tr.top + tr.height / 2 - r.top;
-        const dx = Math.max(28, (ex - sx) * 0.52);
-        return `M ${sx} ${sy} C ${sx + dx} ${sy}, ${ex - dx} ${ey}, ${ex} ${ey}`;
-      });
-      setWires({ w: r.width, h: r.height, paths });
-    };
-    draw();
-    const ro = new ResizeObserver(draw);
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, [activeId, activeWs?.name]);
+  const avatarColors = ["var(--task-fill)", "var(--data-fill)", "var(--review-fill)", "var(--paper-fill)"];
+  const dotColors = ["var(--action-primary)", "var(--data-line)", "var(--review-line)", "var(--paper-line)"];
 
   const standaloneProjects = projectList.filter((p) => !p.workspace_id);
 
@@ -324,15 +278,6 @@ export function ProjectsPage() {
           </div>
 
           <div className="pm-header-actions">
-            <button
-              type="button"
-              className="mp-demo-btn"
-              data-active={demoMode}
-              onClick={toggleDemoMode}
-              title="Bật/tắt dữ liệu minh họa để test giao diện và tương tác"
-            >
-              {demoMode ? "Đang xem mẫu" : "Xem mẫu"}
-            </button>
             {members.length > 0 && (
               <div className="pm-avatar-stack" aria-label="Thành viên">
                 {members.slice(0, 3).map((m, idx) => (
@@ -619,52 +564,10 @@ export function ProjectsPage() {
               </table>
             )}
           </div>
-
-          {/* Right Linked Graph ("Liên kết đề tài") */}
-          <aside className="pm-graph-panel" aria-label="Liên kết đề tài">
-            <h3 className="pm-graph-title">Liên kết đề tài</h3>
-            <div ref={graphRef} className="pm-graph-box">
-              <svg className="pm-wires-svg" viewBox={`0 0 ${wires.w} ${wires.h}`} aria-hidden="true">
-                {wires.paths.map((d, idx) => (
-                  <path key={idx} d={d} fill="none" stroke="#94A3B8" strokeWidth="1.25" />
-                ))}
-              </svg>
-
-              {activeProject ? (
-                <div className="pm-graph-nodes">
-                  <div data-pm-src="root" className="pm-g-node pm-g-root">
-                    <span className="pm-g-dot" style={{ borderColor: "#5DEA90" }} />
-                    <span className="truncate">{activeProject.title}</span>
-                  </div>
-
-                  <div className="pm-g-targets">
-                    <button type="button" data-pm-dst="ws" className="pm-g-node" onClick={() => setTab("projects")}>
-                      <span className="pm-g-dot" style={{ borderColor: "#818CF8" }} />
-                      <span className="truncate">Nhóm {activeWs?.name ?? "Độc lập"}</span>
-                    </button>
-                    <Link to={`/library${pq}`} data-pm-dst="lib" className="pm-g-node no-underline">
-                      <span className="pm-g-dot" style={{ borderColor: "#5DEA90" }} />
-                      <span>Thư viện</span>
-                    </Link>
-                    <Link to={`/tasks${pq}`} data-pm-dst="task" className="pm-g-node no-underline">
-                      <span className="pm-g-dot" style={{ borderColor: "#E23D8B" }} />
-                      <span>Nhiệm vụ</span>
-                    </Link>
-                    <Link to={`/calendar${pq}`} data-pm-dst="cal" className="pm-g-node no-underline">
-                      <span className="pm-g-dot" style={{ borderColor: "#818CF8" }} />
-                      <span>Lịch họp</span>
-                    </Link>
-                  </div>
-                </div>
-              ) : (
-                <p className="text-xs text-[var(--text-muted)] m-auto">Chọn hoặc tạo một đề tài để xem liên kết.</p>
-              )}
-            </div>
-          </aside>
         </div>
       </div>
 
-      {/* Modal: Mời tham gia (1:1 match to second screenshot) */}
+      {/* Modal: Mời tham gia */}
       {modal === "invite" && (
         <div className="pm-modal-backdrop" onClick={() => setModal(null)}>
           <div className="pm-modal" role="dialog" aria-label="Mời tham gia" onClick={(e) => e.stopPropagation()}>

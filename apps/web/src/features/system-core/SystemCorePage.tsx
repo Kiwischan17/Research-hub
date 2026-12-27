@@ -2,7 +2,6 @@ import { FormEvent, useLayoutEffect, useRef, useState } from "react";
 import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { ProjectMember, ProjectSummary, researchApi } from "../../shared/api/client";
-import { DEMO_ISSUES, DEMO_MILESTONES, DEMO_PAPERS, DEMO_PROJECTS, DEMO_RESOURCES, DEMO_TASKS } from "../../shared/api/demoData";
 import { CopyChip, SlideDrawer, StatusPill } from "../../shared/ui/EditorialPrimitives";
 import { MaterialIcon } from "../../shared/ui/MaterialIcon";
 
@@ -23,10 +22,12 @@ interface InspectorItem {
 export function SystemCorePage() {
   const queryClient = useQueryClient();
   const [wsFilter, setWsFilter] = useState<WorkspaceFilter>("all");
+  const [projectScope, setProjectScope] = useState<string>("all");
   const [selectedProject, setSelectedProject] = useState<ProjectSummary | null>(null);
   const [drawer, setDrawer] = useState<ActiveDrawer>(null);
   const [pov, setPov] = useState<RolePov>("lead");
   const [horizon, setHorizon] = useState<TimeHorizon>("week");
+  const [viewMode, setViewMode] = useState<"graph" | "list">("graph");
   const [anchorDate, setAnchorDate] = useState<Date>(() => {
     const now = new Date();
     return new Date(now.getFullYear(), now.getMonth(), now.getDate());
@@ -38,18 +39,7 @@ export function SystemCorePage() {
   });
   const [focusedTaskId, setFocusedTaskId] = useState<string | null>(null);
   const [zoom, setZoom] = useState(1);
-  const [demoMode, setDemoMode] = useState(() => localStorage.getItem("ros-demo-mode") === "1");
   const [inspected, setInspected] = useState<InspectorItem | null>(null);
-
-  function toggleDemoMode() {
-    setDemoMode((prev) => {
-      const next = !prev;
-      localStorage.setItem("ros-demo-mode", next ? "1" : "0");
-      setSelectedProject(null);
-      setFocusedTaskId(null);
-      return next;
-    });
-  }
 
   const [wsName, setWsName] = useState("");
   const [wsSlug, setWsSlug] = useState("");
@@ -91,17 +81,18 @@ export function SystemCorePage() {
     retry: false,
   });
   const allProjects = useQuery({ queryKey: ["projects", "all"], queryFn: () => researchApi.listProjects(), retry: false });
-  const projectList = demoMode ? DEMO_PROJECTS : allProjects.data ?? [];
+  const projectList = allProjects.data ?? [];
   const pinnedProjects = projectList.filter((p) => pinnedIds.includes(p.id));
-  const activeFocusProject = selectedProject ?? pinnedProjects[0] ?? projectList[0] ?? null;
+  const scopedProject = projectScope === "all" ? null : projectList.find((p) => p.id === projectScope) ?? null;
+  const activeFocusProject = scopedProject ?? selectedProject ?? pinnedProjects[0] ?? projectList[0] ?? null;
   const activeId = activeFocusProject?.id ?? "";
-  const pq = activeId && !demoMode ? `?project=${encodeURIComponent(activeId)}` : "";
+  const pq = activeId ? `?project=${encodeURIComponent(activeId)}` : "";
 
   const taskQueries = useQueries({
     queries: projectList.map((p) => ({
       queryKey: ["tasks", p.id],
       queryFn: () => researchApi.listTasks(p.id),
-      enabled: Boolean(profile.data) && !demoMode,
+      enabled: Boolean(profile.data),
       retry: false,
     })),
   });
@@ -109,7 +100,6 @@ export function SystemCorePage() {
     queries: projectList.map((p) => ({
       queryKey: ["milestones", p.id],
       queryFn: () => researchApi.listMilestones(p.id),
-      enabled: !demoMode,
       retry: false,
     })),
   });
@@ -117,25 +107,25 @@ export function SystemCorePage() {
   const focusMembers = useQuery({
     queryKey: ["project-members", activeId],
     queryFn: () => researchApi.listProjectMembers(activeId),
-    enabled: Boolean(activeId) && !demoMode,
+    enabled: Boolean(activeId),
     retry: false,
   });
   const focusResources = useQuery({
     queryKey: ["resources", activeId],
     queryFn: () => researchApi.listResources(activeId),
-    enabled: Boolean(activeId) && !demoMode,
+    enabled: Boolean(activeId),
     retry: false,
   });
   const focusLibrary = useQuery({
     queryKey: ["library", activeId],
     queryFn: () => researchApi.listLibrary(activeId),
-    enabled: Boolean(activeId) && !demoMode,
+    enabled: Boolean(activeId),
     retry: false,
   });
   const focusIssues = useQuery({
     queryKey: ["issues", activeId],
     queryFn: () => researchApi.listIssues(activeId),
-    enabled: Boolean(activeId) && !demoMode,
+    enabled: Boolean(activeId),
     retry: false,
   });
 
@@ -220,11 +210,16 @@ export function SystemCorePage() {
   const rangeEndMs = rangeEnd.getTime() + 86400000 - 1;
 
   const activeIdx = projectList.findIndex((p) => p.id === activeId);
-  const projectTasks = demoMode ? (DEMO_TASKS[activeId] ?? []) : activeIdx >= 0 ? taskQueries[activeIdx]?.data ?? [] : [];
-  const projectMilestones = demoMode ? DEMO_MILESTONES : activeIdx >= 0 ? milestoneQueries[activeIdx]?.data ?? [] : [];
+  const projectTasks =
+    projectScope === "all"
+      ? projectList.flatMap((_, idx) => taskQueries[idx]?.data ?? [])
+      : activeIdx >= 0
+        ? taskQueries[activeIdx]?.data ?? []
+        : [];
+  const projectMilestones = activeIdx >= 0 ? milestoneQueries[activeIdx]?.data ?? [] : [];
 
   const scopedTasks =
-    pov === "member" && profile.data && !demoMode
+    pov === "member" && profile.data
       ? projectTasks.filter((t) => t.assignee_id === profile.data?.id || t.assignee_id === null)
       : projectTasks;
   const openTasks = scopedTasks.filter((t) => t.status !== "done" && t.status !== "cancelled");
@@ -232,13 +227,13 @@ export function SystemCorePage() {
   const timelineNodes = openTasks
     .filter((t) => !t.due_at || new Date(t.due_at).getTime() <= rangeEndMs)
     .sort((a, b) => (a.due_at ? new Date(a.due_at).getTime() : Infinity) - (b.due_at ? new Date(b.due_at).getTime() : Infinity))
-    .slice(0, 5);
+    .slice(0, 8);
 
-  const allResources = demoMode ? DEMO_RESOURCES : focusResources.data ?? [];
+  const allResources = focusResources.data ?? [];
   const visibleResources =
     pov === "supervisor" ? allResources.filter((r) => r.share_scope === "shared_with_supervisor") : allResources;
-  const papers = demoMode ? DEMO_PAPERS : focusLibrary.data ?? [];
-  const allIssues = demoMode ? DEMO_ISSUES : focusIssues.data ?? [];
+  const papers = focusLibrary.data ?? [];
+  const allIssues = focusIssues.data ?? [];
   const feedbackIssues =
     pov === "supervisor"
       ? allIssues.filter((i) => i.status === "waiting_supervisor" || i.status === "discussing")
@@ -247,7 +242,6 @@ export function SystemCorePage() {
   const roleName = (role: string) => ({ lead: "Leader", member: "Member", supervisor: "Mentor", viewer: "Chỉ đọc" }[role] ?? role);
   const shortDay = (date: string) => new Intl.DateTimeFormat("vi-VN", { day: "2-digit", month: "2-digit" }).format(new Date(date));
   const pad2 = (n: number) => String(n).padStart(2, "0");
-  const mathGlyphs = ["f(x)", "∑", "∥|"];
 
   const rangeLabel =
     horizon === "day"
@@ -276,10 +270,11 @@ export function SystemCorePage() {
 
   // Level-1 context branches (real project resources, DOI papers, GVHD feedback)
   const level1Branches = [
-    ...visibleResources.slice(0, 2).map((r, idx) => ({
+    ...visibleResources.slice(0, 2).map((r) => ({
       id: `res-${r.id}`,
-      portColor: idx === 0 ? "#5DEA90" : "#C084FC",
-      glyph: idx === 0 ? "db" : "nb",
+      stream: "data" as const,
+      lineVar: "var(--data-line)",
+      glyph: "workspace" as const,
       title: r.title,
       subtitle: `${r.resource_type} · ${r.share_scope}`,
       to: `/workspace${pq}`,
@@ -287,8 +282,9 @@ export function SystemCorePage() {
     })),
     ...papers.slice(0, 1).map((p) => ({
       id: `pap-${p.id}`,
-      portColor: "#FBF09E",
-      glyph: "doc",
+      stream: "paper" as const,
+      lineVar: "var(--paper-line)",
+      glyph: "library" as const,
       title: p.title,
       subtitle: p.doi ? `DOI: ${p.doi}` : `${p.published_year ?? "Thư viện DOI"}`,
       to: `/library${pq}`,
@@ -296,8 +292,9 @@ export function SystemCorePage() {
     })),
     ...feedbackIssues.slice(0, 1).map((iss) => ({
       id: `iss-${iss.id}`,
-      portColor: "#E23D8B",
-      glyph: "msg",
+      stream: "review" as const,
+      lineVar: "var(--review-line)",
+      glyph: "notifications" as const,
       title: iss.title,
       subtitle: `${iss.code} · ${iss.status}`,
       to: `/workspace${pq}`,
@@ -309,8 +306,9 @@ export function SystemCorePage() {
   const level2Branches = [
     ...visibleResources.slice(2, 4).map((r) => ({
       id: `res2-${r.id}`,
-      portColor: "#C084FC",
-      glyph: "nb",
+      stream: "task" as const,
+      lineVar: "var(--task-line)",
+      glyph: "workspace" as const,
       title: r.title,
       subtitle: `${r.resource_type} · Phiên bản liên kết`,
       to: `/workspace${pq}`,
@@ -318,8 +316,9 @@ export function SystemCorePage() {
     })),
     ...projectMilestones.slice(0, Math.max(0, 2 - Math.max(0, visibleResources.length - 2))).map((m) => ({
       id: `ms2-${m.id}`,
-      portColor: "#5DEA90",
-      glyph: "ms",
+      stream: "data" as const,
+      lineVar: "var(--data-line)",
+      glyph: "tasks" as const,
       title: m.title,
       subtitle: m.due_at ? `Cột mốc · ${shortDay(m.due_at)}` : `Cột mốc · ${m.status}`,
       to: `/tasks${pq}`,
@@ -337,13 +336,13 @@ export function SystemCorePage() {
 
   useLayoutEffect(() => {
     const canvas = canvasRef.current;
-    if (!canvas) return;
+    if (!canvas || viewMode !== "graph") return;
     const draw = () => {
       const cr = canvas.getBoundingClientRect();
       if (cr.width < 10 || cr.height < 10) return;
       const next: Array<{ d: string; color: string }> = [];
 
-      // 1. Vertical lavender timeline spine connecting date dots
+      // 1. Vertical timeline spine connecting date dots
       const dots = Array.from(canvas.querySelectorAll<HTMLElement>("[data-mp-dot]"));
       for (let i = 0; i < dots.length - 1; i++) {
         const a = dots[i].getBoundingClientRect();
@@ -352,7 +351,7 @@ export function SystemCorePage() {
         const y1 = (a.bottom - cr.top) / zoom;
         const x2 = (b.left + b.width / 2 - cr.left) / zoom;
         const y2 = (b.top - cr.top) / zoom;
-        next.push({ d: `M ${x1} ${y1} L ${x2} ${y2}`, color: "#A78BFA" });
+        next.push({ d: `M ${x1} ${y1} L ${x2} ${y2}`, color: "var(--border-subtle)" });
       }
 
       // 2. Curved Bezier wires from focused task card right port -> Level 1 nodes
@@ -366,8 +365,9 @@ export function SystemCorePage() {
           const tr = node.getBoundingClientRect();
           const ex = (tr.left - cr.left) / zoom;
           const ey = (tr.top + tr.height / 2 - cr.top) / zoom;
-          const dx = Math.max(40, (ex - sx) * 0.5);
-          next.push({ d: `M ${sx} ${sy} C ${sx + dx} ${sy}, ${ex - dx} ${ey}, ${ex} ${ey}`, color: "#A78BFA" });
+          const dx = Math.max(36, (ex - sx) * 0.5);
+          const color = node.dataset.mpLine || "var(--task-line)";
+          next.push({ d: `M ${sx} ${sy} C ${sx + dx} ${sy}, ${ex - dx} ${ey}, ${ex} ${ey}`, color });
         });
       }
 
@@ -382,8 +382,9 @@ export function SystemCorePage() {
           const tr = node.getBoundingClientRect();
           const ex = (tr.left - cr.left) / zoom;
           const ey = (tr.top + tr.height / 2 - cr.top) / zoom;
-          const dx = Math.max(36, (ex - sx) * 0.5);
-          next.push({ d: `M ${sx} ${sy} C ${sx + dx} ${sy}, ${ex - dx} ${ey}, ${ex} ${ey}`, color: "#A78BFA" });
+          const dx = Math.max(32, (ex - sx) * 0.5);
+          const color = node.dataset.mpLine || "var(--task-line)";
+          next.push({ d: `M ${sx} ${sy} C ${sx + dx} ${sy}, ${ex - dx} ${ey}, ${ex} ${ey}`, color });
         });
       }
 
@@ -394,7 +395,7 @@ export function SystemCorePage() {
     const ro = new ResizeObserver(draw);
     ro.observe(canvas);
     return () => ro.disconnect();
-  }, [activeId, pov, horizon, zoom, activeTask?.id, timelineNodes.length, level1Branches.length, level2Branches.length]);
+  }, [activeId, projectScope, pov, horizon, viewMode, zoom, activeTask?.id, timelineNodes.length, level1Branches.length, level2Branches.length]);
 
   return (
     <div className="mp-shell">
@@ -405,14 +406,13 @@ export function SystemCorePage() {
             <MaterialIcon name="folder" size={14} />
             <select
               aria-label="Chọn đề tài nghiên cứu"
-              value={activeId ?? ""}
+              value={projectScope}
               onChange={(e) => {
-                const found = projectList.find((p) => p.id === e.target.value) ?? null;
-                setSelectedProject(found);
+                setProjectScope(e.target.value);
                 setFocusedTaskId(null);
               }}
             >
-              {projectList.length === 0 && <option value="">Chưa có đề tài</option>}
+              <option value="all">Tất cả đề tài ({projectList.length})</option>
               {projectList.map((p) => (
                 <option key={p.id} value={p.id}>
                   {p.title}
@@ -438,16 +438,6 @@ export function SystemCorePage() {
           >
             <MaterialIcon name="folder" size={16} />
           </Link>
-
-          <button
-            type="button"
-            className="mp-demo-btn"
-            data-active={demoMode}
-            onClick={toggleDemoMode}
-            title="Bật/tắt dữ liệu minh họa để test giao diện và tương tác"
-          >
-            {demoMode ? "Đang xem mẫu" : "Xem mẫu"}
-          </button>
         </div>
 
         <div className="mp-subbar-right">
@@ -455,6 +445,18 @@ export function SystemCorePage() {
             <div className="mp-date-nav">
               <button type="button" onClick={() => shiftRange(-1)} aria-label="Khoảng trước">
                 ‹
+              </button>
+              <button
+                type="button"
+                className="mp-today-btn"
+                onClick={() => {
+                  const now = new Date();
+                  const todayClean = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+                  setAnchorDate(todayClean);
+                  setCalMonth(new Date(now.getFullYear(), now.getMonth(), 1));
+                }}
+              >
+                Hôm nay
               </button>
               <button
                 type="button"
@@ -550,6 +552,15 @@ export function SystemCorePage() {
               <option value="month">Tháng</option>
             </select>
           </div>
+
+          <button
+            type="button"
+            className="mp-view-btn"
+            onClick={() => setViewMode((v) => (v === "graph" ? "list" : "graph"))}
+            title="Chuyển giữa chế độ đồ thị và danh sách"
+          >
+            {viewMode === "graph" ? "Danh sách" : "Đồ thị"}
+          </button>
         </div>
       </div>
 
@@ -575,19 +586,52 @@ export function SystemCorePage() {
             ))}
           </svg>
 
-          {!activeFocusProject ? null : timelineNodes.length === 0 ? (
+          {projectList.length === 0 ? (
             <div className="mp-empty">
-              <h2>Nhịp độ {horizon === "day" ? "hôm nay" : horizon === "week" ? "tuần này" : "tháng này"} đang thoáng.</h2>
+              <h2>Chưa có đề tài nghiên cứu</h2>
+              <p>Tạo đề tài đầu tiên để bắt đầu theo dõi công việc, tài liệu và tiến độ nghiên cứu.</p>
+              <button type="button" onClick={() => setDrawer("project")} className="mp-cta-btn">
+                + Tạo đề tài
+              </button>
+            </div>
+          ) : timelineNodes.length === 0 ? (
+            <div className="mp-empty">
+              <h2>Không có nhiệm vụ trong khoảng thời gian này</h2>
               <p>
-                Đề tài <strong>{activeFocusProject.title}</strong> chưa có nhiệm vụ mở trong khung thời gian này.
+                {activeFocusProject ? `Đề tài ${activeFocusProject.title} ` : ""}chưa có đầu việc đến hạn trong khung{" "}
+                {horizon === "day" ? "ngày" : horizon === "week" ? "tuần" : "tháng"} đang chọn.
               </p>
               <Link to={`/tasks${pq}`} className="mp-cta-btn no-underline">
-                Mở bảng nhiệm vụ M03
+                Mở bảng nhiệm vụ
               </Link>
+            </div>
+          ) : viewMode === "list" ? (
+            <div className="mp-list-fallback" role="region" aria-label="Danh sách nhiệm vụ tương đương">
+              {timelineNodes.map((t) => (
+                <button
+                  key={t.id}
+                  type="button"
+                  className="mp-list-row"
+                  onClick={() =>
+                    setInspected({
+                      kind: "Nhiệm vụ · M03",
+                      title: t.title,
+                      subtitle: `${t.is_overdue ? "Quá hạn" : t.due_at ? shortDay(t.due_at) : "Chưa đặt hạn"} · Ưu tiên ${t.priority}`,
+                      detail: t.description || "Mở bảng nhiệm vụ để cập nhật tiến độ và tài nguyên liên quan.",
+                      to: `/tasks${pq}`,
+                      actionLabel: "Mở bảng nhiệm vụ M03",
+                    })
+                  }
+                >
+                  <span className="mp-date-text">{t.due_at ? shortDay(t.due_at) : "Mở"}</span>
+                  <strong className="truncate">{t.title}</strong>
+                  <span className="mp-list-meta">{t.is_overdue ? "Quá hạn" : `Ưu tiên ${t.priority}`}</span>
+                </button>
+              ))}
             </div>
           ) : (
             <div className="mp-graph-grid">
-              {/* Left Timeline Spine + Task Nodes */}
+              {/* Left Timeline Spine + Compact Label Task Nodes */}
               <div className="mp-timeline-col">
                 {timelineNodes.map((t, idx) => {
                   const isFocused = activeTask?.id === t.id;
@@ -595,15 +639,15 @@ export function SystemCorePage() {
                     <div key={t.id} className="mp-row">
                       <div className="mp-date-cell">
                         <span className="mp-date-text">{t.due_at ? shortDay(t.due_at) : `B.${idx + 1}`}</span>
-                        <span className="mp-date-dash" aria-hidden="true" />
                         <span className="mp-spine-dot" data-mp-dot={t.id} aria-hidden="true" />
                         <span className="mp-arm-dotted" aria-hidden="true" />
                       </div>
 
                       <button
                         type="button"
+                        title={t.title}
                         data-mp-task-active={isFocused ? "true" : "false"}
-                        className="mp-task-card"
+                        className="mp-node-pill mp-node-task"
                         data-active={isFocused}
                         onClick={() => {
                           if (isFocused) {
@@ -620,16 +664,8 @@ export function SystemCorePage() {
                           }
                         }}
                       >
-                        <span className="mp-math-glyph" aria-hidden="true">
-                          {mathGlyphs[idx % mathGlyphs.length]}
-                        </span>
-                        <span className="mp-card-body">
-                          <strong>{t.title}</strong>
-                          <small>
-                            {t.due_at ? shortDay(t.due_at) : "Mở"} · {t.is_overdue ? "Quá hạn" : `Ưu tiên ${t.priority}`}
-                          </small>
-                        </span>
-                        <span className="mp-port-right" aria-hidden="true" />
+                        <MaterialIcon name="tasks" size={14} />
+                        <span className="mp-node-title">{t.title}</span>
                       </button>
                     </div>
                   );
@@ -642,8 +678,10 @@ export function SystemCorePage() {
                   <button
                     key={b.id}
                     type="button"
+                    title={b.title}
                     data-mp-l1={b.id}
-                    className="mp-context-card"
+                    data-mp-line={b.lineVar}
+                    className={`mp-node-pill mp-node-${b.stream}`}
                     onClick={() =>
                       setInspected({
                         kind: "Ngữ cảnh đề tài",
@@ -655,31 +693,23 @@ export function SystemCorePage() {
                       })
                     }
                   >
-                    <span className="mp-port-left" style={{ borderColor: b.portColor }} aria-hidden="true" />
-                    <span className="mp-ctx-icon" style={{ color: b.portColor }}>
-                      <MaterialIcon
-                        name={b.glyph === "doc" ? "library" : b.glyph === "msg" ? "notifications" : "workspace"}
-                        size={16}
-                      />
-                    </span>
-                    <span className="mp-card-body">
-                      <strong>{b.title}</strong>
-                      <small>{b.subtitle}</small>
-                    </span>
-                    {level2Branches.length > 0 && <span className="mp-port-right" aria-hidden="true" />}
+                    <MaterialIcon name={b.glyph} size={14} />
+                    <span className="mp-node-title">{b.title}</span>
                   </button>
                 ))}
               </div>
 
-              {/* Level-2 Sub-branches (linked versions / milestones) */}
+              {/* Level-2 Sub-branches */}
               {level2Branches.length > 0 && (
                 <div className="mp-branch-col mp-branch-l2">
                   {level2Branches.map((b) => (
                     <button
                       key={b.id}
                       type="button"
+                      title={b.title}
                       data-mp-l2={b.id}
-                      className="mp-context-card"
+                      data-mp-line={b.lineVar}
+                      className={`mp-node-pill mp-node-${b.stream}`}
                       onClick={() =>
                         setInspected({
                           kind: "Phiên bản & Cột mốc",
@@ -691,14 +721,8 @@ export function SystemCorePage() {
                         })
                       }
                     >
-                      <span className="mp-port-left" style={{ borderColor: b.portColor }} aria-hidden="true" />
-                      <span className="mp-ctx-icon" style={{ color: b.portColor }}>
-                        <MaterialIcon name="tasks" size={16} />
-                      </span>
-                      <span className="mp-card-body">
-                        <strong>{b.title}</strong>
-                        <small>{b.subtitle}</small>
-                      </span>
+                      <MaterialIcon name={b.glyph} size={14} />
+                      <span className="mp-node-title">{b.title}</span>
                     </button>
                   ))}
                 </div>

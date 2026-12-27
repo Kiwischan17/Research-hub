@@ -25,12 +25,17 @@ export function AppShell() {
   const [searchError,setSearchError] = useState(false);
   const [searching,setSearching] = useState(false);
   const [signOutError,setSignOutError] = useState(false);
+  const [theme, setTheme] = useState<"soft-matte" | "dark">(() => {
+    const saved = localStorage.getItem("ros-theme");
+    return saved === "dark" ? "dark" : "soft-matte";
+  });
   const request=useRef(0), dialog=useRef<HTMLDialogElement>(null), input=useRef<HTMLInputElement>(null), trigger=useRef<HTMLButtonElement>(null);
   const health=useQuery({queryKey:["api-health"],queryFn:researchApi.health,retry:false});
   useEffect(()=>{
-    document.documentElement.dataset.theme="dark";
+    document.documentElement.dataset.theme = theme;
+    localStorage.setItem("ros-theme", theme);
     delete document.documentElement.dataset.atmosphere;
-  },[]);
+  },[theme]);
   useEffect(()=>{
     if(!supabase)return;
     let mounted=true;
@@ -74,6 +79,14 @@ export function AppShell() {
       </div>
 
       <div className="mp-app-tools">
+        <button
+          type="button"
+          className="mp-auth-btn"
+          onClick={() => setTheme((t) => (t === "soft-matte" ? "dark" : "soft-matte"))}
+          title="Chuyển giao diện Soft Matte / Dark Neo Matte"
+        >
+          {theme === "soft-matte" ? "Dark" : "Soft"}
+        </button>
         <button type="button" ref={trigger} className="mp-icon-btn" onClick={()=>setSearchOpen(true)} title="Tìm kiếm nhanh (Ctrl + K)" aria-label="Tìm kiếm nhanh">
           <MaterialIcon name="search" size={18}/>
         </button>
