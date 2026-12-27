@@ -1,0 +1,9 @@
+{
+  "name": "@researchos/ui-benchmark",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {"dev":"vite --host 127.0.0.1","build":"tsc --noEmit && vite build","preview":"vite preview --host 127.0.0.1"},
+  "dependencies": {"react":"^19.0.0","react-dom":"^19.0.0","@material-design-icons/svg":"^0.14.14","@fontsource/be-vietnam-pro":"^5.2.0","@fontsource/cormorant-garamond":"^5.2.0","@fontsource/ibm-plex-mono":"^5.2.0"},
+  "devDependencies":{"@types/react":"^19.0.1","@types/react-dom":"^19.0.2","typescript":"^5.7.2","vite":"^6.0.6"}
+}
