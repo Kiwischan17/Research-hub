@@ -401,7 +401,7 @@ export function SystemCorePage() {
             title={`Quản lý dự án (${projectList.length})`}
             aria-label={`Quản lý dự án (${projectList.length})`}
           >
-            <MaterialIcon name="add" size={16} />
+            <MaterialIcon name="folder" size={16} />
           </button>
         </div>
 
