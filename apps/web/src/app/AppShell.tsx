@@ -5,15 +5,20 @@ import { SearchHit, researchApi } from "../shared/api/client";
 import { supabase } from "../shared/api/supabase";
 import { MaterialIcon, MaterialIconName } from "../shared/ui/MaterialIcon";
 
-const NAV: { to: string; code: string; label: string; icon: MaterialIconName }[] = [
-  { to:"/", code:"M00", label:"Tổng quan", icon:"home" },
-  { to:"/projects", code:"M00", label:"Nhóm nghiên cứu", icon:"folder" },
-  { to:"/library", code:"M01", label:"Thư viện", icon:"library" },
-  { to:"/workspace", code:"M02", label:"Tài nguyên", icon:"workspace" },
-  { to:"/tasks", code:"M03", label:"Nhiệm vụ", icon:"tasks" },
-  { to:"/calendar", code:"M04", label:"Lịch họp", icon:"calendar" },
-  { to:"/notifications", code:"M05", label:"Hộp thư", icon:"notifications" },
+const GLOBAL_NAV: { to: string; match: string[]; label: string; shortcut: string; icon: MaterialIconName }[] = [
+  { to: "/", match: ["/"], label: "My Space", shortcut: "1", icon: "home" },
+  { to: "/projects", match: ["/projects", "/workspace", "/tasks"], label: "Quản lý dự án", shortcut: "2", icon: "folder" },
+  { to: "/library", match: ["/library"], label: "Thư viện", shortcut: "3", icon: "library" },
+  { to: "/calendar", match: ["/calendar"], label: "Lịch", shortcut: "4", icon: "calendar" },
+  { to: "/notifications", match: ["/notifications"], label: "Hộp thư", shortcut: "5", icon: "notifications" },
 ];
+
+const PROJECT_DOCK: { to: string; label: string; icon: MaterialIconName }[] = [
+  { to: "/projects", label: "Đề tài", icon: "folder" },
+  { to: "/workspace", label: "Studio M02", icon: "workspace" },
+  { to: "/tasks", label: "Nhiệm vụ M03", icon: "tasks" },
+];
+
 const ENTITY_ROUTE: Record<string,string> = {paper:"/library",library_entry:"/library",resource:"/workspace",issue:"/workspace",task:"/tasks",event:"/calendar"};
 
 export function AppShell() {
@@ -47,9 +52,17 @@ export function AppShell() {
     return ()=>{mounted=false;sub.subscription.unsubscribe()};
   },[queryClient]);
   useEffect(()=>{
-    const listener=(e:KeyboardEvent)=>{ if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="k"){e.preventDefault();setSearchOpen(x=>!x);} };
+    const listener=(e:KeyboardEvent)=>{
+      if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="k"){e.preventDefault();setSearchOpen(x=>!x);return;}
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || (e.target as HTMLElement | null)?.isContentEditable) return;
+      if (!e.ctrlKey && !e.metaKey && !e.altKey) {
+        const hit = GLOBAL_NAV.find((item) => item.shortcut === e.key);
+        if (hit) navigate(hit.to);
+      }
+    };
     window.addEventListener("keydown",listener);return()=>window.removeEventListener("keydown",listener);
-  },[]);
+  },[navigate]);
   useEffect(()=>{
     if(searchOpen){dialog.current?.showModal();input.current?.focus()}
     else if(dialog.current?.open){dialog.current.close();trigger.current?.focus()}
@@ -69,43 +82,94 @@ export function AppShell() {
   function go(to:string){setSearchOpen(false);setTerm("");navigate(to)}
   function submit(e:FormEvent){e.preventDefault();if(!term.trim())return;const id=++request.current;setSearching(true);setSearchError(false);setResult(null);researchApi.globalSearch(term.trim()).then(h=>{if(request.current===id)setResult(h)}).catch(()=>{if(request.current===id)setSearchError(true)}).finally(()=>{if(request.current===id)setSearching(false)})}
   const home=location.pathname==="/", fullBleed=home||location.pathname==="/projects"||location.pathname==="/library"||location.pathname==="/workspace";
+  const inProjectHub = location.pathname === "/projects" || location.pathname === "/workspace" || location.pathname === "/tasks";
   return <div className="mp-app-shell">
-    <header className="mp-app-header">
-      <div className="mp-app-left">
-        <Link className="mp-brand font-display" to="/">ResearchOS</Link>
-        <nav className="mp-nav" aria-label="Chuyển phân hệ">
-          {NAV.map(i=><Link to={i.to} key={i.to} className="mp-nav-link" data-active={i.to===location.pathname}>{i.label}</Link>)}
+    <aside className="ros-global-rail" aria-label="Điều hướng toàn cục">
+      <div className="ros-rail-group">
+        <Link className="ros-rail-brand font-display" to="/" title="ResearchOS" aria-label="ResearchOS">R</Link>
+        <nav className="ros-rail-nav" aria-label="5 điểm truy cập chính">
+          {GLOBAL_NAV.map((item) => {
+            const active = item.match.includes(location.pathname);
+            return (
+              <Link
+                key={item.to}
+                to={item.to}
+                className="ros-rail-btn"
+                data-active={active}
+                data-tooltip={`${item.label} (${item.shortcut})`}
+                aria-label={item.label}
+              >
+                <MaterialIcon name={item.icon} size={19} />
+                {item.to === "/notifications" && <span className="mp-bell-dot" aria-hidden="true" />}
+              </Link>
+            );
+          })}
         </nav>
       </div>
 
-      <div className="mp-app-tools">
+      <div className="ros-rail-group">
         <button
           type="button"
-          className="mp-auth-btn"
-          onClick={() => setTheme((t) => (t === "soft-matte" ? "dark" : "soft-matte"))}
-          title="Chuyển giao diện Soft Matte / Dark Neo Matte"
+          ref={trigger}
+          className="ros-rail-btn"
+          onClick={() => setSearchOpen(true)}
+          data-tooltip="Tìm kiếm (Ctrl+K)"
+          aria-label="Tìm kiếm nhanh"
         >
-          {theme === "soft-matte" ? "Dark" : "Soft"}
+          <MaterialIcon name="search" size={18} />
         </button>
-        <button type="button" ref={trigger} className="mp-icon-btn" onClick={()=>setSearchOpen(true)} title="Tìm kiếm nhanh (Ctrl + K)" aria-label="Tìm kiếm nhanh">
-          <MaterialIcon name="search" size={18}/>
+        <button
+          type="button"
+          className="ros-rail-btn"
+          onClick={() => setTheme((t) => (t === "soft-matte" ? "dark" : "soft-matte"))}
+          data-tooltip={theme === "soft-matte" ? "Chế độ Dark Matte" : "Chế độ Soft Matte"}
+          aria-label="Chuyển giao diện"
+        >
+          <span className="ros-theme-glyph" aria-hidden="true">{theme === "soft-matte" ? "◐" : "☀"}</span>
         </button>
-        <Link to="/notifications" className="mp-icon-btn mp-bell-btn" title="Hộp thư thông báo" aria-label="Hộp thư thông báo">
-          <MaterialIcon name="notifications" size={18}/>
-          <span className="mp-bell-dot" aria-hidden="true"/>
-        </Link>
-        <span className="mp-status-dot" role="status" data-connected={health.isSuccess} title={health.isSuccess?"API đã kết nối":"API mất kết nối"}/>
-        {email
-          ? <button className="mp-auth-btn" type="button" onClick={signOut} title={`${email} — Bấm để đăng xuất`}>Thoát</button>
-          : <Link className="mp-auth-btn" to="/login">Đăng nhập</Link>}
+        <span
+          className="mp-status-dot"
+          role="status"
+          data-connected={health.isSuccess}
+          title={health.isSuccess ? "API đã kết nối" : "API mất kết nối"}
+        />
+        {email ? (
+          <button
+            className="ros-rail-btn"
+            type="button"
+            onClick={signOut}
+            data-tooltip={`${email} · Đăng xuất`}
+            aria-label="Đăng xuất"
+          >
+            <MaterialIcon name="arrow" size={17} />
+          </button>
+        ) : (
+          <Link className="ros-rail-btn" to="/login" data-tooltip="Đăng nhập" aria-label="Đăng nhập">
+            <MaterialIcon name="arrow" size={17} />
+          </Link>
+        )}
       </div>
-    </header>
-    {signOutError&&<p className="folio-global-error" role="alert">Chưa đăng xuất được. Hãy thử lại.</p>}
-    <main className="mp-app-main" data-home={fullBleed}><Outlet/></main>
+    </aside>
+
+    <div className="ros-workspace-frame">
+      {signOutError&&<p className="folio-global-error" role="alert">Chưa đăng xuất được. Hãy thử lại.</p>}
+      <main className="mp-app-main" data-home={fullBleed}><Outlet/></main>
+      {inProjectHub && (
+        <nav className="ros-context-dock" aria-label="Thanh công cụ Quản lý dự án">
+          {PROJECT_DOCK.map((d) => (
+            <Link key={d.to} to={d.to} className="ros-dock-link" data-active={location.pathname === d.to}>
+              <MaterialIcon name={d.icon} size={15} />
+              <span>{d.label}</span>
+            </Link>
+          ))}
+        </nav>
+      )}
+    </div>
+
     <dialog ref={dialog} className="folio-command" onCancel={e=>{e.preventDefault();setSearchOpen(false)}} onClick={e=>{if(e.target===dialog.current)setSearchOpen(false)}}>
       <form onSubmit={submit} className="folio-command-search"><MaterialIcon name="search"/><input ref={input} aria-label="Từ khóa tìm kiếm" placeholder="Tìm tài liệu, đề tài, nhiệm vụ…" value={term} onChange={e=>setTerm(e.target.value)}/><button type="button" onClick={()=>setSearchOpen(false)} aria-label="Đóng tìm kiếm"><MaterialIcon name="close"/></button></form>
       <div className="folio-command-body" aria-live="polite">
-        {searching?<p>Đang tìm kiếm…</p>:searchError?<p role="alert">Chưa tìm được vì lỗi kết nối. Hãy thử lại.</p>:result!==null?(result.length?result.map(h=><button className="folio-command-result" type="button" key={h.entity_type+h.entity_id} onClick={()=>go(ENTITY_ROUTE[h.entity_type]??"/workspace")}><strong>{h.title}</strong><small>{h.snippet||h.entity_type}</small><MaterialIcon name="arrow" size={16}/></button>):<p>Không có kết quả phù hợp.</p>):<><p className="folio-muted">Mở nhanh</p>{NAV.map(i=><button className="folio-command-result" type="button" key={i.to} onClick={()=>go(i.to)}><MaterialIcon name={i.icon}/><strong>{i.label}</strong><MaterialIcon name="arrow" size={16}/></button>)}</>}
+        {searching?<p>Đang tìm kiếm…</p>:searchError?<p role="alert">Chưa tìm được vì lỗi kết nối. Hãy thử lại.</p>:result!==null?(result.length?result.map(h=><button className="folio-command-result" type="button" key={h.entity_type+h.entity_id} onClick={()=>go(ENTITY_ROUTE[h.entity_type]??"/workspace")}><strong>{h.title}</strong><small>{h.snippet||h.entity_type}</small><MaterialIcon name="arrow" size={16}/></button>):<p>Không có kết quả phù hợp.</p>):<><p className="folio-muted">Mở nhanh</p>{GLOBAL_NAV.map(i=><button className="folio-command-result" type="button" key={i.to} onClick={()=>go(i.to)}><MaterialIcon name={i.icon}/><strong>{i.label}</strong><MaterialIcon name="arrow" size={16}/></button>)}</>}
       </div>
     </dialog>
   </div>
