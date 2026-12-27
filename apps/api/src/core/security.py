@@ -37,6 +37,21 @@ def _get_jwk_client() -> PyJWKClient:
     return _jwk_client
 
 
+def decode_and_validate_jwt(token: str, key: object, algorithms: list[str], audience: str, issuer: str | None) -> AuthenticatedUser:
+    """Decode JWT enforcing signature, expiration, audience, subject, and issuer."""
+    decode_kwargs: dict = {
+        "algorithms": algorithms,
+        "audience": audience,
+        "options": {"require": ["exp", "sub", "aud"]},
+    }
+    if issuer:
+        decode_kwargs["issuer"] = issuer
+        decode_kwargs["options"]["require"].append("iss")
+
+    payload = jwt.decode(token, key, **decode_kwargs)
+    return AuthenticatedUser(user_id=UUID(payload["sub"]), email=payload.get("email"))
+
+
 def verify_supabase_jwt(token: str) -> AuthenticatedUser:
     """Verify Supabase access token using JWKS (ES256/RS256)."""
     settings = get_settings()
@@ -48,14 +63,13 @@ def verify_supabase_jwt(token: str) -> AuthenticatedUser:
     try:
         jwk_client = _get_jwk_client()
         signing_key = jwk_client.get_signing_key_from_jwt(token)
-        payload = jwt.decode(
-            token,
-            signing_key.key,
+        return decode_and_validate_jwt(
+            token=token,
+            key=signing_key.key,
             algorithms=["ES256", "RS256"],
             audience=settings.supabase_jwt_audience,
-            options={"require": ["exp", "sub"]},
+            issuer=settings.resolved_jwt_issuer,
         )
-        return AuthenticatedUser(user_id=UUID(payload["sub"]), email=payload.get("email"))
     except ProblemDetailException:
         raise
     except Exception as exc:
@@ -72,7 +86,7 @@ def get_current_user(authorization: str | None = Header(default=None)) -> Authen
 
 
 def get_project_role(db: Session, project_id: UUID, user_id: UUID) -> str | None:
-    """Check explicit project membership. Workspace owners do NOT implicitly inherit project access."""
+    """Check explicit project membership. Workspace owners & system admins do NOT implicitly inherit project access."""
     from modules.m00_core.models import ProjectMember
 
     stmt = select(ProjectMember.role).where(
@@ -94,10 +108,15 @@ def require_project_role(
     return role
 
 
-def can_view_resource(project_role: str, share_scope: str) -> bool:
+def can_view_resource(
+    project_role: str,
+    share_scope: str,
+    has_explicit_supervisor_grant: bool = False,
+) -> bool:
     """Enforce object-level visibility.
 
-    - 'supervisor' (GVHD) ONLY sees resources explicitly shared ('shared_with_supervisor').
+    - 'supervisor' (GVHD) ONLY sees resources shared with supervisors ('shared_with_supervisor')
+      OR explicitly granted to that supervisor ('has_explicit_supervisor_grant=True').
       Pinning a resource (is_pinned=True) does NOT grant supervisor access.
     - 'lead' sees all project resources.
     - 'member' and 'viewer' see 'project' and 'shared_with_supervisor', not 'lead_only'.
@@ -105,7 +124,7 @@ def can_view_resource(project_role: str, share_scope: str) -> bool:
     if project_role == "lead":
         return True
     if project_role == "supervisor":
-        return share_scope == "shared_with_supervisor"
+        return share_scope == "shared_with_supervisor" or has_explicit_supervisor_grant
     if project_role in ("member", "viewer"):
         return share_scope in ("project", "shared_with_supervisor")
     return False
