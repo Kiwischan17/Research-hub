@@ -12,10 +12,10 @@ import occupant3Img from "../../assets/studio/occupant-3.png";
 const OCCUPANT_IMGS = [occupant0Img, occupant1Img, occupant2Img, occupant3Img];
 
 const DESK_SLOTS = [
-  { left: "50.25%", top: "41.04%" },
-  { left: "61.43%", top: "49.30%" },
-  { left: "41.11%", top: "47.80%" },
-  { left: "52.29%", top: "56.06%" },
+  { left: "26.13%", top: "51.00%" },
+  { left: "31.07%", top: "54.47%" },
+  { left: "36.01%", top: "57.95%" },
+  { left: "40.96%", top: "61.42%" },
 ];
 
 const SCOPE_LABELS: Record<ResourceItem["share_scope"], string> = {
@@ -378,7 +378,7 @@ export function WorkspacePage() {
                     }}
                   >
                     <span className="m02-hotspot-ring" aria-hidden="true" />
-                    <span className="m02-desk-pill" data-role={m.role}>
+                    <span className="m02-desk-pill" data-role={m.role} data-stagger={idx % 2 === 1 ? "up" : "down"}>
                       {shortName} · {roleLabel(m.role)}
                     </span>
                   </button>

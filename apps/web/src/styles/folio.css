@@ -1068,19 +1068,20 @@
 }
 
 /* Pre-rendered Kenney 2.5D Composed Studio Scene */
-.m02-scene-box { position: relative; width: 100%; max-width: 860px; aspect-ratio: 1600 / 1000; user-select: none; }
+.m02-scene-box { position: relative; width: 100%; max-width: 880px; aspect-ratio: 1600 / 1040; user-select: none; }
 .m02-studio-base { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; pointer-events: none; z-index: 1; filter: drop-shadow(0 18px 34px rgba(21, 21, 37, 0.08)); }
 .m02-studio-occupant { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; pointer-events: none; z-index: 2; transition: filter .18s ease; }
 .m02-studio-occupant[data-selected="true"] { filter: drop-shadow(0 4px 10px rgba(42, 40, 173, 0.25)); }
 
-.m02-desk-hotspot { position: absolute; transform: translate(-50%, -50%); width: 14%; aspect-ratio: 1 / 1; border: none; background: transparent; padding: 0; cursor: pointer; z-index: 4; }
+.m02-desk-hotspot { position: absolute; transform: translate(-50%, -50%); width: 8.5%; aspect-ratio: 1 / 1; border: none; background: transparent; padding: 0; cursor: pointer; z-index: 4; }
 .m02-hotspot-ring { position: absolute; inset: 12%; border-radius: 999px; border: 2px dashed transparent; transition: border-color .18s ease, background .18s ease; }
 .m02-desk-hotspot:hover .m02-hotspot-ring { border-color: rgba(42, 40, 173, 0.45); background: rgba(42, 40, 173, 0.06); }
-.m02-desk-hotspot[data-selected="true"] .m02-hotspot-ring { border-color: #2A28AD; border-style: solid; background: rgba(42, 40, 173, 0.10); }
+.m02-desk-hotspot[data-selected="true"] .m02-hotspot-ring { border-color: #2A28AD; border-style: solid; background: rgba(42, 40, 173, 0.12); }
 
-.m02-meeting-hotspot { position: absolute; left: 26%; top: 47%; transform: translate(-50%, -50%); width: 12%; aspect-ratio: 1 / 1; border: none; background: transparent; padding: 0; cursor: pointer; z-index: 3; }
+.m02-meeting-hotspot { position: absolute; left: 48%; top: 44%; transform: translate(-50%, -50%); width: 12%; aspect-ratio: 1 / 1; border: none; background: transparent; padding: 0; cursor: pointer; z-index: 3; }
 .m02-meeting-hotspot .m02-desk-pill { opacity: 0.78; transition: opacity .16s ease, transform .16s ease; }
 .m02-meeting-hotspot:hover .m02-desk-pill { opacity: 1; transform: translateX(-50%) translateY(-2px); }
 
-.m02-desk-pill { position: absolute; left: 50%; bottom: -6%; transform: translateX(-50%); z-index: 5; white-space: nowrap; padding: 3px 9px; border-radius: 999px; background: var(--canvas); border: 1px solid var(--border-subtle); color: var(--text-primary); font-size: 10.5px; font-weight: 600; box-shadow: 0 3px 10px rgba(21, 21, 37, 0.09); }
-.m02-desk-hotspot[data-selected="true"] .m02-desk-pill { background: var(--action-primary); color: var(--action-on-primary); border-color: var(--action-primary); }
+.m02-desk-pill { position: absolute; left: 50%; bottom: -18%; transform: translateX(-50%); z-index: 5; white-space: nowrap; padding: 2px 7px; border-radius: 999px; background: var(--canvas); border: 1px solid var(--border-subtle); color: var(--text-primary); font-size: 9.5px; font-weight: 600; box-shadow: 0 3px 10px rgba(21, 21, 37, 0.09); }
+.m02-desk-pill[data-stagger="up"] { bottom: auto; top: -22%; }
+.m02-desk-hotspot[data-selected="true"] .m02-desk-pill { background: var(--action-primary); color: var(--action-on-primary); border-color: var(--action-primary); z-index: 6; }
