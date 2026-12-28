@@ -811,14 +811,14 @@ export function CalendarPage() {
               <span className="text-[11px] uppercase font-technical font-semibold text-[var(--text-secondary)] tracking-wide">
                 Tìm giờ họp chung
               </span>
-              <div className="flex items-center gap-1.5">
+              <div className="flex items-center gap-1 shrink-0">
                 <button
                   type="button"
                   onClick={() => {
                     setSelectedItem(null);
                     setPollHistoryOpen((v) => !v);
                   }}
-                  className={`text-[11px] font-medium bg-transparent border-0 cursor-pointer px-1.5 py-0.5 rounded transition-colors ${
+                  className={`text-[11px] font-medium whitespace-nowrap bg-transparent border-0 cursor-pointer px-1.5 py-0.5 rounded transition-colors ${
                     pollHistoryOpen
                       ? "text-[var(--action-primary)] bg-[var(--surface-muted)]"
                       : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
@@ -835,9 +835,9 @@ export function CalendarPage() {
                     setInlineNewPollOpen(true);
                     setPollModalOpen(true);
                   }}
-                  className="w-6 h-6 rounded-md border border-[var(--border-subtle)] bg-transparent hover:border-[var(--action-primary)] hover:text-[var(--action-primary)] text-[var(--text-primary)] grid place-items-center cursor-pointer transition-colors"
+                  className="w-6 h-6 rounded-md border-0 bg-transparent hover:bg-[var(--surface-muted)] hover:text-[var(--action-primary)] text-[var(--text-secondary)] grid place-items-center cursor-pointer transition-colors"
                 >
-                  <MaterialIcon name="add" size={15} />
+                  <MaterialIcon name="add" size={16} />
                 </button>
               </div>
             </div>
