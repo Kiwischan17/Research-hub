@@ -97,50 +97,70 @@ export function NotificationsPage() {
       {/* 1A UNIFIED INBOX + 2B CONTEXTUAL PANEL */}
       {mode === "inbox" && (
         <div className={`m05-inbox-grid ${selected ? "is-open" : ""}`}>
-          <section className="ros-card p-5">
-            {items.isLoading && <p className="text-xs text-[var(--text-secondary)] m-0">Đang tải thông báo...</p>}
-            {items.isError && <p className="text-xs text-[var(--review-text)] m-0" role="alert">Không thể tải hộp thư.</p>}
+          <section className="min-w-0">
+            {items.isLoading && <p className="text-xs text-[var(--text-secondary)] p-5 m-0">Đang tải thông báo...</p>}
+            {items.isError && <p className="text-xs text-[var(--review-text)] p-5 m-0" role="alert">Không thể tải hộp thư.</p>}
             {items.data && items.data.length === 0 ? (
-              <EditorialEmptyState
-                variant="orbit"
-                title="Hộp thư đã gọn gàng"
-                description={
-                  category === "inbox_action"
-                    ? "Không còn yêu cầu phản biện, lời mời hay đầu việc quá hạn nào đang chờ bạn xử lý."
-                    : "Chưa có cập nhật mới nào từ các đề tài bạn tham gia."
-                }
-              />
-            ) : (
-              <div className="ros-hairline-list">
-                {items.data?.map((n) => (
-                  <button
-                    key={n.id}
-                    type="button"
-                    onClick={() => setSelected(n)}
-                    data-active={selected?.id === n.id}
-                    className="ros-hairline-row w-full text-left flex flex-wrap items-center justify-between gap-3 cursor-pointer"
-                  >
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        {!n.read_at && <span className="w-2 h-2 rounded-full bg-[#E23D8B] shrink-0" />}
-                        <span className={`text-sm ${n.read_at ? "font-medium text-[var(--text-muted)]" : "font-semibold text-[var(--text)]"}`}>
-                          {n.title}
-                        </span>
-                        <StatusPill value={n.resolved_at ? "resolved" : n.event_type} />
-                      </div>
-                      {n.body && <p className="text-xs text-[var(--text-muted)] mt-1 mb-0 truncate">{n.body}</p>}
-                    </div>
-                    <span className="font-technical text-[11px] text-[var(--text-secondary)] shrink-0">
-                      {new Date(n.created_at).toLocaleDateString("vi-VN")}
-                    </span>
-                  </button>
-                ))}
+              <div className="p-5">
+                <EditorialEmptyState
+                  variant="orbit"
+                  title="Hộp thư đã gọn gàng"
+                  description={
+                    category === "inbox_action"
+                      ? "Không còn yêu cầu phản biện, lời mời hay đầu việc quá hạn nào đang chờ bạn xử lý."
+                      : "Chưa có cập nhật mới nào từ các đề tài bạn tham gia."
+                  }
+                />
               </div>
+            ) : (
+              (() => {
+                const todayStr = new Date().toDateString();
+                const all = items.data ?? [];
+                const todayItems = all.filter((n) => new Date(n.created_at).toDateString() === todayStr);
+                const earlierItems = all.filter((n) => new Date(n.created_at).toDateString() !== todayStr);
+                const groups = [
+                  { key: "today", label: "Hôm nay", list: todayItems },
+                  { key: "earlier", label: "Trước đó", list: earlierItems },
+                ].filter((g) => g.list.length > 0);
+                return groups.map((grp) => (
+                  <div key={grp.key}>
+                    <div className="lin-group-head">
+                      <span>{grp.label}</span>
+                      <span className="font-technical text-[11px] text-[var(--text-secondary)]">{grp.list.length}</span>
+                    </div>
+                    <div className="ros-hairline-list px-3">
+                      {grp.list.map((n) => (
+                        <button
+                          key={n.id}
+                          type="button"
+                          onClick={() => setSelected(n)}
+                          data-active={selected?.id === n.id}
+                          className="ros-hairline-row w-full text-left flex flex-wrap items-center justify-between gap-3 cursor-pointer"
+                        >
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center gap-2 flex-wrap">
+                              {!n.read_at && <span className="w-2 h-2 rounded-full bg-[#E23D8B] shrink-0" />}
+                              <span className={`text-sm ${n.read_at ? "font-medium text-[var(--text-muted)]" : "font-semibold text-[var(--text)]"}`}>
+                                {n.title}
+                              </span>
+                              <StatusPill value={n.resolved_at ? "resolved" : n.event_type} />
+                            </div>
+                            {n.body && <p className="text-xs text-[var(--text-muted)] mt-1 mb-0 truncate">{n.body}</p>}
+                          </div>
+                          <span className="font-technical text-[11px] text-[var(--text-secondary)] shrink-0">
+                            {new Date(n.created_at).toLocaleDateString("vi-VN")}
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                ));
+              })()
             )}
           </section>
 
           {selected && (
-            <aside className="ros-card p-5 space-y-4 sticky top-4" aria-label="2B Contextual Panel">
+            <aside className="p-5 space-y-4 border-l border-[var(--border-subtle)] bg-[var(--surface-panel)]" aria-label="2B Contextual Panel">
               <div className="flex items-center justify-between gap-2 border-b border-[var(--border-subtle)] pb-2.5">
                 <StatusPill value={selected.resolved_at ? "resolved" : selected.event_type} />
                 <button type="button" className="ros-btn-ghost !py-1 !px-2 !text-xs" onClick={() => setSelected(null)}>
@@ -233,11 +253,11 @@ export function NotificationsPage() {
             <strong className="text-sm block">Delivery Channels</strong>
             <label className="flex items-center justify-between text-xs py-1 border-b border-[var(--border-subtle)]">
               <span>In-app Inbox</span>
-              <input type="checkbox" defaultChecked />
+              <input type="checkbox" className="ros-switch" defaultChecked />
             </label>
             <label className="flex items-center justify-between text-xs py-1 border-b border-[var(--border-subtle)]">
               <span>Email Digest</span>
-              <input type="checkbox" defaultChecked />
+              <input type="checkbox" className="ros-switch" defaultChecked />
             </label>
             <div className="flex items-center justify-between text-xs py-1">
               <span>PWA Push (<strong className="font-technical">{pushPermission}</strong>)</span>
@@ -251,15 +271,15 @@ export function NotificationsPage() {
             <strong className="text-sm block">Notification Categories</strong>
             <label className="flex items-center justify-between text-xs py-1 border-b border-[var(--border-subtle)]">
               <span>Nhiệm vụ &amp; Deadline (M03)</span>
-              <input type="checkbox" defaultChecked />
+              <input type="checkbox" className="ros-switch" defaultChecked />
             </label>
             <label className="flex items-center justify-between text-xs py-1 border-b border-[var(--border-subtle)]">
               <span>Cuộc họp &amp; Milestone (M04)</span>
-              <input type="checkbox" defaultChecked />
+              <input type="checkbox" className="ros-switch" defaultChecked />
             </label>
             <label className="flex items-center justify-between text-xs py-1">
               <span>Phản hồi &amp; Đánh giá (M02 / GVHD)</span>
-              <input type="checkbox" defaultChecked />
+              <input type="checkbox" className="ros-switch" defaultChecked />
             </label>
           </div>
 

@@ -257,6 +257,90 @@ export function CalendarPage() {
                 actionLabel="Tạo buổi họp"
                 onAction={() => setDrawer("event")}
               />
+            ) : scale === "week" ? (
+              (() => {
+                const now = new Date();
+                const dow = (now.getDay() + 6) % 7; // Mon = 0
+                const monday = new Date(now);
+                monday.setHours(0, 0, 0, 0);
+                monday.setDate(now.getDate() - dow);
+                const weekDays = Array.from({ length: 5 }, (_, i) => {
+                  const d = new Date(monday);
+                  d.setDate(monday.getDate() + i);
+                  return {
+                    key: d.toISOString().slice(0, 10),
+                    label: ["T2", "T3", "T4", "T5", "T6"][i],
+                    dayNum: d.getDate(),
+                    isToday: d.toDateString() === now.toDateString(),
+                  };
+                });
+                const slots = [
+                  { label: "08:00", minH: 0, maxH: 11 },
+                  { label: "11:00", minH: 11, maxH: 14 },
+                  { label: "14:00", minH: 14, maxH: 17 },
+                  { label: "17:00", minH: 17, maxH: 24 },
+                ];
+                const weekKeySet = new Set(weekDays.map((w) => w.key));
+                const weekendItems = visibleOrbitItems.filter((it) => !weekKeySet.has(it.startIso.slice(0, 10)));
+                return (
+                  <div className="space-y-3">
+                    <div className="m04-cal-grid">
+                      <div className="m04-cal-head">Giờ</div>
+                      {weekDays.map((d) => (
+                        <div key={d.key} className="m04-cal-head" data-today={d.isToday}>
+                          {d.label} · {d.dayNum}
+                        </div>
+                      ))}
+                      {slots.map((slot) => (
+                        <div key={slot.label} className="contents">
+                          <div className="m04-cal-gutter">{slot.label}</div>
+                          {weekDays.map((d) => {
+                            const cellItems = visibleOrbitItems.filter((it) => {
+                              if (it.startIso.slice(0, 10) !== d.key) return false;
+                              const h = new Date(it.startIso).getHours();
+                              return h >= slot.minH && h < slot.maxH;
+                            });
+                            return (
+                              <div key={`${slot.label}-${d.key}`} className="m04-cal-cell">
+                                {cellItems.map((it) => (
+                                  <button
+                                    key={it.id}
+                                    type="button"
+                                    data-kind={it.kind}
+                                    className="m04-cal-ev"
+                                    onClick={() => { if (it.eventRef) setSelectedEvent(it.eventRef); }}
+                                  >
+                                    <span className="font-semibold truncate">{it.title}</span>
+                                    <span className="font-technical text-[10px] opacity-80">
+                                      {new Date(it.startIso).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" })}
+                                    </span>
+                                  </button>
+                                ))}
+                              </div>
+                            );
+                          })}
+                        </div>
+                      ))}
+                    </div>
+                    {weekendItems.length > 0 && (
+                      <div className="ros-hairline-list pt-1">
+                        {weekendItems.map((it) => (
+                          <div
+                            key={it.id}
+                            onClick={() => { if (it.eventRef) setSelectedEvent(it.eventRef); }}
+                            className={`ros-hairline-row flex items-center justify-between gap-2 text-xs ${it.eventRef ? "cursor-pointer" : ""}`}
+                          >
+                            <span className="font-medium truncate">{it.title}</span>
+                            <span className="font-technical text-[var(--text-secondary)]">
+                              {new Date(it.startIso).toLocaleDateString("vi-VN")}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                );
+              })()
             ) : (
               <div className="ros-hairline-list">
                 {visibleOrbitItems.map((it) => (
@@ -387,6 +471,30 @@ export function CalendarPage() {
               }}
               className="space-y-4"
             >
+              <div className="m04-meeting-hero">
+                <div>
+                  <span className="font-technical text-[10.5px] uppercase tracking-wider text-[#5DEA90]">
+                    Phiên họp đang mở
+                  </span>
+                  <h3 className="font-display text-xl font-semibold m-0 mt-0.5 text-[#F6FBFA]">
+                    {selectedEvent.title}
+                  </h3>
+                  <span className="font-technical text-[11px] opacity-80">
+                    {new Date(selectedEvent.start_at).toLocaleString("vi-VN")} → {new Date(selectedEvent.end_at).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" })}
+                  </span>
+                </div>
+                {selectedEvent.meeting_url && (
+                  <a
+                    href={selectedEvent.meeting_url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="ros-btn-primary !bg-[#5DEA90] !text-[#151525]"
+                  >
+                    <MaterialIcon name="external" size={14} />
+                    <span>Vào phòng họp</span>
+                  </a>
+                )}
+              </div>
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                 <label className="block space-y-1.5 text-xs font-semibold">
                   <span>Before Meeting · Chương trình họp</span>

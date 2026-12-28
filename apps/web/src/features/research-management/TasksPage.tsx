@@ -469,51 +469,49 @@ export function TasksPage() {
 
       {/* 2B — LINEAR LIST VIEW */}
       {!isLoading && !hasError && view === "list" && (
-        <section className="ros-card p-5 space-y-4">
+        <section className="ros-card overflow-hidden p-0">
           {filteredTasks.length === 0 ? (
-            <EditorialEmptyState
-              variant="timeline"
-              title="Chưa có nhiệm vụ phù hợp"
-              description="Thử xóa bộ lọc hoặc tạo nhiệm vụ nghiên cứu mới."
-              actionLabel="Tạo nhiệm vụ"
-              onAction={() => setDrawer("task")}
-            />
+            <div className="p-5">
+              <EditorialEmptyState
+                variant="timeline"
+                title="Chưa có nhiệm vụ phù hợp"
+                description="Thử xóa bộ lọc hoặc tạo nhiệm vụ nghiên cứu mới."
+                actionLabel="Tạo nhiệm vụ"
+                onAction={() => setDrawer("task")}
+              />
+            </div>
           ) : (
             groupedList.map((grp) => (
-              <div key={grp.key} className="space-y-1">
+              <div key={grp.key}>
                 {groupBy !== "none" && (
-                  <div className="m03-sec-head pt-2">
+                  <div className="lin-group-head">
                     <span>{grp.label}</span>
-                    <span className="font-technical">{grp.items.length}</span>
+                    <span className="font-technical text-[11px] text-[var(--text-secondary)]">{grp.items.length}</span>
                   </div>
                 )}
-                <div className="ros-hairline-list">
-                  {grp.items.map((t) => {
+                <div>
+                  {grp.items.map((t, idx) => {
                     const assigneeName = t.assignee_id ? memberMap.get(t.assignee_id) : null;
                     return (
-                      <div key={t.id} className="ros-hairline-row flex flex-wrap items-center justify-between gap-3">
-                        <button type="button" className="min-w-0 flex-1 text-left bg-transparent border-0 p-0 cursor-pointer" onClick={() => setSelectedTask(t)}>
-                          <div className="flex items-center gap-2 flex-wrap">
-                            <span className={`font-semibold text-sm ${t.status === "done" ? "line-through text-[var(--text-muted)]" : ""}`}>{t.title}</span>
-                            <StatusPill value={t.priority} />
-                            {t.size && <StatusPill value="neutral" label={t.size} />}
-                            {isTaskOverdue(t) && <StatusPill value="urgent" label="Quá hạn" />}
-                            {t.status === "blocked" && <StatusPill value="blocked" label="Blocked" />}
-                          </div>
+                      <div key={t.id} className="lin-row">
+                        <span className="lin-status-icon" data-status={t.status} title={t.status} />
+                        <span className="font-technical text-[11px] text-[var(--text-secondary)]">ROS-{idx + 1}</span>
+                        <button
+                          type="button"
+                          className="min-w-0 text-left bg-transparent border-0 p-0 cursor-pointer flex items-center gap-2"
+                          onClick={() => setSelectedTask(t)}
+                        >
+                          <span className={`text-[13px] font-medium truncate ${t.status === "done" ? "line-through text-[var(--text-muted)]" : ""}`}>
+                            {t.title}
+                          </span>
+                          {isTaskOverdue(t) && <StatusPill value="urgent" label="Quá hạn" />}
+                          {t.status === "blocked" && <StatusPill value="blocked" label="Blocked" />}
                         </button>
-                        <div className="flex items-center gap-2 shrink-0">
-                          {t.due_at && <span className="font-technical text-[11px] text-[var(--text-secondary)]">{new Date(t.due_at).toLocaleDateString("vi-VN")}</span>}
-                          <span className="m03-avatar" title={assigneeName ?? "Chưa giao"}>{initials(assigneeName)}</span>
-                          <select
-                            aria-label={`Đổi trạng thái ${t.title}`}
-                            value={t.status}
-                            onChange={(e) => updateStatusMut.mutate({ taskId: t.id, status: e.target.value as TaskItem["status"] })}
-                            className="ros-input !w-auto font-technical !text-[11px] !py-1 !px-2"
-                          >
-                            {BOARD_STATUSES.map((s) => <option key={s.key} value={s.key}>{s.label}</option>)}
-                            <option value="blocked">Blocked</option>
-                          </select>
-                        </div>
+                        <StatusPill value={t.priority} />
+                        <span className="font-technical text-[11px] text-[var(--text-secondary)]">
+                          {t.due_at ? new Date(t.due_at).toLocaleDateString("vi-VN") : "—"}
+                        </span>
+                        <span className="m03-avatar" title={assigneeName ?? "Chưa giao"}>{initials(assigneeName)}</span>
                       </div>
                     );
                   })}
