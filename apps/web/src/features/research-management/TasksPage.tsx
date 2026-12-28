@@ -1287,8 +1287,8 @@ export function TasksPage() {
                 M01: {(library.data ?? []).length} bài báo · M02: {(resources.data ?? []).length} tài nguyên được phép truy cập.
               </p>
               <div className="flex gap-2 pt-1">
-                <button type="button" className="ros-btn-ghost !text-xs" onClick={() => navigate("/library")}>Mở thư viện</button>
-                <button type="button" className="ros-btn-ghost !text-xs" onClick={() => navigate(`/workspace?project=${projectId}`)}>Mở tài nguyên</button>
+                <button type="button" className="ros-btn-ghost !text-xs" onClick={() => navigate(projectId ? `/library?project=${encodeURIComponent(projectId)}` : "/library")}>Mở thư viện</button>
+                <button type="button" className="ros-btn-ghost !text-xs" onClick={() => navigate(`/workspace?project=${encodeURIComponent(projectId)}`)}>Mở tài nguyên</button>
               </div>
             </div>
           </div>

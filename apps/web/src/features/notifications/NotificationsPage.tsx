@@ -355,7 +355,11 @@ export function NotificationsPage() {
                       <button
                         type="button"
                         className="ros-btn-primary w-full sm:w-auto sm:min-w-[260px]"
-                        onClick={() => navigate(ENTITY_LINK[selected.target_type!] ?? "/workspace")}
+                        onClick={() => {
+                          const base = ENTITY_LINK[selected.target_type!] ?? "/workspace";
+                          const targetUrl = selected.project_id ? `${base}?project=${encodeURIComponent(selected.project_id)}` : base;
+                          navigate(targetUrl);
+                        }}
                       >
                         <span>{ctaLabel}</span>
                         <MaterialIcon name="diagonal" size={15} />

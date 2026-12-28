@@ -47,13 +47,12 @@ createRoot(document.getElementById("root")!).render(
               path="*"
               element={
                 <section className="ros-card p-8 max-w-xl mx-auto my-12 space-y-3 text-center">
-                  <span className="font-technical text-[11px] uppercase tracking-widest text-[var(--action-primary)]">404 · SYS.08</span>
-                  <h1 className="font-display text-3xl font-bold m-0">Không tìm thấy đường dẫn</h1>
+                  <h1 className="font-display text-2xl font-bold m-0">Không tìm thấy đường dẫn</h1>
                   <p className="text-xs text-[var(--text-secondary)] m-0">
                     Đường dẫn bạn truy cập không tồn tại hoặc đã được chuyển vị trí.
                   </p>
                   <div className="pt-2">
-                    <Link to="/" className="ros-btn-primary inline-flex">Quay về My Space</Link>
+                    <Link to="/" className="ros-btn-primary inline-flex">Quay về Trang cá nhân</Link>
                   </div>
                 </section>
               }
