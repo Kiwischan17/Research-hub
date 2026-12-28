@@ -191,6 +191,52 @@ export interface NotificationPreferences {
   quiet_hours_end: string | null;
 }
 
+export interface ReviewRequestItem {
+  id: string;
+  project_id: string;
+  resource_id: string | null;
+  resource_version_id: string | null;
+  title: string;
+  scope_note: string | null;
+  status: "pending" | "in_review" | "changes_requested" | "approved";
+  conclusion: string | null;
+  created_at: string;
+}
+
+export interface DecisionRecordItem {
+  id: string;
+  project_id: string;
+  title: string;
+  context: string | null;
+  decision: string;
+  rationale: string | null;
+  resource_version_id: string | null;
+  decided_at: string;
+}
+
+export interface ResearchBriefingItem {
+  id: string;
+  project_id: string;
+  title: string;
+  period_label: string;
+  work_done: string;
+  key_findings: string;
+  blockers: string;
+  decisions_summary: string;
+  guidance_questions: string;
+  next_plan: string;
+  status: "draft" | "shared";
+  shared_at: string | null;
+  created_at: string;
+}
+
+export interface TaskChecklistItem {
+  id: string;
+  task_id: string;
+  label: string;
+  is_done: boolean;
+}
+
 export interface MeetingMinuteItem {
   id: string;
   event_id: string;
@@ -308,6 +354,37 @@ export const researchApi = {
       waiting_issues: Array<{ id: string; code: string; title: string }>;
       review_requests: Array<{ id: string; title: string; status: string }>;
     }>(`/projects/${projectId}/supervisor-view`),
+  listReviews: (projectId: string) => apiFetch<ReviewRequestItem[]>(`/projects/${projectId}/reviews`),
+  createReview: (
+    projectId: string,
+    payload: { title: string; resource_id?: string | null; resource_version_id?: string | null; scope_note?: string }
+  ) => apiFetch<ReviewRequestItem>(`/projects/${projectId}/reviews`, { method: "POST", body: JSON.stringify(payload) }),
+  updateReview: (
+    projectId: string,
+    reviewId: string,
+    payload: { status?: ReviewRequestItem["status"]; conclusion?: string }
+  ) => apiFetch<ReviewRequestItem>(`/projects/${projectId}/reviews/${reviewId}`, { method: "PATCH", body: JSON.stringify(payload) }),
+  listDecisions: (projectId: string) => apiFetch<DecisionRecordItem[]>(`/projects/${projectId}/decisions`),
+  createDecision: (
+    projectId: string,
+    payload: { title: string; context?: string; decision: string; rationale?: string; resource_version_id?: string | null }
+  ) => apiFetch<DecisionRecordItem>(`/projects/${projectId}/decisions`, { method: "POST", body: JSON.stringify(payload) }),
+  listBriefings: (projectId: string) => apiFetch<ResearchBriefingItem[]>(`/projects/${projectId}/briefings`),
+  createBriefing: (
+    projectId: string,
+    payload: {
+      title: string;
+      period_label: string;
+      work_done: string;
+      key_findings: string;
+      blockers: string;
+      decisions_summary: string;
+      guidance_questions: string;
+      next_plan: string;
+    }
+  ) => apiFetch<ResearchBriefingItem>(`/projects/${projectId}/briefings`, { method: "POST", body: JSON.stringify(payload) }),
+  shareBriefing: (projectId: string, briefingId: string) =>
+    apiFetch<ResearchBriefingItem>(`/projects/${projectId}/briefings/${briefingId}/share`, { method: "POST" }),
 
   // M03 — Research Management
   listMilestones: (projectId: string) => apiFetch<MilestoneItem[]>(`/projects/${projectId}/milestones`),
@@ -320,6 +397,18 @@ export const researchApi = {
   ) => apiFetch<TaskItem>(`/projects/${projectId}/tasks`, { method: "POST", body: JSON.stringify(payload) }),
   updateTask: (projectId: string, taskId: string, payload: { status?: TaskItem["status"] }) =>
     apiFetch<TaskItem>(`/projects/${projectId}/tasks/${taskId}`, { method: "PATCH", body: JSON.stringify(payload) }),
+  listTaskChecklists: (projectId: string, taskId: string) =>
+    apiFetch<TaskChecklistItem[]>(`/projects/${projectId}/tasks/${taskId}/checklists`),
+  createTaskChecklist: (projectId: string, taskId: string, label: string) =>
+    apiFetch<TaskChecklistItem>(`/projects/${projectId}/tasks/${taskId}/checklists`, {
+      method: "POST",
+      body: JSON.stringify({ label }),
+    }),
+  toggleTaskChecklist: (projectId: string, taskId: string, itemId: string, is_done: boolean) =>
+    apiFetch<TaskChecklistItem>(`/projects/${projectId}/tasks/${taskId}/checklists/${itemId}`, {
+      method: "PATCH",
+      body: JSON.stringify({ is_done }),
+    }),
 
   // M04 — Calendar & Scheduling
   listEvents: (projectId: string) => apiFetch<CalendarEventItem[]>(`/projects/${projectId}/events`),

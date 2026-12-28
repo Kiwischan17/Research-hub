@@ -25,6 +25,7 @@ import { CalendarPage } from "./features/calendar/CalendarPage";
 import { NotificationsPage } from "./features/notifications/NotificationsPage";
 import { LibraryPage } from "./features/research-library/LibraryPage";
 import { TasksPage } from "./features/research-management/TasksPage";
+import { ObservatoryPage } from "./features/observatory/ObservatoryPage";
 import { SearchPage } from "./features/search/SearchPage";
 import { WorkspacePage } from "./features/research-workspace/WorkspacePage";
 import { ProjectsPage } from "./features/system-core/ProjectsPage";
@@ -47,6 +48,7 @@ createRoot(document.getElementById("root")!).render(
             <Route path="/calendar" element={<CalendarPage />} />
             <Route path="/notifications" element={<NotificationsPage />} />
             <Route path="/search" element={<SearchPage />} />
+            <Route path="/observatory" element={<ObservatoryPage />} />
             <Route
               path="*"
               element={

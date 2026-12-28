@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 
 from core.errors import ProblemDetailException
 from core.security import AuthenticatedUser, get_current_user, get_db_session, require_project_role
-from modules.m03_management.models import Milestone, Task
+from modules.m03_management.models import Milestone, Task, TaskChecklist
 
 router = APIRouter(tags=["M03 Research Management"])
 
@@ -158,6 +158,75 @@ def create_project_task(
     return _to_task_out(task)
 
 
+class ChecklistItemCreate(BaseModel):
+    label: str = Field(min_length=1, max_length=200)
+
+
+class ChecklistItemUpdate(BaseModel):
+    is_done: bool
+
+
+class ChecklistItemOut(BaseModel):
+    id: UUID
+    task_id: UUID
+    label: str
+    is_done: bool
+
+
+@router.get("/projects/{project_id}/tasks/{task_id}/checklists", response_model=list[ChecklistItemOut])
+def list_task_checklists(
+    project_id: UUID,
+    task_id: UUID,
+    user: AuthenticatedUser = Depends(get_current_user),
+    db: Session = Depends(get_db_session),
+) -> list[ChecklistItemOut]:
+    require_project_role(db, project_id, user.user_id)
+    task = db.get(Task, task_id)
+    if task is None or task.project_id != project_id:
+        raise ProblemDetailException(404, "Not Found", "Task not found.")
+    rows = db.execute(select(TaskChecklist).where(TaskChecklist.task_id == task_id).order_by(TaskChecklist.sort_order.asc())).scalars().all()
+    return [ChecklistItemOut(id=c.id, task_id=c.task_id, label=c.label, is_done=c.is_done) for c in rows]
+
+
+@router.post("/projects/{project_id}/tasks/{task_id}/checklists", response_model=ChecklistItemOut, status_code=201)
+def create_task_checklist(
+    project_id: UUID,
+    task_id: UUID,
+    body: ChecklistItemCreate,
+    user: AuthenticatedUser = Depends(get_current_user),
+    db: Session = Depends(get_db_session),
+) -> ChecklistItemOut:
+    require_project_role(db, project_id, user.user_id, allowed_roles=("lead", "member"))
+    task = db.get(Task, task_id)
+    if task is None or task.project_id != project_id:
+        raise ProblemDetailException(404, "Not Found", "Task not found.")
+    item = TaskChecklist(task_id=task_id, label=body.label)
+    db.add(item)
+    db.commit()
+    db.refresh(item)
+    return ChecklistItemOut(id=item.id, task_id=item.task_id, label=item.label, is_done=item.is_done)
+
+
+@router.patch("/projects/{project_id}/tasks/{task_id}/checklists/{item_id}", response_model=ChecklistItemOut)
+def toggle_task_checklist(
+    project_id: UUID,
+    task_id: UUID,
+    item_id: UUID,
+    body: ChecklistItemUpdate,
+    user: AuthenticatedUser = Depends(get_current_user),
+    db: Session = Depends(get_db_session),
+) -> ChecklistItemOut:
+    require_project_role(db, project_id, user.user_id, allowed_roles=("lead", "member"))
+    task = db.get(Task, task_id)
+    item = db.get(TaskChecklist, item_id)
+    if task is None or task.project_id != project_id or item is None or item.task_id != task_id:
+        raise ProblemDetailException(404, "Not Found", "Checklist item not found.")
+    item.is_done = body.is_done
+    db.commit()
+    db.refresh(item)
+    return ChecklistItemOut(id=item.id, task_id=item.task_id, label=item.label, is_done=item.is_done)
+
+
 @router.patch("/projects/{project_id}/tasks/{task_id}", response_model=TaskOut)
 def update_project_task(
     project_id: UUID,
@@ -186,3 +255,72 @@ def update_project_task(
     db.commit()
     db.refresh(task)
     return _to_task_out(task)
+
+
+class ChecklistItemCreate(BaseModel):
+    label: str = Field(min_length=1, max_length=200)
+
+
+class ChecklistItemUpdate(BaseModel):
+    is_done: bool
+
+
+class ChecklistItemOut(BaseModel):
+    id: UUID
+    task_id: UUID
+    label: str
+    is_done: bool
+
+
+@router.get("/projects/{project_id}/tasks/{task_id}/checklists", response_model=list[ChecklistItemOut])
+def list_task_checklists(
+    project_id: UUID,
+    task_id: UUID,
+    user: AuthenticatedUser = Depends(get_current_user),
+    db: Session = Depends(get_db_session),
+) -> list[ChecklistItemOut]:
+    require_project_role(db, project_id, user.user_id)
+    task = db.get(Task, task_id)
+    if task is None or task.project_id != project_id:
+        raise ProblemDetailException(404, "Not Found", "Task not found.")
+    rows = db.execute(select(TaskChecklist).where(TaskChecklist.task_id == task_id).order_by(TaskChecklist.sort_order.asc())).scalars().all()
+    return [ChecklistItemOut(id=c.id, task_id=c.task_id, label=c.label, is_done=c.is_done) for c in rows]
+
+
+@router.post("/projects/{project_id}/tasks/{task_id}/checklists", response_model=ChecklistItemOut, status_code=201)
+def create_task_checklist(
+    project_id: UUID,
+    task_id: UUID,
+    body: ChecklistItemCreate,
+    user: AuthenticatedUser = Depends(get_current_user),
+    db: Session = Depends(get_db_session),
+) -> ChecklistItemOut:
+    require_project_role(db, project_id, user.user_id, allowed_roles=("lead", "member"))
+    task = db.get(Task, task_id)
+    if task is None or task.project_id != project_id:
+        raise ProblemDetailException(404, "Not Found", "Task not found.")
+    item = TaskChecklist(task_id=task_id, label=body.label)
+    db.add(item)
+    db.commit()
+    db.refresh(item)
+    return ChecklistItemOut(id=item.id, task_id=item.task_id, label=item.label, is_done=item.is_done)
+
+
+@router.patch("/projects/{project_id}/tasks/{task_id}/checklists/{item_id}", response_model=ChecklistItemOut)
+def toggle_task_checklist(
+    project_id: UUID,
+    task_id: UUID,
+    item_id: UUID,
+    body: ChecklistItemUpdate,
+    user: AuthenticatedUser = Depends(get_current_user),
+    db: Session = Depends(get_db_session),
+) -> ChecklistItemOut:
+    require_project_role(db, project_id, user.user_id, allowed_roles=("lead", "member"))
+    task = db.get(Task, task_id)
+    item = db.get(TaskChecklist, item_id)
+    if task is None or task.project_id != project_id or item is None or item.task_id != task_id:
+        raise ProblemDetailException(404, "Not Found", "Checklist item not found.")
+    item.is_done = body.is_done
+    db.commit()
+    db.refresh(item)
+    return ChecklistItemOut(id=item.id, task_id=item.task_id, label=item.label, is_done=item.is_done)

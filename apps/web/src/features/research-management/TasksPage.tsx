@@ -47,6 +47,7 @@ export function TasksPage() {
   const [tlGroup, setTlGroup] = useState<"all" | "member" | "milestone">("all");
   const [selectedTask, setSelectedTask] = useState<TaskItem | null>(null);
   const [drawer, setDrawer] = useState<"task" | "milestone" | null>(null);
+  const [newCheckLabel, setNewCheckLabel] = useState("");
 
   const [title, setTitle] = useState("");
   const [priority, setPriority] = useState<TaskItem["priority"]>("medium");
@@ -118,6 +119,29 @@ export function TasksPage() {
     onSuccess: (updated) => {
       queryClient.invalidateQueries({ queryKey: ["tasks", projectId] });
       if (selectedTask?.id === updated.id) setSelectedTask(updated);
+    },
+  });
+
+  const checklists = useQuery({
+    queryKey: ["task-checklists", projectId, selectedTask?.id],
+    queryFn: () => researchApi.listTaskChecklists(projectId, selectedTask!.id),
+    enabled: Boolean(projectId && selectedTask),
+    retry: false,
+  });
+
+  const addChecklistMut = useMutation({
+    mutationFn: () => researchApi.createTaskChecklist(projectId, selectedTask!.id, newCheckLabel.trim()),
+    onSuccess: () => {
+      setNewCheckLabel("");
+      queryClient.invalidateQueries({ queryKey: ["task-checklists", projectId, selectedTask?.id] });
+    },
+  });
+
+  const toggleChecklistMut = useMutation({
+    mutationFn: ({ itemId, is_done }: { itemId: string; is_done: boolean }) =>
+      researchApi.toggleTaskChecklist(projectId, selectedTask!.id, itemId, is_done),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["task-checklists", projectId, selectedTask?.id] });
     },
   });
 
@@ -702,6 +726,39 @@ export function TasksPage() {
                   <option value="blocked">Blocked</option>
                 </select>
               </div>
+            </div>
+
+            <div className="space-y-2 border-t border-[var(--border-subtle)] pt-3">
+              <strong className="block">Checklist công việc (TASK.06)</strong>
+              <div className="space-y-1.5">
+                {(checklists.data ?? []).map((item) => (
+                  <label key={item.id} className="flex items-center gap-2 text-xs cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={item.is_done}
+                      onChange={(e) => toggleChecklistMut.mutate({ itemId: item.id, is_done: e.target.checked })}
+                    />
+                    <span className={item.is_done ? "line-through text-[var(--text-muted)]" : ""}>{item.label}</span>
+                  </label>
+                ))}
+              </div>
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (newCheckLabel.trim()) addChecklistMut.mutate();
+                }}
+                className="flex gap-2 pt-1"
+              >
+                <input
+                  value={newCheckLabel}
+                  onChange={(e) => setNewCheckLabel(e.target.value)}
+                  placeholder="Thêm bước kiểm tra…"
+                  className="ros-input flex-1 !py-1 !text-xs"
+                />
+                <button type="submit" disabled={addChecklistMut.isPending} className="ros-btn-ghost !py-1 !px-2.5 !text-xs">
+                  + Thêm
+                </button>
+              </form>
             </div>
 
             <div className="space-y-1.5">

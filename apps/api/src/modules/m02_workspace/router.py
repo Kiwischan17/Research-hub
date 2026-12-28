@@ -12,6 +12,8 @@ from core.security import AuthenticatedUser, can_view_resource, get_current_user
 from modules.m00_core.models import User
 from modules.m02_workspace.models import (
     Comment,
+    DecisionRecord,
+    ResearchBriefing,
     ResearchIssue,
     Resource,
     ResourceVersion,
@@ -467,3 +469,321 @@ def get_supervisor_workspace(
         "waiting_issues": [{"id": str(i.id), "code": i.code, "title": i.title} for i in waiting_issues],
         "review_requests": [{"id": str(rv.id), "title": rv.title, "status": rv.status} for rv in reviews],
     }
+
+
+class ReviewCreate(BaseModel):
+    title: str = Field(min_length=2, max_length=200)
+    resource_id: UUID | None = None
+    resource_version_id: UUID | None = None
+    scope_note: str | None = None
+    reviewer_id: UUID | None = None
+
+
+class ReviewUpdate(BaseModel):
+    status: Literal["pending", "in_review", "changes_requested", "approved"] | None = None
+    conclusion: str | None = None
+
+
+class ReviewOut(BaseModel):
+    id: UUID
+    project_id: UUID
+    resource_id: UUID | None = None
+    resource_version_id: UUID | None = None
+    title: str
+    scope_note: str | None = None
+    status: str
+    conclusion: str | None = None
+    created_at: datetime
+
+
+@router.get("/projects/{project_id}/reviews", response_model=list[ReviewOut])
+def list_reviews(
+    project_id: UUID,
+    user: AuthenticatedUser = Depends(get_current_user),
+    db: Session = Depends(get_db_session),
+) -> list[ReviewOut]:
+    require_project_role(db, project_id, user.user_id)
+    rows = db.execute(select(ReviewRequest).where(ReviewRequest.project_id == project_id).order_by(ReviewRequest.created_at.desc())).scalars().all()
+    return [
+        ReviewOut(
+            id=r.id,
+            project_id=r.project_id,
+            resource_id=r.resource_id,
+            resource_version_id=r.resource_version_id,
+            title=r.title,
+            scope_note=r.scope_note,
+            status=r.status,
+            conclusion=r.conclusion,
+            created_at=r.created_at,
+        )
+        for r in rows
+    ]
+
+
+@router.post("/projects/{project_id}/reviews", response_model=ReviewOut, status_code=201)
+def create_review(
+    project_id: UUID,
+    body: ReviewCreate,
+    user: AuthenticatedUser = Depends(get_current_user),
+    db: Session = Depends(get_db_session),
+) -> ReviewOut:
+    require_project_role(db, project_id, user.user_id, allowed_roles=("lead", "member"))
+    rv = ReviewRequest(
+        project_id=project_id,
+        resource_id=body.resource_id,
+        resource_version_id=body.resource_version_id,
+        title=body.title,
+        scope_note=body.scope_note,
+        requester_id=user.user_id,
+        reviewer_id=body.reviewer_id or user.user_id,
+    )
+    db.add(rv)
+    db.commit()
+    db.refresh(rv)
+    return ReviewOut(
+        id=rv.id,
+        project_id=rv.project_id,
+        resource_id=rv.resource_id,
+        resource_version_id=rv.resource_version_id,
+        title=rv.title,
+        scope_note=rv.scope_note,
+        status=rv.status,
+        conclusion=rv.conclusion,
+        created_at=rv.created_at,
+    )
+
+
+@router.patch("/projects/{project_id}/reviews/{review_id}", response_model=ReviewOut)
+def update_review(
+    project_id: UUID,
+    review_id: UUID,
+    body: ReviewUpdate,
+    user: AuthenticatedUser = Depends(get_current_user),
+    db: Session = Depends(get_db_session),
+) -> ReviewOut:
+    require_project_role(db, project_id, user.user_id, allowed_roles=("lead", "member", "supervisor"))
+    rv = db.get(ReviewRequest, review_id)
+    if rv is None or rv.project_id != project_id:
+        raise ProblemDetailException(404, "Not Found", "Review request not found.")
+    if body.status is not None:
+        rv.status = body.status
+    if body.conclusion is not None:
+        rv.conclusion = body.conclusion
+    db.commit()
+    db.refresh(rv)
+    return ReviewOut(
+        id=rv.id,
+        project_id=rv.project_id,
+        resource_id=rv.resource_id,
+        resource_version_id=rv.resource_version_id,
+        title=rv.title,
+        scope_note=rv.scope_note,
+        status=rv.status,
+        conclusion=rv.conclusion,
+        created_at=rv.created_at,
+    )
+
+
+class DecisionCreate(BaseModel):
+    title: str = Field(min_length=2, max_length=200)
+    context: str | None = None
+    decision: str = Field(min_length=2)
+    rationale: str | None = None
+    resource_version_id: UUID | None = None
+
+
+class DecisionOut(BaseModel):
+    id: UUID
+    project_id: UUID
+    title: str
+    context: str | None = None
+    decision: str
+    rationale: str | None = None
+    resource_version_id: UUID | None = None
+    decided_at: datetime
+
+
+@router.get("/projects/{project_id}/decisions", response_model=list[DecisionOut])
+def list_decisions(
+    project_id: UUID,
+    user: AuthenticatedUser = Depends(get_current_user),
+    db: Session = Depends(get_db_session),
+) -> list[DecisionOut]:
+    require_project_role(db, project_id, user.user_id)
+    rows = db.execute(select(DecisionRecord).where(DecisionRecord.project_id == project_id).order_by(DecisionRecord.decided_at.desc())).scalars().all()
+    return [
+        DecisionOut(
+            id=d.id,
+            project_id=d.project_id,
+            title=d.title,
+            context=d.context,
+            decision=d.decision,
+            rationale=d.rationale,
+            resource_version_id=d.resource_version_id,
+            decided_at=d.decided_at,
+        )
+        for d in rows
+    ]
+
+
+@router.post("/projects/{project_id}/decisions", response_model=DecisionOut, status_code=201)
+def create_decision(
+    project_id: UUID,
+    body: DecisionCreate,
+    user: AuthenticatedUser = Depends(get_current_user),
+    db: Session = Depends(get_db_session),
+) -> DecisionOut:
+    require_project_role(db, project_id, user.user_id, allowed_roles=("lead", "member"))
+    rec = DecisionRecord(
+        project_id=project_id,
+        title=body.title,
+        context=body.context,
+        decision=body.decision,
+        rationale=body.rationale,
+        resource_version_id=body.resource_version_id,
+        decided_by=user.user_id,
+    )
+    db.add(rec)
+    db.commit()
+    db.refresh(rec)
+    return DecisionOut(
+        id=rec.id,
+        project_id=rec.project_id,
+        title=rec.title,
+        context=rec.context,
+        decision=rec.decision,
+        rationale=rec.rationale,
+        resource_version_id=rec.resource_version_id,
+        decided_at=rec.decided_at,
+    )
+
+
+class BriefingCreate(BaseModel):
+    title: str = Field(min_length=2, max_length=200)
+    period_label: str = Field(min_length=2, max_length=80)
+    work_done: str = ""
+    key_findings: str = ""
+    blockers: str = ""
+    decisions_summary: str = ""
+    guidance_questions: str = ""
+    next_plan: str = ""
+
+
+class BriefingOut(BaseModel):
+    id: UUID
+    project_id: UUID
+    title: str
+    period_label: str
+    work_done: str
+    key_findings: str
+    blockers: str
+    decisions_summary: str
+    guidance_questions: str
+    next_plan: str
+    status: str
+    shared_at: datetime | None = None
+    created_at: datetime
+
+
+@router.get("/projects/{project_id}/briefings", response_model=list[BriefingOut])
+def list_briefings(
+    project_id: UUID,
+    user: AuthenticatedUser = Depends(get_current_user),
+    db: Session = Depends(get_db_session),
+) -> list[BriefingOut]:
+    role = require_project_role(db, project_id, user.user_id)
+    stmt = select(ResearchBriefing).where(ResearchBriefing.project_id == project_id)
+    if role == "supervisor":
+        stmt = stmt.where(ResearchBriefing.status == "shared")
+    rows = db.execute(stmt.order_by(ResearchBriefing.created_at.desc())).scalars().all()
+    return [
+        BriefingOut(
+            id=b.id,
+            project_id=b.project_id,
+            title=b.title,
+            period_label=b.period_label,
+            work_done=b.work_done,
+            key_findings=b.key_findings,
+            blockers=b.blockers,
+            decisions_summary=b.decisions_summary,
+            guidance_questions=b.guidance_questions,
+            next_plan=b.next_plan,
+            status=b.status,
+            shared_at=b.shared_at,
+            created_at=b.created_at,
+        )
+        for b in rows
+    ]
+
+
+@router.post("/projects/{project_id}/briefings", response_model=BriefingOut, status_code=201)
+def create_briefing(
+    project_id: UUID,
+    body: BriefingCreate,
+    user: AuthenticatedUser = Depends(get_current_user),
+    db: Session = Depends(get_db_session),
+) -> BriefingOut:
+    require_project_role(db, project_id, user.user_id, allowed_roles=("lead", "member"))
+    b = ResearchBriefing(
+        project_id=project_id,
+        title=body.title,
+        period_label=body.period_label,
+        work_done=body.work_done,
+        key_findings=body.key_findings,
+        blockers=body.blockers,
+        decisions_summary=body.decisions_summary,
+        guidance_questions=body.guidance_questions,
+        next_plan=body.next_plan,
+        created_by=user.user_id,
+    )
+    db.add(b)
+    db.commit()
+    db.refresh(b)
+    return BriefingOut(
+        id=b.id,
+        project_id=b.project_id,
+        title=b.title,
+        period_label=b.period_label,
+        work_done=b.work_done,
+        key_findings=b.key_findings,
+        blockers=b.blockers,
+        decisions_summary=b.decisions_summary,
+        guidance_questions=b.guidance_questions,
+        next_plan=b.next_plan,
+        status=b.status,
+        shared_at=b.shared_at,
+        created_at=b.created_at,
+    )
+
+
+@router.post("/projects/{project_id}/briefings/{briefing_id}/share", response_model=BriefingOut)
+def share_briefing(
+    project_id: UUID,
+    briefing_id: UUID,
+    user: AuthenticatedUser = Depends(get_current_user),
+    db: Session = Depends(get_db_session),
+) -> BriefingOut:
+    require_project_role(db, project_id, user.user_id, allowed_roles=("lead", "member"))
+    b = db.get(ResearchBriefing, briefing_id)
+    if b is None or b.project_id != project_id:
+        raise ProblemDetailException(404, "Not Found", "Briefing not found.")
+    b.status = "shared"
+    b.shared_by = user.user_id
+    b.shared_at = datetime.now(timezone.utc)
+    db.commit()
+    db.refresh(b)
+    return BriefingOut(
+        id=b.id,
+        project_id=b.project_id,
+        title=b.title,
+        period_label=b.period_label,
+        work_done=b.work_done,
+        key_findings=b.key_findings,
+        blockers=b.blockers,
+        decisions_summary=b.decisions_summary,
+        guidance_questions=b.guidance_questions,
+        next_plan=b.next_plan,
+        status=b.status,
+        shared_at=b.shared_at,
+        created_at=b.created_at,
+    )

@@ -29,6 +29,7 @@ const PROJECT_DOCK: { to: string; label: string; icon: MaterialIconName }[] = [
   { to: "/projects", label: "Đề tài", icon: "folder" },
   { to: "/workspace", label: "Studio M02", icon: "workspace" },
   { to: "/tasks", label: "Nhiệm vụ M03", icon: "tasks" },
+  { to: "/observatory", label: "Observatory GVHD", icon: "library" },
 ];
 
 const ENTITY_ROUTE: Record<string,string> = {paper:"/library",library_entry:"/library",resource:"/workspace",issue:"/workspace",task:"/tasks",event:"/calendar"};
@@ -99,7 +100,11 @@ export function AppShell() {
   function go(to:string){setSearchOpen(false);setTerm("");navigate(to)}
   function submit(e:FormEvent){e.preventDefault();if(!term.trim())return;const id=++request.current;setSearching(true);setSearchError(false);setResult(null);researchApi.globalSearch(term.trim()).then(h=>{if(request.current===id)setResult(h)}).catch(()=>{if(request.current===id)setSearchError(true)}).finally(()=>{if(request.current===id)setSearching(false)})}
   const home=location.pathname==="/", fullBleed=home||location.pathname==="/projects"||location.pathname==="/library"||location.pathname==="/workspace";
-  const inProjectHub = location.pathname === "/projects" || location.pathname === "/workspace" || location.pathname === "/tasks";
+  const inProjectHub =
+    location.pathname === "/projects" ||
+    location.pathname === "/workspace" ||
+    location.pathname === "/tasks" ||
+    location.pathname === "/observatory";
   return <div className="mp-app-shell">
     <aside className="ros-global-rail" aria-label="Điều hướng toàn cục">
       <div className="ros-rail-group">
