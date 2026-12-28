@@ -5,7 +5,7 @@ import { ProjectMember, ProjectSummary, researchApi } from "../../shared/api/cli
 import { CenteredDialog } from "../../shared/ui/EditorialPrimitives";
 import { MaterialIcon } from "../../shared/ui/MaterialIcon";
 
-type ProjectTab = "projects" | "members" | "resources" | "meetings";
+type ProjectTab = "projects" | "members" | "resources" | "library" | "meetings";
 type ActiveModal = "invite" | "create-project" | "create-workspace" | null;
 
 export function ProjectsPage() {
@@ -20,6 +20,8 @@ export function ProjectsPage() {
   const [treeQuery, setTreeQuery] = useState("");
   const [modal, setModal] = useState<ActiveModal>(null);
   const [inviteTab, setInviteTab] = useState<"email" | "link">("email");
+  const [openMenuId, setOpenMenuId] = useState<string | null>(null);
+  const [detailProject, setDetailProject] = useState<ProjectSummary | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
 
   // Forms
@@ -72,6 +74,13 @@ export function ProjectsPage() {
     queryKey: ["events", activeId],
     queryFn: () => researchApi.listEvents(activeId),
     enabled: Boolean(activeId),
+    retry: false,
+  });
+
+  const workspaceLibraryQuery = useQuery({
+    queryKey: ["workspace-library", activeWsId],
+    queryFn: () => researchApi.listWorkspaceLibrary(activeWsId),
+    enabled: Boolean(activeWsId) && activeWsId !== "standalone",
     retry: false,
   });
 
@@ -167,6 +176,7 @@ export function ProjectsPage() {
   const members = membersQuery.data ?? [];
   const resources = resourcesQuery.data ?? [];
   const events = eventsQuery.data ?? [];
+  const workspaceLibrary = workspaceLibraryQuery.data ?? [];
   const pendingTasks = scopedProjects
     .slice(0, 6)
     .flatMap((p, idx) =>
@@ -178,7 +188,13 @@ export function ProjectsPage() {
 
   const shortDate = (d?: string | null) =>
     d ? new Intl.DateTimeFormat("vi-VN", { day: "2-digit", month: "2-digit", year: "numeric" }).format(new Date(d)) : "—";
-  const roleLabel = (r: string) => ({ lead: "Owner", member: "Member", supervisor: "GVHD", viewer: "Chỉ đọc" }[r] ?? r);
+  const roleLabel = (r: string) =>
+    ({
+      lead: "Trưởng đề tài",
+      member: "Thành viên",
+      supervisor: "Giảng viên hướng dẫn",
+      viewer: "Người xem",
+    }[r] ?? r);
   const avatarColors = ["var(--task-fill)", "var(--data-fill)", "var(--review-fill)", "var(--paper-fill)"];
   const dotColors = ["var(--action-primary)", "var(--data-line)", "var(--review-line)", "var(--paper-line)"];
 
@@ -320,13 +336,6 @@ export function ProjectsPage() {
             <button
               type="button"
               className="pm-invite-ghost"
-              onClick={() => navigate(activeWsId ? `/library?workspace=${activeWsId}` : "/library")}
-            >
-              Thư viện nhóm
-            </button>
-            <button
-              type="button"
-              className="pm-invite-ghost"
               onClick={() => {
                 setInviteProjectId(activeId);
                 setModal("invite");
@@ -348,6 +357,7 @@ export function ProjectsPage() {
                 { id: "projects", label: "Đề tài" },
                 { id: "members", label: "Thành viên" },
                 { id: "resources", label: "Tài nguyên" },
+                { id: "library", label: "Thư viện" },
                 { id: "meetings", label: "Lịch họp" },
               ] as const
             ).map((t) => (
@@ -376,14 +386,13 @@ export function ProjectsPage() {
                       <th>Đề tài</th>
                       <th>Trạng thái</th>
                       <th>Vai trò</th>
-                      <th>Mã định danh</th>
                       <th />
                     </tr>
                   </thead>
                   <tbody>
                     {scopedProjects.length === 0 ? (
                       <tr>
-                        <td colSpan={5} className="pm-empty-cell">
+                        <td colSpan={4} className="pm-empty-cell">
                           Chưa có đề tài nào trong nhóm này.
                         </td>
                       </tr>
@@ -392,7 +401,11 @@ export function ProjectsPage() {
                         <tr
                           key={p.id}
                           data-selected={p.id === activeId}
-                          onClick={() => setSelectedProjectId(p.id)}
+                          className="cursor-pointer"
+                          onClick={() => {
+                            setOpenMenuId(null);
+                            navigate(`/workspace?project=${p.id}`);
+                          }}
                         >
                           <td>
                             <div className="pm-proj-cell">
@@ -412,33 +425,56 @@ export function ProjectsPage() {
                             </span>
                           </td>
                           <td>{roleLabel(p.my_role)}</td>
-                          <td className="text-[var(--text-muted)]">{p.slug}</td>
                           <td className="text-right">
-                            <div className="inline-flex items-center gap-1.5">
-                              {p.my_role === "lead" && p.status !== "archived" && (
-                                <button
-                                  type="button"
-                                  className="ros-btn-ghost !py-1 !px-2 !text-[11px]"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    if (window.confirm(`Lưu trữ đề tài "${p.title}"? Dữ liệu vẫn được giữ nguyên.`)) {
-                                      archiveProjMut.mutate(p.id);
-                                    }
-                                  }}
-                                >
-                                  Lưu trữ
-                                </button>
-                              )}
+                            <div className="relative inline-flex items-center gap-1">
                               <button
                                 type="button"
-                                className="pm-invite-ghost !py-1 !px-2 !text-[11px]"
+                                className="inline-flex h-7 w-7 items-center justify-center rounded-md text-[var(--text-muted)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)]"
+                                aria-label={`Tùy chọn cho ${p.title}`}
+                                aria-expanded={openMenuId === p.id}
                                 onClick={(e) => {
                                   e.stopPropagation();
-                                  navigate(`/library?project=${p.id}`);
+                                  setOpenMenuId((prev) => (prev === p.id ? null : p.id));
                                 }}
                               >
-                                Thư viện
+                                <MaterialIcon name="more_horiz" size={16} />
                               </button>
+                              {openMenuId === p.id && (
+                                <div
+                                  role="menu"
+                                  className="absolute right-0 top-8 z-20 min-w-[168px] rounded-lg border border-[var(--border-subtle)] bg-white py-1 text-left shadow-sm"
+                                  onClick={(e) => e.stopPropagation()}
+                                >
+                                  <button
+                                    type="button"
+                                    role="menuitem"
+                                    className="flex w-full items-center gap-2 px-3 py-1.5 text-[13px] text-[var(--text-primary)] hover:bg-[var(--surface-hover)]"
+                                    onClick={() => {
+                                      setOpenMenuId(null);
+                                      setDetailProject(p);
+                                    }}
+                                  >
+                                    <MaterialIcon name="info" size={15} />
+                                    <span>Thông tin chi tiết</span>
+                                  </button>
+                                  {p.my_role === "lead" && p.status !== "archived" && (
+                                    <button
+                                      type="button"
+                                      role="menuitem"
+                                      className="flex w-full items-center gap-2 px-3 py-1.5 text-[13px] text-[var(--text-primary)] hover:bg-[var(--surface-hover)]"
+                                      onClick={() => {
+                                        setOpenMenuId(null);
+                                        if (window.confirm(`Lưu trữ đề tài "${p.title}"? Dữ liệu vẫn được giữ nguyên.`)) {
+                                          archiveProjMut.mutate(p.id);
+                                        }
+                                      }}
+                                    >
+                                      <MaterialIcon name="archive" size={15} />
+                                      <span>Lưu trữ</span>
+                                    </button>
+                                  )}
+                                </div>
+                              )}
                               <button
                                 type="button"
                                 className="pm-row-arrow"
@@ -586,6 +622,79 @@ export function ProjectsPage() {
                   )}
                 </tbody>
               </table>
+            )}
+
+            {tab === "library" && (
+              <>
+                <div className="pm-section-bar">
+                  <span className="text-sm font-medium">
+                    {activeWsId === "standalone"
+                      ? "Thư viện nhóm"
+                      : `Thư viện nhóm (${workspaceLibrary.length})`}
+                  </span>
+                  {activeWsId !== "standalone" && (
+                    <button
+                      type="button"
+                      className="pm-invite-ghost"
+                      onClick={() => navigate(`/library?workspace=${activeWsId}`)}
+                    >
+                      Mở Thư viện nhóm →
+                    </button>
+                  )}
+                </div>
+                {activeWsId === "standalone" ? (
+                  <p className="py-6 text-sm text-[var(--text-muted)]">
+                    Các đề tài độc lập sử dụng thư viện riêng bên trong không gian đề tài tương ứng.
+                  </p>
+                ) : (
+                  <table className="pm-table">
+                    <thead>
+                      <tr>
+                        <th>Tài liệu</th>
+                        <th>Tác giả</th>
+                        <th>Năm</th>
+                        <th>Trạng thái</th>
+                        <th />
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {workspaceLibrary.length === 0 ? (
+                        <tr>
+                          <td colSpan={5} className="pm-empty-cell">
+                            Chưa có tài liệu nào trong thư viện nhóm này.
+                          </td>
+                        </tr>
+                      ) : (
+                        workspaceLibrary.map((entry) => (
+                          <tr
+                            key={entry.id}
+                            className="cursor-pointer"
+                            onClick={() => navigate(`/library?workspace=${activeWsId}`)}
+                          >
+                            <td>
+                              <strong>{entry.title}</strong>
+                            </td>
+                            <td className="text-[var(--text-muted)]">
+                              {entry.authors?.slice(0, 2).join(", ") || "—"}
+                            </td>
+                            <td>{entry.published_year ?? "—"}</td>
+                            <td>
+                              {entry.reading_status === "synthesized"
+                                ? "Đã tổng hợp"
+                                : entry.reading_status === "reading"
+                                  ? "Đang đọc"
+                                  : "Chưa đọc"}
+                            </td>
+                            <td className="text-right">
+                              <span className="pm-row-arrow">→</span>
+                            </td>
+                          </tr>
+                        ))
+                      )}
+                    </tbody>
+                  </table>
+                )}
+              </>
             )}
 
             {tab === "meetings" && (
@@ -736,6 +845,54 @@ export function ProjectsPage() {
                 </button>
               </div>
             </form>
+        </CenteredDialog>
+      )}
+
+      {/* Modal: Thông tin chi tiết đề tài */}
+      {detailProject && (
+        <CenteredDialog onClose={() => setDetailProject(null)} title="Thông tin đề tài">
+          <div className="pm-modal-head">
+            <h2>{detailProject.title}</h2>
+            <button type="button" onClick={() => setDetailProject(null)} aria-label="Đóng">
+              <MaterialIcon name="close" size={18} />
+            </button>
+          </div>
+          <div className="space-y-3 py-2 text-sm">
+            <div>
+              <div className="text-xs text-[var(--text-muted)]">Mã định danh</div>
+              <div className="font-mono text-[var(--text-primary)]">{detailProject.slug}</div>
+            </div>
+            <div>
+              <div className="text-xs text-[var(--text-muted)]">Trạng thái</div>
+              <div>{detailProject.status === "archived" ? "Lưu trữ" : "Đang thực hiện"}</div>
+            </div>
+            <div>
+              <div className="text-xs text-[var(--text-muted)]">Vai trò của bạn</div>
+              <div>{roleLabel(detailProject.my_role)}</div>
+            </div>
+            {detailProject.description && (
+              <div>
+                <div className="text-xs text-[var(--text-muted)]">Mô tả</div>
+                <div className="text-[var(--text-primary)]">{detailProject.description}</div>
+              </div>
+            )}
+          </div>
+          <div className="pm-modal-foot">
+            <button type="button" className="pm-btn-cancel" onClick={() => setDetailProject(null)}>
+              Đóng
+            </button>
+            <button
+              type="button"
+              className="pm-btn-primary"
+              onClick={() => {
+                const targetId = detailProject.id;
+                setDetailProject(null);
+                navigate(`/workspace?project=${targetId}`);
+              }}
+            >
+              Mở không gian đề tài
+            </button>
+          </div>
         </CenteredDialog>
       )}
 
