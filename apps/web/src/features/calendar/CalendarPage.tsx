@@ -1,33 +1,85 @@
 import { FormEvent, useEffect, useMemo, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CalendarEventItem, researchApi } from "../../shared/api/client";
 import { EditorialEmptyState, SlideDrawer, StatusPill } from "../../shared/ui/EditorialPrimitives";
 import { MaterialIcon } from "../../shared/ui/MaterialIcon";
 
-type M04Mode = "calendar" | "heatmap" | "meeting" | "flow";
-type CalScale = "day" | "week" | "month" | "agenda";
+type CalView = "day" | "week" | "month" | "agenda" | "timeline";
+type CreateMode = "event" | "poll";
+
+interface OrbitItem {
+  id: string;
+  kind: "meeting" | "deadline" | "milestone";
+  title: string;
+  startIso: string;
+  endIso?: string;
+  eventRef?: CalendarEventItem;
+}
+
+const WEEKDAYS_SHORT = ["T2", "T3", "T4", "T5", "T6", "T7", "CN"];
+const HOURS = [8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19];
+
+function toDateKey(d: Date): string {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
+}
+
+function startOfWeekMonday(d: Date): Date {
+  const copy = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+  const dow = (copy.getDay() + 6) % 7;
+  copy.setDate(copy.getDate() - dow);
+  return copy;
+}
+
+function toLocalInputValue(d: Date): string {
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
 
 export function CalendarPage() {
+  const navigate = useNavigate();
   const queryClient = useQueryClient();
   const projects = useQuery({ queryKey: ["projects", "all"], queryFn: () => researchApi.listProjects(), retry: false });
+
   const [projectId, setProjectId] = useState("");
-  const [mode, setMode] = useState<M04Mode>("calendar");
-  const [scale, setScale] = useState<CalScale>("week");
-  const [selectedEvent, setSelectedEvent] = useState<CalendarEventItem | null>(null);
-  const [drawer, setDrawer] = useState<"event" | "poll" | null>(null);
+  const [view, setView] = useState<CalView>("week");
+  const [anchorDate, setAnchorDate] = useState<Date>(() => {
+    const n = new Date();
+    return new Date(n.getFullYear(), n.getMonth(), n.getDate());
+  });
+  const [kindFilter, setKindFilter] = useState<{ meeting: boolean; deadline: boolean; milestone: boolean }>({
+    meeting: true,
+    deadline: true,
+    milestone: true,
+  });
+
+  // Contextual right panel (Event / Meeting Workspace OR Deadline/Milestone detail)
+  const [selectedItem, setSelectedItem] = useState<OrbitItem | null>(null);
+  // Integrated Create Event / Scheduling drawers
+  const [createOpen, setCreateOpen] = useState(false);
+  const [createTab, setCreateTab] = useState<CreateMode>("event");
+  const [schedulingOpen, setSchedulingOpen] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
 
+  // Create Event form
   const [evTitle, setEvTitle] = useState("");
   const [evStart, setEvStart] = useState("");
   const [evEnd, setEvEnd] = useState("");
   const [evUrl, setEvUrl] = useState("");
+
+  // Create Poll form
   const [pollTitle, setPollTitle] = useState("");
-  const [pollSlots, setPollSlots] = useState("Thứ 5 14:00, Thứ 6 09:30");
+  const [pollSlots, setPollSlots] = useState("Thứ 5 14:00, Thứ 6 09:30, Thứ 7 10:00");
+  const [selectedSlotsByPoll, setSelectedSlotsByPoll] = useState<Record<string, string[]>>({});
+
+  // Meeting Workspace (3-stage minutes inside Contextual Event Panel)
   const [agenda, setAgenda] = useState("");
   const [notes, setNotes] = useState("");
   const [feedback, setFeedback] = useState("");
   const [decisionsText, setDecisionsText] = useState("");
-  const [selectedSlotsByPoll, setSelectedSlotsByPoll] = useState<Record<string, string[]>>({});
 
   useEffect(() => {
     if (!projectId && projects.data && projects.data.length > 0) {
@@ -60,6 +112,8 @@ export function CalendarPage() {
     enabled: Boolean(projectId),
     retry: false,
   });
+
+  const selectedEvent = selectedItem?.eventRef ?? null;
   const minutes = useQuery({
     queryKey: ["minutes", projectId, selectedEvent?.id],
     queryFn: () => researchApi.getMinutes(projectId, selectedEvent!.id),
@@ -79,25 +133,7 @@ export function CalendarPage() {
       setFeedback("");
       setDecisionsText("");
     }
-  }, [minutes.data]);
-
-  const respondPollMut = useMutation({
-    mutationFn: ({ pollId, slots }: { pollId: string; slots: string[] }) =>
-      researchApi.respondPoll(projectId, pollId, slots),
-    onSuccess: () => {
-      setNotice("Đã ghi nhận khung giờ rảnh của bạn.");
-      queryClient.invalidateQueries({ queryKey: ["polls", projectId] });
-    },
-    onError: (err: Error) => setNotice(err.message),
-  });
-
-  function togglePollSlot(pollId: string, slot: string) {
-    setSelectedSlotsByPoll((prev) => {
-      const current = prev[pollId] ?? [];
-      const exists = current.includes(slot);
-      return { ...prev, [pollId]: exists ? current.filter((s) => s !== slot) : [...current, slot] };
-    });
-  }
+  }, [minutes.data, selectedEvent?.id]);
 
   const createEventMut = useMutation({
     mutationFn: () =>
@@ -113,11 +149,19 @@ export function CalendarPage() {
       setEvStart("");
       setEvEnd("");
       setEvUrl("");
-      setDrawer(null);
-      setSelectedEvent(created);
-      setNotice("Đã lên lịch buổi họp mới.");
+      setCreateOpen(false);
+      setSelectedItem({
+        id: created.id,
+        kind: "meeting",
+        title: created.title,
+        startIso: created.start_at,
+        endIso: created.end_at,
+        eventRef: created,
+      });
+      setNotice("Đã tạo sự kiện mới.");
       queryClient.invalidateQueries({ queryKey: ["events", projectId] });
     },
+    onError: (err: Error) => setNotice(err.message),
   });
 
   const createPollMut = useMutation({
@@ -128,10 +172,22 @@ export function CalendarPage() {
       }),
     onSuccess: () => {
       setPollTitle("");
-      setDrawer(null);
-      setNotice("Đã mở khảo sát khung giờ họp.");
+      setCreateOpen(false);
+      setSchedulingOpen(true);
+      setNotice("Đã mở khảo sát thời gian rảnh.");
       queryClient.invalidateQueries({ queryKey: ["polls", projectId] });
     },
+    onError: (err: Error) => setNotice(err.message),
+  });
+
+  const respondPollMut = useMutation({
+    mutationFn: ({ pollId, slots }: { pollId: string; slots: string[] }) =>
+      researchApi.respondPoll(projectId, pollId, slots),
+    onSuccess: () => {
+      setNotice("Đã lưu thời gian rảnh của bạn.");
+      queryClient.invalidateQueries({ queryKey: ["polls", projectId] });
+    },
+    onError: (err: Error) => setNotice(err.message),
   });
 
   const saveMinutesMut = useMutation({
@@ -143,308 +199,234 @@ export function CalendarPage() {
         decisions: decisionsText.split("\n").map((s) => s.trim()).filter(Boolean),
       }),
     onSuccess: () => {
-      setNotice("Đã lưu biên bản cuộc họp (3 giai đoạn).");
+      setNotice("Đã lưu nội dung và biên bản cuộc họp.");
       queryClient.invalidateQueries({ queryKey: ["minutes", projectId, selectedEvent?.id] });
     },
+    onError: (err: Error) => setNotice(err.message),
   });
 
-  function onCreateEvent(e: FormEvent) {
-    e.preventDefault();
-    if (projectId && evTitle.trim() && evStart && evEnd) createEventMut.mutate();
+  function togglePollSlot(pollId: string, slot: string) {
+    setSelectedSlotsByPoll((prev) => {
+      const current = prev[pollId] ?? [];
+      const exists = current.includes(slot);
+      return { ...prev, [pollId]: exists ? current.filter((s) => s !== slot) : [...current, slot] };
+    });
   }
 
-  // Unified chronological items (real durations for events, real end-point markers for deadlines/milestones)
-  const orbitItems = useMemo(() => {
-    const items: Array<{ id: string; kind: "meeting" | "deadline" | "milestone"; title: string; startIso: string; endIso?: string; eventRef?: CalendarEventItem }> = [];
-    (events.data ?? []).forEach((ev) => {
-      items.push({ id: ev.id, kind: "meeting", title: ev.title, startIso: ev.start_at, endIso: ev.end_at, eventRef: ev });
-    });
-    (tasks.data ?? []).forEach((t) => {
-      if (t.due_at) items.push({ id: `task-${t.id}`, kind: "deadline", title: t.title, startIso: t.due_at });
-    });
-    (milestones.data ?? []).forEach((m) => {
-      if (m.due_at) items.push({ id: `ms-${m.id}`, kind: "milestone", title: m.title, startIso: m.due_at });
-    });
-    return items.sort((a, b) => new Date(a.startIso).getTime() - new Date(b.startIso).getTime());
-  }, [events.data, tasks.data, milestones.data]);
+  function openCreateAt(date: Date, hour = 9) {
+    const start = new Date(date.getFullYear(), date.getMonth(), date.getDate(), hour, 0);
+    const end = new Date(date.getFullYear(), date.getMonth(), date.getDate(), hour + 1, 0);
+    setEvStart(toLocalInputValue(start));
+    setEvEnd(toLocalInputValue(end));
+    setCreateTab("event");
+    setCreateOpen(true);
+  }
 
-  const visibleOrbitItems = useMemo(() => {
-    if (scale === "day") {
-      const today = new Date().toISOString().slice(0, 10);
-      return orbitItems.filter((i) => i.startIso.slice(0, 10) === today);
+  function shiftAnchor(dir: -1 | 1) {
+    const d = new Date(anchorDate);
+    if (view === "day") d.setDate(d.getDate() + dir);
+    else if (view === "week") d.setDate(d.getDate() + dir * 7);
+    else d.setMonth(d.getMonth() + dir);
+    setAnchorDate(d);
+  }
+
+  function onSubmitCreate(e: FormEvent) {
+    e.preventDefault();
+    if (!projectId) return;
+    if (createTab === "event") {
+      if (evTitle.trim() && evStart && evEnd) createEventMut.mutate();
+    } else if (pollTitle.trim()) {
+      createPollMut.mutate();
     }
-    return orbitItems;
-  }, [orbitItems, scale]);
+  }
+
+  // Chronological items from real API data
+  const orbitItems = useMemo<OrbitItem[]>(() => {
+    const items: OrbitItem[] = [];
+    if (kindFilter.meeting) {
+      (events.data ?? []).forEach((ev) => {
+        items.push({ id: ev.id, kind: "meeting", title: ev.title, startIso: ev.start_at, endIso: ev.end_at, eventRef: ev });
+      });
+    }
+    if (kindFilter.deadline) {
+      (tasks.data ?? []).forEach((t) => {
+        if (t.due_at) items.push({ id: `task-${t.id}`, kind: "deadline", title: t.title, startIso: t.due_at });
+      });
+    }
+    if (kindFilter.milestone) {
+      (milestones.data ?? []).forEach((m) => {
+        if (m.due_at) items.push({ id: `ms-${m.id}`, kind: "milestone", title: m.title, startIso: m.due_at });
+      });
+    }
+    return items.sort((a, b) => new Date(a.startIso).getTime() - new Date(b.startIso).getTime());
+  }, [events.data, tasks.data, milestones.data, kindFilter]);
+
+  const itemsByDay = useMemo(() => {
+    const map = new Map<string, OrbitItem[]>();
+    orbitItems.forEach((it) => {
+      const k = it.startIso.slice(0, 10);
+      map.set(k, [...(map.get(k) ?? []), it]);
+    });
+    return map;
+  }, [orbitItems]);
+
+  const weekDays = useMemo(() => {
+    const mon = startOfWeekMonday(anchorDate);
+    const todayKey = toDateKey(new Date());
+    return Array.from({ length: 7 }, (_, i) => {
+      const d = new Date(mon);
+      d.setDate(mon.getDate() + i);
+      const key = toDateKey(d);
+      return { date: d, key, label: WEEKDAYS_SHORT[i], dayNum: d.getDate(), isToday: key === todayKey };
+    });
+  }, [anchorDate]);
+
+  const miniMonthDays = useMemo(() => {
+    const first = new Date(anchorDate.getFullYear(), anchorDate.getMonth(), 1);
+    const startOffset = (first.getDay() + 6) % 7;
+    const start = new Date(first);
+    start.setDate(first.getDate() - startOffset);
+    const todayKey = toDateKey(new Date());
+    const anchorKey = toDateKey(anchorDate);
+    return Array.from({ length: 42 }, (_, i) => {
+      const d = new Date(start);
+      d.setDate(start.getDate() + i);
+      const key = toDateKey(d);
+      return {
+        date: d,
+        key,
+        dayNum: d.getDate(),
+        inMonth: d.getMonth() === anchorDate.getMonth(),
+        isToday: key === todayKey,
+        isSelected: key === anchorKey,
+      };
+    });
+  }, [anchorDate]);
+
+  const monthHeading = new Intl.DateTimeFormat("vi-VN", { month: "long", year: "numeric" }).format(anchorDate);
+  const anchorKey = toDateKey(anchorDate);
+  const dayItems = itemsByDay.get(anchorKey) ?? [];
+  const isLoading = projects.isLoading || events.isLoading;
 
   return (
-    <div className="ros-work-page space-y-6">
-      <header className="ros-page-header flex flex-wrap items-start justify-between gap-4 border-b border-[var(--border-subtle)] pb-5">
-        <div>
-          <h1 className="font-display text-3xl sm:text-4xl font-bold m-0">
-            Lịch và cuộc họp
-          </h1>
-          <p className="text-xs text-[var(--text-secondary)] mt-1 mb-0">
-            Theo dõi hạn nộp, lên lịch và ghi biên bản họp.
-          </p>
+    <div className="m04-unified-shell">
+      {/* Compact Notion-style Top Toolbar */}
+      <header className="m04-toolbar">
+        <div className="m04-toolbar-left">
+          <h1 className="font-display text-2xl sm:text-3xl font-bold m-0">Lịch</h1>
+          <div className="m04-nav-group">
+            <button
+              type="button"
+              className="ros-btn-ghost !min-h-[32px] !py-1 !px-3 !text-xs"
+              onClick={() => {
+                const n = new Date();
+                setAnchorDate(new Date(n.getFullYear(), n.getMonth(), n.getDate()));
+              }}
+            >
+              Hôm nay
+            </button>
+            <button type="button" className="m04-icon-btn" onClick={() => shiftAnchor(-1)} aria-label="Khoảng trước">
+              ‹
+            </button>
+            <button type="button" className="m04-icon-btn" onClick={() => shiftAnchor(1)} aria-label="Khoảng sau">
+              ›
+            </button>
+            <strong className="text-sm font-semibold capitalize px-1">{monthHeading}</strong>
+          </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <select
-            value={projectId}
-            onChange={(e) => {
-              setProjectId(e.target.value);
-              setSelectedEvent(null);
-            }}
-            className="ros-input !w-auto min-w-[190px]"
-            aria-label="Chọn đề tài"
-          >
-            {projects.data?.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.title}
-              </option>
+        <div className="m04-toolbar-right">
+          <div className="m02-view-switch" role="group" aria-label="Chế độ xem lịch">
+            {(
+              [
+                { id: "day", label: "Ngày" },
+                { id: "week", label: "Tuần" },
+                { id: "month", label: "Tháng" },
+                { id: "agenda", label: "Lịch biểu" },
+                { id: "timeline", label: "Dòng thời gian" },
+              ] as const
+            ).map((v) => (
+              <button key={v.id} type="button" aria-pressed={view === v.id} data-active={view === v.id} onClick={() => setView(v.id)}>
+                {v.label}
+              </button>
             ))}
-          </select>
+          </div>
 
-          <button type="button" onClick={() => setDrawer("poll")} className="ros-btn-ghost">
-            <MaterialIcon name="add" size={15} />
-            <span>Khảo sát giờ</span>
+          <button
+            type="button"
+            className="ros-btn-ghost !min-h-[32px] !py-1 !px-3 !text-xs"
+            data-active={schedulingOpen}
+            onClick={() => setSchedulingOpen((x) => !x)}
+          >
+            Tìm giờ họp chung
           </button>
-          <button type="button" onClick={() => setDrawer("event")} className="ros-btn-primary">
-            <MaterialIcon name="add" size={15} />
-            <span>Đặt lịch họp</span>
+
+          <button
+            type="button"
+            className="ros-btn-primary !min-h-[32px] !py-1 !px-3 !text-xs"
+            onClick={() => openCreateAt(anchorDate, 9)}
+          >
+            <MaterialIcon name="add" size={14} />
+            <span>Tạo sự kiện</span>
           </button>
         </div>
       </header>
 
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="m02-view-switch" role="group" aria-label="Không gian M04">
-          {(
-            [
-              { id: "calendar", label: "Lịch" },
-              { id: "heatmap", label: "Chọn giờ rảnh" },
-              { id: "meeting", label: "Biên bản họp" },
-              { id: "flow", label: "Dòng thời gian" },
-            ] as const
-          ).map((tab) => (
-            <button key={tab.id} type="button" aria-pressed={mode === tab.id} data-active={mode === tab.id} onClick={() => setMode(tab.id)}>
-              {tab.label}
-            </button>
-          ))}
-        </div>
-
-        {mode === "calendar" && (
-          <div className="m02-view-switch" role="group" aria-label="Chế độ lịch">
-            {(["day", "week", "month", "agenda"] as const).map((s) => (
-              <button key={s} type="button" aria-pressed={scale === s} data-active={scale === s} onClick={() => setScale(s)}>
-                {s === "day" ? "Day" : s === "week" ? "Week" : s === "month" ? "Month" : "Agenda"}
-              </button>
-            ))}
-          </div>
-        )}
-      </div>
-
       {notice && (
-        <div className="font-technical text-xs px-4 py-2.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-elevated)] flex items-center justify-between">
+        <div className="font-technical text-xs px-4 py-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--card-bg)] flex items-center justify-between">
           <span>{notice}</span>
-          <button type="button" onClick={() => setNotice(null)} className="text-[var(--text-muted)] cursor-pointer">
-            <MaterialIcon name="close" size={15} />
+          <button type="button" onClick={() => setNotice(null)} className="text-[var(--text-secondary)] bg-transparent border-0 cursor-pointer">
+            <MaterialIcon name="close" size={14} />
           </button>
         </div>
       )}
 
-      {/* 1B — MINIMAL GLOBAL CALENDAR */}
-      {mode === "calendar" && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-          <section className="lg:col-span-7 ros-card p-5 space-y-4">
-            <div className="flex items-baseline justify-between">
-              <strong className="text-sm">
-                {scale === "day" ? "Hôm nay" : scale === "week" ? "Tuần làm việc" : scale === "month" ? "Tổng quan tháng" : "Danh sách sự kiện"}
-              </strong>
-              <span className="font-technical text-[11px] text-[var(--text-secondary)]">
-                {visibleOrbitItems.length} mục thời gian
+      {/* Integrated Scheduling Assistant (Sample 03 — Outlook Scheduling Assistant) */}
+      {schedulingOpen && (
+        <section className="ros-card p-5 space-y-4" aria-label="Tìm giờ họp chung">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] pb-3">
+            <div>
+              <strong className="text-sm block">Tìm giờ họp chung &amp; Thời gian rảnh</strong>
+              <span className="text-xs text-[var(--text-secondary)]">
+                Chọn khung giờ rảnh của bạn hoặc bấm vào một khung giờ để tạo lịch họp (người tổ chức xác nhận).
               </span>
             </div>
-
-            {visibleOrbitItems.length === 0 ? (
-              <EditorialEmptyState
-                variant="timeline"
-                title="Chưa có lịch hoặc mốc thời gian"
-                description="Đặt lịch họp với nhóm/GVHD hoặc gắn hạn nộp nhiệm vụ trong mục Công việc."
-                actionLabel="Tạo buổi họp"
-                onAction={() => setDrawer("event")}
-              />
-            ) : scale === "week" ? (
-              (() => {
-                const now = new Date();
-                const dow = (now.getDay() + 6) % 7; // Mon = 0
-                const monday = new Date(now);
-                monday.setHours(0, 0, 0, 0);
-                monday.setDate(now.getDate() - dow);
-                const weekDays = Array.from({ length: 5 }, (_, i) => {
-                  const d = new Date(monday);
-                  d.setDate(monday.getDate() + i);
-                  return {
-                    key: d.toISOString().slice(0, 10),
-                    label: ["T2", "T3", "T4", "T5", "T6"][i],
-                    dayNum: d.getDate(),
-                    isToday: d.toDateString() === now.toDateString(),
-                  };
-                });
-                const slots = [
-                  { label: "08:00", minH: 0, maxH: 11 },
-                  { label: "11:00", minH: 11, maxH: 14 },
-                  { label: "14:00", minH: 14, maxH: 17 },
-                  { label: "17:00", minH: 17, maxH: 24 },
-                ];
-                const weekKeySet = new Set(weekDays.map((w) => w.key));
-                const weekendItems = visibleOrbitItems.filter((it) => !weekKeySet.has(it.startIso.slice(0, 10)));
-                return (
-                  <div className="space-y-3">
-                    <div className="m04-cal-grid">
-                      <div className="m04-cal-head">Giờ</div>
-                      {weekDays.map((d) => (
-                        <div key={d.key} className="m04-cal-head" data-today={d.isToday}>
-                          {d.label} · {d.dayNum}
-                        </div>
-                      ))}
-                      {slots.map((slot) => (
-                        <div key={slot.label} className="contents">
-                          <div className="m04-cal-gutter">{slot.label}</div>
-                          {weekDays.map((d) => {
-                            const cellItems = visibleOrbitItems.filter((it) => {
-                              if (it.startIso.slice(0, 10) !== d.key) return false;
-                              const h = new Date(it.startIso).getHours();
-                              return h >= slot.minH && h < slot.maxH;
-                            });
-                            return (
-                              <div key={`${slot.label}-${d.key}`} className="m04-cal-cell">
-                                {cellItems.map((it) => (
-                                  <button
-                                    key={it.id}
-                                    type="button"
-                                    data-kind={it.kind}
-                                    className="m04-cal-ev"
-                                    onClick={() => { if (it.eventRef) setSelectedEvent(it.eventRef); }}
-                                  >
-                                    <span className="font-semibold truncate">{it.title}</span>
-                                    <span className="font-technical text-[10px] opacity-80">
-                                      {new Date(it.startIso).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" })}
-                                    </span>
-                                  </button>
-                                ))}
-                              </div>
-                            );
-                          })}
-                        </div>
-                      ))}
-                    </div>
-                    {weekendItems.length > 0 && (
-                      <div className="ros-hairline-list pt-1">
-                        {weekendItems.map((it) => (
-                          <div
-                            key={it.id}
-                            onClick={() => { if (it.eventRef) setSelectedEvent(it.eventRef); }}
-                            className={`ros-hairline-row flex items-center justify-between gap-2 text-xs ${it.eventRef ? "cursor-pointer" : ""}`}
-                          >
-                            <span className="font-medium truncate">{it.title}</span>
-                            <span className="font-technical text-[var(--text-secondary)]">
-                              {new Date(it.startIso).toLocaleDateString("vi-VN")}
-                            </span>
-                          </div>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                );
-              })()
-            ) : (
-              <div className="ros-hairline-list">
-                {visibleOrbitItems.map((it) => (
-                  <div
-                    key={it.id}
-                    data-active={selectedEvent?.id === it.eventRef?.id && Boolean(it.eventRef)}
-                    onClick={() => { if (it.eventRef) setSelectedEvent(it.eventRef); }}
-                    className={`ros-hairline-row flex items-center justify-between gap-3 ${it.eventRef ? "cursor-pointer" : ""}`}
-                  >
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <StatusPill
-                          value={it.kind === "meeting" ? "in_progress" : it.kind === "deadline" ? "urgent" : "done"}
-                          label={it.kind === "meeting" ? "Cuộc họp" : it.kind === "deadline" ? "Deadline" : "Milestone"}
-                        />
-                        <span className="font-semibold text-sm truncate">{it.title}</span>
-                      </div>
-                      <div className="font-technical text-[11px] text-[var(--text-secondary)] mt-1">
-                        {new Date(it.startIso).toLocaleString("vi-VN")}
-                        {it.endIso ? ` → ${new Date(it.endIso).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" })}` : " (Mốc kết thúc)"}
-                      </div>
-                    </div>
-                    {it.eventRef?.meeting_url && (
-                      <a
-                        href={it.eventRef.meeting_url}
-                        target="_blank"
-                        rel="noreferrer"
-                        onClick={(e) => e.stopPropagation()}
-                        className="ros-row-actions p-1 rounded text-[var(--text-muted)] hover:text-[var(--text)]"
-                        title="Mở phòng họp"
-                      >
-                        <MaterialIcon name="external" size={14} />
-                      </a>
-                    )}
-                  </div>
-                ))}
-              </div>
-            )}
-          </section>
-
-          <aside className="lg:col-span-5 ros-card p-5 space-y-3">
-            <strong className="text-sm block border-b border-[var(--border-subtle)] pb-2">Chi tiết ngữ cảnh</strong>
-            {!selectedEvent ? (
-              <p className="text-xs text-[var(--text-secondary)] m-0">
-                Chọn một cuộc họp từ danh sách để xem thông tin hoặc chuyển sang <strong>Biên bản cuộc họp</strong> để ghi biên bản.
-              </p>
-            ) : (
-              <div className="space-y-3 text-xs">
-                <strong className="text-base block">{selectedEvent.title}</strong>
-                <div className="font-technical text-[var(--text-secondary)]">
-                  {new Date(selectedEvent.start_at).toLocaleString("vi-VN")} → {new Date(selectedEvent.end_at).toLocaleString("vi-VN")}
-                </div>
-                <button type="button" className="ros-btn-primary" onClick={() => setMode("meeting")}>
-                  Mở biên bản cuộc họp
-                </button>
-              </div>
-            )}
-          </aside>
-        </div>
-      )}
-
-      {/* 2A — AVAILABILITY HEATMAP */}
-      {mode === "heatmap" && (
-        <section className="ros-card p-6 space-y-4">
-          <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <div>
-              <strong className="text-base">Khung giờ rảnh của nhóm</strong>
-              <p className="text-xs text-[var(--text-secondary)] m-0">
-                Chỉ hiển thị các khung giờ đã được khai báo trong khảo sát; ô chưa khai báo không mặc định là rảnh.
-              </p>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                className="ros-btn-ghost !min-h-[30px] !py-1 !px-2.5 !text-xs"
+                onClick={() => {
+                  setCreateTab("poll");
+                  setCreateOpen(true);
+                }}
+              >
+                + Tạo khảo sát mới
+              </button>
+              <button
+                type="button"
+                className="ros-btn-ghost !min-h-[30px] !py-1 !px-2.5 !text-xs"
+                onClick={() => setSchedulingOpen(false)}
+              >
+                Thu gọn
+              </button>
             </div>
-            <button type="button" className="ros-btn-ghost !text-xs" onClick={() => setDrawer("poll")}>
-              + Mở khảo sát mới
-            </button>
           </div>
-          {polls.data && polls.data.length === 0 ? (
-            <p className="text-xs text-[var(--text-secondary)] m-0">Chưa có khảo sát lịch rảnh nào.</p>
+
+          {!polls.data || polls.data.length === 0 ? (
+            <p className="text-xs text-[var(--text-secondary)] m-0">
+              Chưa có khảo sát thời gian rảnh nào cho đề tài này. Bấm "+ Tạo khảo sát mới" để bắt đầu.
+            </p>
           ) : (
-            <div className="space-y-3">
-              {polls.data?.map((p) => {
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+              {polls.data.map((p) => {
                 const chosen = selectedSlotsByPoll[p.id] ?? [];
                 return (
-                  <div key={p.id} className="p-4 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface)] space-y-3">
+                  <div key={p.id} className="p-4 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-panel)] space-y-3">
                     <div className="flex items-center justify-between gap-2">
-                      <strong className="text-sm">{p.title}</strong>
+                      <strong className="text-xs">{p.title}</strong>
                       <StatusPill value={p.status} label={`${p.response_count} phản hồi`} />
                     </div>
-                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
                       {p.candidate_slots.map((slot) => {
                         const picked = chosen.includes(slot);
                         return (
@@ -452,11 +434,11 @@ export function CalendarPage() {
                             key={slot}
                             type="button"
                             onClick={() => togglePollSlot(p.id, slot)}
-                aria-pressed={picked}
-                            className={`p-2.5 rounded-md border text-xs font-medium text-center cursor-pointer transition-colors ${
+                            aria-pressed={picked}
+                            className={`p-2 rounded-md border text-xs text-center cursor-pointer transition-colors ${
                               picked
                                 ? "border-[var(--action-primary)] bg-[var(--task-fill)] text-[var(--task-text)] font-semibold"
-                                : "border-[var(--data-line)] bg-[var(--data-fill)] text-[var(--data-text)]"
+                                : "border-[var(--border-subtle)] bg-[var(--card-bg)] text-[var(--text-primary)]"
                             }`}
                           >
                             {picked ? `✓ ${slot}` : slot}
@@ -464,17 +446,24 @@ export function CalendarPage() {
                         );
                       })}
                     </div>
-                    <div className="flex items-center justify-between gap-2 pt-1">
-                      <span className="font-technical text-[11px] text-[var(--text-secondary)]">
-                        Đã chọn {chosen.length}/{p.candidate_slots.length} khung giờ
-                      </span>
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                      <button
+                        type="button"
+                        className="ros-btn-ghost !min-h-[30px] !py-1 !px-2.5 !text-[11px]"
+                        onClick={() => {
+                          setEvTitle(p.title);
+                          openCreateAt(anchorDate, 14);
+                        }}
+                      >
+                        Chốt thành lịch họp →
+                      </button>
                       <button
                         type="button"
                         disabled={chosen.length === 0 || respondPollMut.isPending}
                         onClick={() => respondPollMut.mutate({ pollId: p.id, slots: chosen })}
-                        className="ros-btn-primary !py-1.5 !px-3 !text-xs"
+                        className="ros-btn-primary !min-h-[30px] !py-1 !px-3 !text-xs"
                       >
-                        {respondPollMut.isPending ? "Đang gửi..." : "Gửi lịch rảnh"}
+                        {respondPollMut.isPending ? "Đang gửi..." : "Gửi thời gian rảnh"}
                       </button>
                     </div>
                   </div>
@@ -485,158 +474,469 @@ export function CalendarPage() {
         </section>
       )}
 
-      {/* 3A — MEETING WORKSPACE (BEFORE / DURING / AFTER) */}
-      {mode === "meeting" && (
-        <section className="ros-card p-6 space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border-subtle)] pb-3">
-            <div>
-              <strong className="text-base">Chuẩn bị và ghi biên bản</strong>
-              <p className="text-xs text-[var(--text-secondary)] m-0">
-                {selectedEvent ? `Đang mở: ${selectedEvent.title}` : "Chọn một cuộc họp từ danh sách bên dưới để ghi biên bản."}
-              </p>
+      {/* Main 3-Zone Workspace (Sample 01 — Notion Calendar) */}
+      <div className={`m04-workspace ${selectedItem ? "has-panel" : ""}`}>
+        {/* Left Compact Mini-Calendar & Filters */}
+        <aside className="m04-left-rail" aria-label="Bộ lọc và lịch tháng nhỏ">
+          <div className="ros-card p-3 space-y-2.5">
+            <div className="flex items-center justify-between text-xs font-semibold">
+              <span className="capitalize">{monthHeading}</span>
+              <div className="flex gap-1">
+                <button
+                  type="button"
+                  className="m04-mini-nav"
+                  onClick={() => setAnchorDate(new Date(anchorDate.getFullYear(), anchorDate.getMonth() - 1, 1))}
+                  aria-label="Tháng trước"
+                >
+                  ‹
+                </button>
+                <button
+                  type="button"
+                  className="m04-mini-nav"
+                  onClick={() => setAnchorDate(new Date(anchorDate.getFullYear(), anchorDate.getMonth() + 1, 1))}
+                  aria-label="Tháng sau"
+                >
+                  ›
+                </button>
+              </div>
             </div>
-            <select
-              value={selectedEvent?.id ?? ""}
-              onChange={(e) => setSelectedEvent((events.data ?? []).find((x) => x.id === e.target.value) ?? null)}
-              className="ros-input !w-auto min-w-[220px]"
-              aria-label="Chọn cuộc họp"
-            >
-              <option value="">— Chọn cuộc họp —</option>
-              {(events.data ?? []).map((ev) => (
-                <option key={ev.id} value={ev.id}>{ev.title}</option>
+            <div className="m04-mini-grid">
+              {WEEKDAYS_SHORT.map((w) => (
+                <span key={w} className="m04-mini-wd">{w}</span>
               ))}
-            </select>
+              {miniMonthDays.map((d) => (
+                <button
+                  key={d.key}
+                  type="button"
+                  data-muted={!d.inMonth}
+                  data-today={d.isToday}
+                  data-selected={d.isSelected}
+                  className="m04-mini-day"
+                  onClick={() => setAnchorDate(d.date)}
+                >
+                  {d.dayNum}
+                </button>
+              ))}
+            </div>
           </div>
 
-          {selectedEvent && (
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                saveMinutesMut.mutate();
-              }}
-              className="space-y-4"
-            >
-              <div className="m04-meeting-hero">
-                <div>
-                  <span className="font-technical text-[10.5px] uppercase tracking-wider text-[#5DEA90]">
-                    Phiên họp đang mở
-                  </span>
-                  <h3 className="font-display text-xl font-semibold m-0 mt-0.5 text-[#F6FBFA]">
-                    {selectedEvent.title}
-                  </h3>
-                  <span className="font-technical text-[11px] opacity-80">
-                    {new Date(selectedEvent.start_at).toLocaleString("vi-VN")} → {new Date(selectedEvent.end_at).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" })}
-                  </span>
+          <div className="ros-card p-3.5 space-y-3">
+            <label className="block space-y-1 text-xs font-semibold">
+              <span className="text-[11px] uppercase font-technical text-[var(--text-secondary)]">Đề tài</span>
+              <select
+                value={projectId}
+                onChange={(e) => {
+                  setProjectId(e.target.value);
+                  setSelectedItem(null);
+                }}
+                className="ros-input !py-1.5 !text-xs"
+                aria-label="Chọn đề tài"
+              >
+                {(!projects.data || projects.data.length === 0) && <option value="">Chưa có đề tài</option>}
+                {projects.data?.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.title}
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            <div className="space-y-1.5 pt-2 border-t border-[var(--border-subtle)] text-xs">
+              <span className="text-[11px] uppercase font-technical text-[var(--text-secondary)] block">Hiển thị</span>
+              <label className="flex items-center gap-2 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={kindFilter.meeting}
+                  onChange={(e) => setKindFilter((f) => ({ ...f, meeting: e.target.checked }))}
+                />
+                <span className="w-2 h-2 rounded-full bg-[var(--action-primary)]" />
+                <span>Cuộc họp</span>
+              </label>
+              <label className="flex items-center gap-2 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={kindFilter.deadline}
+                  onChange={(e) => setKindFilter((f) => ({ ...f, deadline: e.target.checked }))}
+                />
+                <span className="w-2 h-2 rounded-full bg-[#E23D8B]" />
+                <span>Hạn nộp công việc</span>
+              </label>
+              <label className="flex items-center gap-2 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={kindFilter.milestone}
+                  onChange={(e) => setKindFilter((f) => ({ ...f, milestone: e.target.checked }))}
+                />
+                <span className="w-2 h-2 rounded-full bg-[#21543D]" />
+                <span>Cột mốc</span>
+              </label>
+            </div>
+          </div>
+        </aside>
+
+        {/* Center Main Calendar Canvas */}
+        <section className="m04-center-canvas ros-card overflow-hidden">
+          {isLoading ? (
+            <div className="p-8 text-xs text-[var(--text-secondary)]">Đang tải dữ liệu lịch...</div>
+          ) : view === "week" ? (
+            <div className="m04-cal-scroll">
+              <div className="m04-cal-grid-7">
+                <div className="m04-cal-head">Giờ</div>
+                {weekDays.map((d) => (
+                  <button
+                    key={d.key}
+                    type="button"
+                    className="m04-cal-head cursor-pointer hover:bg-[var(--surface-muted)]"
+                    data-today={d.isToday}
+                    onClick={() => openCreateAt(d.date, 9)}
+                    title="Bấm để tạo sự kiện"
+                  >
+                    <span>{d.label}</span>{" "}
+                    <span className="m04-day-badge" data-today={d.isToday}>{d.dayNum}</span>
+                  </button>
+                ))}
+
+                {HOURS.map((hour) => (
+                  <div key={hour} className="contents">
+                    <div className="m04-cal-gutter">{String(hour).padStart(2, "0")}:00</div>
+                    {weekDays.map((d) => {
+                      const cellItems = (itemsByDay.get(d.key) ?? []).filter((it) => {
+                        const h = new Date(it.startIso).getHours();
+                        if (hour === 8 && h < 8) return true;
+                        if (hour === 19 && h >= 19) return true;
+                        return h === hour;
+                      });
+                      return (
+                        <div
+                          key={`${hour}-${d.key}`}
+                          className="m04-cal-cell"
+                          onClick={(e) => {
+                            if (e.target === e.currentTarget) openCreateAt(d.date, hour);
+                          }}
+                        >
+                          {cellItems.map((it) => (
+                            <button
+                              key={it.id}
+                              type="button"
+                              data-kind={it.kind}
+                              data-selected={selectedItem?.id === it.id}
+                              className="m04-cal-ev"
+                              onClick={() => setSelectedItem(it)}
+                            >
+                              <span className="font-semibold truncate">{it.title}</span>
+                              <span className="font-technical text-[10px] opacity-80">
+                                {new Date(it.startIso).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" })}
+                              </span>
+                            </button>
+                          ))}
+                        </div>
+                      );
+                    })}
+                  </div>
+                ))}
+              </div>
+            </div>
+          ) : view === "day" ? (
+            <div className="p-5 space-y-4">
+              <div className="flex items-center justify-between border-b border-[var(--border-subtle)] pb-3">
+                <strong className="text-sm">
+                  {new Intl.DateTimeFormat("vi-VN", { weekday: "long", day: "2-digit", month: "2-digit", year: "numeric" }).format(anchorDate)}
+                </strong>
+                <button type="button" className="ros-btn-ghost !min-h-[30px] !py-1 !px-2.5 !text-xs" onClick={() => openCreateAt(anchorDate, 9)}>
+                  + Thêm vào ngày này
+                </button>
+              </div>
+              {dayItems.length === 0 ? (
+                <EditorialEmptyState
+                  variant="timeline"
+                  title="Không có sự kiện nào trong ngày"
+                  description="Tạo buổi họp mới hoặc chọn ngày khác trên lịch tháng bên trái."
+                  actionLabel="Tạo sự kiện"
+                  onAction={() => openCreateAt(anchorDate, 9)}
+                />
+              ) : (
+                <div className="ros-hairline-list">
+                  {dayItems.map((it) => (
+                    <button
+                      key={it.id}
+                      type="button"
+                      data-active={selectedItem?.id === it.id}
+                      onClick={() => setSelectedItem(it)}
+                      className="ros-hairline-row w-full text-left flex items-center justify-between gap-3 cursor-pointer"
+                    >
+                      <div className="min-w-0 flex items-center gap-2">
+                        <StatusPill
+                          value={it.kind === "meeting" ? "in_progress" : it.kind === "deadline" ? "urgent" : "done"}
+                          label={it.kind === "meeting" ? "Cuộc họp" : it.kind === "deadline" ? "Hạn nộp" : "Cột mốc"}
+                        />
+                        <strong className="text-sm truncate">{it.title}</strong>
+                      </div>
+                      <span className="font-technical text-xs text-[var(--text-secondary)] shrink-0">
+                        {new Date(it.startIso).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" })}
+                      </span>
+                    </button>
+                  ))}
                 </div>
+              )}
+            </div>
+          ) : view === "month" ? (
+            <div className="p-4 space-y-2">
+              <div className="m04-month-grid">
+                {WEEKDAYS_SHORT.map((w) => (
+                  <div key={w} className="m04-cal-head">{w}</div>
+                ))}
+                {miniMonthDays.map((d) => {
+                  const list = itemsByDay.get(d.key) ?? [];
+                  return (
+                    <div
+                      key={d.key}
+                      className="m04-month-cell"
+                      data-muted={!d.inMonth}
+                      data-today={d.isToday}
+                      onClick={(e) => {
+                        if (e.target === e.currentTarget) openCreateAt(d.date, 9);
+                      }}
+                    >
+                      <span className="m04-month-num" data-today={d.isToday}>{d.dayNum}</span>
+                      <div className="space-y-1">
+                        {list.slice(0, 3).map((it) => (
+                          <button
+                            key={it.id}
+                            type="button"
+                            data-kind={it.kind}
+                            className="m04-cal-ev w-full !py-0.5 !px-1.5 !text-[10.5px]"
+                            onClick={() => setSelectedItem(it)}
+                          >
+                            <span className="truncate">{it.title}</span>
+                          </button>
+                        ))}
+                        {list.length > 3 && (
+                          <span className="font-technical text-[10px] text-[var(--text-secondary)]">+{list.length - 3} mục</span>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          ) : view === "agenda" ? (
+            <div className="p-5 space-y-3">
+              {orbitItems.length === 0 ? (
+                <EditorialEmptyState
+                  variant="timeline"
+                  title="Chưa có lịch hoặc mốc thời gian"
+                  description="Tạo sự kiện mới hoặc gắn hạn nộp cho công việc của bạn."
+                  actionLabel="Tạo sự kiện"
+                  onAction={() => openCreateAt(anchorDate, 9)}
+                />
+              ) : (
+                <div className="ros-hairline-list">
+                  {orbitItems.map((it) => (
+                    <button
+                      key={it.id}
+                      type="button"
+                      data-active={selectedItem?.id === it.id}
+                      onClick={() => setSelectedItem(it)}
+                      className="ros-hairline-row w-full text-left flex items-center justify-between gap-3 cursor-pointer"
+                    >
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <StatusPill
+                            value={it.kind === "meeting" ? "in_progress" : it.kind === "deadline" ? "urgent" : "done"}
+                            label={it.kind === "meeting" ? "Cuộc họp" : it.kind === "deadline" ? "Hạn nộp" : "Cột mốc"}
+                          />
+                          <strong className="text-sm truncate">{it.title}</strong>
+                        </div>
+                        <span className="font-technical text-[11px] text-[var(--text-secondary)] block mt-1">
+                          {new Date(it.startIso).toLocaleString("vi-VN")}
+                          {it.endIso ? ` → ${new Date(it.endIso).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" })}` : ""}
+                        </span>
+                      </div>
+                      <span className="font-technical text-xs text-[var(--action-primary)] shrink-0">Chi tiết →</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          ) : (
+            <div className="p-5 space-y-3">
+              <strong className="text-sm block">Dòng thời gian sắp tới</strong>
+              {orbitItems.length === 0 ? (
+                <p className="text-xs text-[var(--text-secondary)] m-0">Chưa có sự kiện hoặc mốc thời gian nào.</p>
+              ) : (
+                <div className="m04-hflow">
+                  <div className="m04-hflow-track">
+                    {orbitItems.slice(0, 12).map((it) => (
+                      <button
+                        key={it.id}
+                        type="button"
+                        className="m04-hflow-card"
+                        onClick={() => setSelectedItem(it)}
+                      >
+                        <StatusPill
+                          value={it.kind === "meeting" ? "in_progress" : it.kind === "deadline" ? "urgent" : "done"}
+                          label={it.kind === "meeting" ? "Cuộc họp" : it.kind === "deadline" ? "Hạn nộp" : "Cột mốc"}
+                        />
+                        <strong className="text-xs block mt-1.5">{it.title}</strong>
+                        <span className="font-technical text-[10.5px] text-[var(--text-secondary)]">
+                          {new Date(it.startIso).toLocaleDateString("vi-VN")}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+        </section>
+
+        {/* Contextual Right Panel (Collapsible — Sample 01 & 02) */}
+        {selectedItem && (
+          <aside className="m04-right-panel ros-card p-5 space-y-4" aria-label="Chi tiết sự kiện và biên bản">
+            <div className="flex items-start justify-between gap-2 border-b border-[var(--border-subtle)] pb-3">
+              <div className="min-w-0">
+                <StatusPill
+                  value={selectedItem.kind === "meeting" ? "in_progress" : selectedItem.kind === "deadline" ? "urgent" : "done"}
+                  label={selectedItem.kind === "meeting" ? "Cuộc họp" : selectedItem.kind === "deadline" ? "Hạn nộp" : "Cột mốc"}
+                />
+                <h2 className="font-display text-2xl font-bold m-0 mt-1.5 leading-snug">{selectedItem.title}</h2>
+                <span className="font-technical text-[11px] text-[var(--text-secondary)] block mt-1">
+                  {new Date(selectedItem.startIso).toLocaleString("vi-VN")}
+                  {selectedItem.endIso ? ` → ${new Date(selectedItem.endIso).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" })}` : ""}
+                </span>
+              </div>
+              <button
+                type="button"
+                className="ros-btn-ghost !min-h-[28px] !p-1.5"
+                onClick={() => setSelectedItem(null)}
+                aria-label="Đóng bảng chi tiết"
+              >
+                <MaterialIcon name="close" size={15} />
+              </button>
+            </div>
+
+            {selectedEvent ? (
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  saveMinutesMut.mutate();
+                }}
+                className="space-y-3 text-xs"
+              >
                 {selectedEvent.meeting_url && (
                   <a
                     href={selectedEvent.meeting_url}
                     target="_blank"
                     rel="noreferrer"
-                    className="ros-btn-primary !bg-[#5DEA90] !text-[#151525]"
+                    className="ros-btn-primary w-full"
                   >
                     <MaterialIcon name="external" size={14} />
-                    <span>Vào phòng họp</span>
+                    <span>Vào phòng họp trực tuyến</span>
                   </a>
                 )}
-              </div>
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                <label className="block space-y-1.5 text-xs font-semibold">
-                  <span>Trước họp · Nội dung cần bàn</span>
-                  <textarea rows={5} value={agenda} onChange={(e) => setAgenda(e.target.value)} placeholder="1. Mục tiêu phiên họp&#10;2. Tài liệu cần đọc trước" className="ros-input resize-y" />
-                </label>
-                <label className="block space-y-1.5 text-xs font-semibold">
-                  <span>Trong họp · Ghi chú &amp; Góp ý</span>
-                  <textarea rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Nội dung thảo luận chính..." className="ros-input resize-y" />
-                  <textarea rows={2} value={feedback} onChange={(e) => setFeedback(e.target.value)} placeholder="Ý kiến phản biện của GVHD..." className="ros-input resize-y mt-1" />
-                </label>
-                <label className="block space-y-1.5 text-xs font-semibold">
-                  <span>Sau họp · Kết luận &amp; Quyết định</span>
-                  <textarea rows={5} value={decisionsText} onChange={(e) => setDecisionsText(e.target.value)} placeholder="- Chốt bộ tham số Baseline&#10;- Giao task ablation ở M03" className="ros-input resize-y" />
-                </label>
-              </div>
-              <button type="submit" disabled={saveMinutesMut.isPending} className="ros-btn-primary">
-                {saveMinutesMut.isPending ? "Đang lưu biên bản..." : "Lưu biên bản 3 giai đoạn"}
-              </button>
-            </form>
-          )}
-        </section>
-      )}
 
-      {/* 4B — HORIZONTAL TIME FLOW */}
-      {mode === "flow" && (
-        <section className="ros-card p-6 space-y-4">
-          <div>
-            <strong className="text-base">Lịch trình sắp tới</strong>
-            <p className="text-xs text-[var(--text-secondary)] m-0">
-              Dòng thời gian ngang theo mốc thực tế (tự chuyển thành danh sách dọc trên màn hình nhỏ).
-            </p>
+                <label className="block space-y-1 font-semibold">
+                  <span>Nội dung cuộc họp</span>
+                  <textarea rows={3} value={agenda} onChange={(e) => setAgenda(e.target.value)} placeholder="Mục tiêu và nội dung cần trao đổi..." className="ros-input resize-y" />
+                </label>
+
+                <label className="block space-y-1 font-semibold">
+                  <span>Ghi chú trong buổi họp</span>
+                  <textarea rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Ghi nhận thảo luận..." className="ros-input resize-y" />
+                </label>
+
+                <label className="block space-y-1 font-semibold">
+                  <span>Ý kiến GVHD</span>
+                  <textarea rows={2} value={feedback} onChange={(e) => setFeedback(e.target.value)} placeholder="Phản hồi hướng dẫn..." className="ros-input resize-y" />
+                </label>
+
+                <label className="block space-y-1 font-semibold">
+                  <span>Quyết định sau họp (mỗi dòng 1 ý)</span>
+                  <textarea rows={3} value={decisionsText} onChange={(e) => setDecisionsText(e.target.value)} placeholder="- Chốt phương án thí nghiệm..." className="ros-input resize-y" />
+                </label>
+
+                <button type="submit" disabled={saveMinutesMut.isPending} className="ros-btn-primary w-full">
+                  {saveMinutesMut.isPending ? "Đang lưu..." : "Lưu biên bản cuộc họp"}
+                </button>
+              </form>
+            ) : (
+              <div className="space-y-3 text-xs">
+                <p className="text-[var(--text-secondary)] m-0">
+                  Mốc thời gian này được đồng bộ trực tiếp từ mục Công việc.
+                </p>
+                <button
+                  type="button"
+                  className="ros-btn-primary w-full"
+                  onClick={() => navigate(projectId ? `/tasks?project=${projectId}` : "/tasks")}
+                >
+                  Mở trong Công việc →
+                </button>
+              </div>
+            )}
+          </aside>
+        )}
+      </div>
+
+      {/* Create Event / Availability Poll Modal Drawer (Sample 02 — Google Calendar) */}
+      <SlideDrawer
+        open={createOpen}
+        onClose={() => setCreateOpen(false)}
+        eyebrow="Tạo mới"
+        title={createTab === "event" ? "Tạo sự kiện" : "Tìm giờ họp chung"}
+        description="Tạo buổi họp trực tiếp hoặc mở khảo sát thời gian rảnh cho nhóm."
+      >
+        <div className="space-y-4">
+          <div className="m02-view-switch w-full" role="tablist">
+            <button type="button" className="flex-1" data-active={createTab === "event"} onClick={() => setCreateTab("event")}>
+              Sự kiện / Cuộc họp
+            </button>
+            <button type="button" className="flex-1" data-active={createTab === "poll"} onClick={() => setCreateTab("poll")}>
+              Khảo sát giờ rảnh
+            </button>
           </div>
-          {orbitItems.length === 0 ? (
-            <p className="text-xs text-[var(--text-secondary)] m-0">Chưa có sự kiện hoặc deadline để hiển thị trên trục ngang.</p>
-          ) : (
-            <div className="m04-hflow">
-              <div className="m04-hflow-track">
-                {orbitItems.slice(0, 8).map((it) => (
-                  <button
-                    key={it.id}
-                    type="button"
-                    className="m04-hflow-card"
-                    onClick={() => { if (it.eventRef) { setSelectedEvent(it.eventRef); setMode("meeting"); } }}
-                  >
-                    <StatusPill value={it.kind === "meeting" ? "in_progress" : it.kind === "deadline" ? "urgent" : "done"} label={it.kind} />
-                    <strong className="text-xs block mt-1">{it.title}</strong>
-                    <span className="font-technical text-[10.5px] text-[var(--text-secondary)]">
-                      {new Date(it.startIso).toLocaleDateString("vi-VN")}
-                    </span>
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
-        </section>
-      )}
 
-      {/* Create Event Drawer */}
-      <SlideDrawer open={drawer === "event"} onClose={() => setDrawer(null)} eyebrow="Lịch họp" title="Đặt lịch họp nghiên cứu" description="Lịch sẽ tự động đồng bộ vào danh sách hoạt động nhóm.">
-        <form onSubmit={onCreateEvent} className="space-y-4">
-          <label className="block space-y-1.5 text-xs font-semibold">
-            <span>Tiêu đề buổi họp</span>
-            <input required placeholder="Vd: Review dữ liệu định lượng tuần 4" value={evTitle} onChange={(e) => setEvTitle(e.target.value)} className="ros-input" />
-          </label>
-          <label className="block space-y-1.5 text-xs font-semibold">
-            <span>Bắt đầu</span>
-            <input required type="datetime-local" value={evStart} onChange={(e) => setEvStart(e.target.value)} className="ros-input font-technical" />
-          </label>
-          <label className="block space-y-1.5 text-xs font-semibold">
-            <span>Kết thúc</span>
-            <input required type="datetime-local" value={evEnd} onChange={(e) => setEvEnd(e.target.value)} className="ros-input font-technical" />
-          </label>
-          <label className="block space-y-1.5 text-xs font-semibold">
-            <span>Link họp trực tuyến (tùy chọn)</span>
-            <input type="url" placeholder="https://meet.google.com/..." value={evUrl} onChange={(e) => setEvUrl(e.target.value)} className="ros-input" />
-          </label>
-          <button type="submit" disabled={createEventMut.isPending} className="ros-btn-primary w-full">
-            {createEventMut.isPending ? "Đang lưu..." : "Xác nhận lịch họp"}
-          </button>
-        </form>
-      </SlideDrawer>
-
-      {/* Create Availability Poll Drawer */}
-      <SlideDrawer open={drawer === "poll"} onClose={() => setDrawer(null)} eyebrow="Khảo sát giờ rảnh" title="Khảo sát khung giờ rảnh" description="Đề xuất các khung giờ để thành viên và GVHD chọn lịch phù hợp.">
-        <form onSubmit={(e) => { e.preventDefault(); if (pollTitle.trim()) createPollMut.mutate(); }} className="space-y-4">
-          <label className="block space-y-1.5 text-xs font-semibold">
-            <span>Chủ đề khảo sát</span>
-            <input required placeholder="Vd: Chọn lịch báo cáo tiến độ tháng 5" value={pollTitle} onChange={(e) => setPollTitle(e.target.value)} className="ros-input" />
-          </label>
-          <label className="block space-y-1.5 text-xs font-semibold">
-            <span>Các khung giờ ứng viên (cách nhau bằng dấu phẩy)</span>
-            <input required value={pollSlots} onChange={(e) => setPollSlots(e.target.value)} className="ros-input" />
-          </label>
-          <button type="submit" disabled={createPollMut.isPending} className="ros-btn-primary w-full">
-            {createPollMut.isPending ? "Đang tạo..." : "Mở khảo sát"}
-          </button>
-        </form>
+          <form onSubmit={onSubmitCreate} className="space-y-4 text-xs">
+            {createTab === "event" ? (
+              <>
+                <label className="block space-y-1.5 font-semibold">
+                  <span>Tiêu đề sự kiện</span>
+                  <input required placeholder="Vd: Họp rà soát tiến độ tuần 5" value={evTitle} onChange={(e) => setEvTitle(e.target.value)} className="ros-input" />
+                </label>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <label className="block space-y-1.5 font-semibold">
+                    <span>Bắt đầu</span>
+                    <input required type="datetime-local" value={evStart} onChange={(e) => setEvStart(e.target.value)} className="ros-input font-technical" />
+                  </label>
+                  <label className="block space-y-1.5 font-semibold">
+                    <span>Kết thúc</span>
+                    <input required type="datetime-local" value={evEnd} onChange={(e) => setEvEnd(e.target.value)} className="ros-input font-technical" />
+                  </label>
+                </div>
+                <label className="block space-y-1.5 font-semibold">
+                  <span>Link họp trực tuyến (tùy chọn)</span>
+                  <input type="url" placeholder="https://meet.google.com/..." value={evUrl} onChange={(e) => setEvUrl(e.target.value)} className="ros-input" />
+                </label>
+                <button type="submit" disabled={createEventMut.isPending} className="ros-btn-primary w-full">
+                  {createEventMut.isPending ? "Đang lưu..." : "Lưu sự kiện"}
+                </button>
+              </>
+            ) : (
+              <>
+                <label className="block space-y-1.5 font-semibold">
+                  <span>Chủ đề cuộc họp cần tìm giờ</span>
+                  <input required placeholder="Vd: Chọn lịch báo cáo tiến độ" value={pollTitle} onChange={(e) => setPollTitle(e.target.value)} className="ros-input" />
+                </label>
+                <label className="block space-y-1.5 font-semibold">
+                  <span>Các khung giờ đề xuất (cách nhau dấu phẩy)</span>
+                  <input required value={pollSlots} onChange={(e) => setPollSlots(e.target.value)} className="ros-input" />
+                </label>
+                <button type="submit" disabled={createPollMut.isPending} className="ros-btn-primary w-full">
+                  {createPollMut.isPending ? "Đang tạo..." : "Mở khảo sát giờ rảnh"}
+                </button>
+              </>
+            )}
+          </form>
+        </div>
       </SlideDrawer>
     </div>
   );

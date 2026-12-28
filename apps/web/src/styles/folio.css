@@ -1165,16 +1165,53 @@
 .m04-hflow-card { min-width: 210px; max-width: 240px; padding: 12px 14px; border-radius: 10px; border: 1px solid var(--border-subtle); background: var(--canvas); text-align: left; cursor: pointer; transition: border-color .15s, transform .15s; }
 .m04-hflow-card:hover { border-color: var(--action-primary); transform: translateY(-2px); }
 
-/* Notion Calendar-inspired 1B Week Grid */
-.m04-cal-grid { display: grid; grid-template-columns: 54px repeat(5, minmax(110px, 1fr)); overflow-x: auto; border: 1px solid var(--border-subtle); border-radius: 10px; background: var(--card-bg); }
-.m04-cal-head { padding: 9px 8px; font-size: 11.5px; font-weight: 600; color: var(--text-secondary); text-align: center; border-bottom: 1px solid var(--border-subtle); border-right: 1px solid var(--border-subtle); background: var(--surface-panel); }
+/* Notion Calendar-inspired Unified M04 Workspace */
+.m04-unified-shell { display: grid; gap: 16px; }
+.m04-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding-bottom: 12px; border-bottom: 1px solid var(--border-subtle); }
+.m04-toolbar-left, .m04-toolbar-right { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.m04-nav-group { display: inline-flex; align-items: center; gap: 6px; }
+.m04-icon-btn { width: 30px; height: 30px; border-radius: 7px; border: 1px solid var(--border-subtle); background: var(--card-bg); color: var(--text-primary); display: grid; place-items: center; cursor: pointer; font-size: 16px; line-height: 1; }
+.m04-icon-btn:hover { background: var(--surface-muted); }
+
+.m04-workspace { display: grid; grid-template-columns: 226px minmax(0, 1fr); gap: 16px; align-items: start; }
+.m04-workspace.has-panel { grid-template-columns: 226px minmax(0, 1fr) 340px; }
+.m04-left-rail { display: grid; gap: 12px; }
+.m04-center-canvas { min-width: 0; }
+.m04-right-panel { position: sticky; top: 16px; max-height: calc(100dvh - 110px); overflow-y: auto; }
+
+.m04-mini-nav { width: 22px; height: 22px; border-radius: 5px; border: 1px solid var(--border-subtle); background: transparent; color: var(--text-primary); cursor: pointer; display: grid; place-items: center; }
+.m04-mini-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; text-align: center; }
+.m04-mini-wd { font-size: 10px; color: var(--text-secondary); padding: 2px 0; font-weight: 600; }
+.m04-mini-day { height: 24px; border-radius: 5px; border: none; background: transparent; font-size: 11px; color: var(--text-primary); cursor: pointer; }
+.m04-mini-day[data-muted="true"] { color: var(--text-secondary); opacity: 0.45; }
+.m04-mini-day:hover { background: var(--surface-muted); }
+.m04-mini-day[data-today="true"] { color: var(--brand-intense-hot-pink); font-weight: 700; }
+.m04-mini-day[data-selected="true"] { background: var(--action-primary); color: var(--action-on-primary); font-weight: 700; }
+
+.m04-cal-scroll { overflow-x: auto; }
+.m04-cal-grid-7 { display: grid; grid-template-columns: 56px repeat(7, minmax(112px, 1fr)); min-width: 760px; }
+.m04-cal-head { padding: 9px 8px; font-size: 11.5px; font-weight: 600; color: var(--text-secondary); text-align: center; border: none; border-bottom: 1px solid var(--border-subtle); border-right: 1px solid var(--border-subtle); background: var(--surface-panel); }
 .m04-cal-head:last-child { border-right: none; }
-.m04-cal-head[data-today="true"] { color: var(--brand-intense-hot-pink); font-weight: 700; }
-.m04-cal-gutter { padding: 10px 8px; font-family: var(--font-technical); font-size: 10.5px; color: var(--text-secondary); text-align: right; border-bottom: 1px solid var(--border-subtle); border-right: 1px solid var(--border-subtle); background: var(--surface-panel); }
-.m04-cal-cell { min-height: 62px; padding: 5px; border-bottom: 1px solid var(--border-subtle); border-right: 1px solid var(--border-subtle); display: grid; gap: 4px; align-content: start; }
+.m04-day-badge[data-today="true"] { display: inline-grid; place-items: center; min-width: 22px; height: 22px; border-radius: 999px; background: var(--brand-intense-hot-pink); color: #FFFFFF; font-weight: 700; padding: 0 5px; }
+.m04-cal-gutter { padding: 8px; font-family: var(--font-technical); font-size: 10.5px; color: var(--text-secondary); text-align: right; border-bottom: 1px solid var(--border-subtle); border-right: 1px solid var(--border-subtle); background: var(--surface-panel); }
+.m04-cal-cell { min-height: 50px; padding: 4px; border-bottom: 1px solid var(--border-subtle); border-right: 1px solid var(--border-subtle); display: grid; gap: 3px; align-content: start; cursor: cell; }
+.m04-cal-cell:hover { background: var(--surface-panel); }
 .m04-cal-ev { border: none; border-left: 3px solid var(--action-primary); border-radius: 5px; padding: 4px 7px; font-size: 11px; text-align: left; cursor: pointer; background: var(--task-fill); color: var(--task-text); display: grid; gap: 1px; }
 .m04-cal-ev[data-kind="deadline"] { border-left-color: var(--brand-intense-hot-pink); background: var(--review-fill); color: var(--review-text); }
 .m04-cal-ev[data-kind="milestone"] { border-left-color: var(--brand-digital-mint); background: var(--data-fill); color: var(--data-text); }
+.m04-cal-ev[data-selected="true"] { box-shadow: 0 0 0 1.5px var(--action-primary); }
+
+.m04-month-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); border: 1px solid var(--border-subtle); border-radius: 8px; overflow: hidden; }
+.m04-month-cell { min-height: 88px; padding: 6px; border-bottom: 1px solid var(--border-subtle); border-right: 1px solid var(--border-subtle); display: grid; gap: 4px; align-content: start; background: var(--card-bg); cursor: cell; }
+.m04-month-cell[data-muted="true"] { background: var(--surface-panel); opacity: 0.6; }
+.m04-month-num { font-family: var(--font-technical); font-size: 11px; font-weight: 600; color: var(--text-secondary); }
+.m04-month-num[data-today="true"] { color: var(--brand-intense-hot-pink); font-weight: 700; }
+
+@media (max-width: 1180px) {
+  .m04-workspace, .m04-workspace.has-panel { grid-template-columns: 1fr; }
+  .m04-left-rail { grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
+  .m04-right-panel { position: static; max-height: none; }
+}
 
 /* Topicflow-inspired 3A Meeting Hero */
 .m04-meeting-hero { background: #151525; color: #F6FBFA; border-radius: 10px; padding: 16px 20px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
