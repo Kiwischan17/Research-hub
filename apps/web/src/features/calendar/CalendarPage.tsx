@@ -86,7 +86,8 @@ function CalendarEventCard({
 }
 
 const WEEKDAYS_SHORT = ["T2", "T3", "T4", "T5", "T6", "T7", "CN"];
-const HOURS = [8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19];
+const HOURS = Array.from({ length: 18 }, (_, i) => i + 6);
+const HOUR_HEIGHT = 44;
 
 function toDateKey(d: Date): string {
   const y = d.getFullYear();
@@ -708,9 +709,9 @@ export function CalendarPage() {
 
       {/* Main 3-Zone Workspace (Sample 01 — Notion Calendar) */}
       <div className={`m04-workspace ${selectedItem || pollHistoryOpen ? "has-panel" : ""}`}>
-        {/* Left Compact Mini-Calendar & Filters */}
+        {/* Left Compact Mini-Calendar & Filters (Google Calendar flat style) */}
         <aside className="m04-left-rail" aria-label="Bộ lọc và lịch tháng nhỏ">
-          <div className="ros-card p-3 space-y-2.5">
+          <div className="px-1 py-1 space-y-2.5">
             <div className="flex items-center justify-between text-xs font-semibold">
               <span className="capitalize">{monthHeading}</span>
               <div className="flex gap-1">
@@ -752,7 +753,7 @@ export function CalendarPage() {
             </div>
           </div>
 
-          <div className="ros-card p-3.5 space-y-3">
+          <div className="px-1 pt-3 border-t border-[var(--border-subtle)] space-y-3">
             <label className="block space-y-1 text-xs font-semibold">
               <span className="text-[11px] uppercase font-technical text-[var(--text-secondary)]">Đề tài</span>
               <select
@@ -808,8 +809,8 @@ export function CalendarPage() {
             </div>
           </div>
 
-          {/* Compact widget: Tìm giờ họp chung (active polls only; closed polls live in Contextual History Panel) */}
-          <div className="ros-card p-3.5 space-y-2">
+          {/* Compact widget: Tìm giờ họp chung (flat Google Calendar style) */}
+          <div className="px-1 pt-3 border-t border-[var(--border-subtle)] space-y-2">
             <div className="flex items-center justify-between gap-2">
               <span className="text-[11px] uppercase font-technical font-semibold text-[var(--text-secondary)] tracking-wide">
                 Tìm giờ họp chung
@@ -902,59 +903,120 @@ export function CalendarPage() {
         <section className="m04-center-canvas ros-card overflow-hidden">
           {isLoading ? (
             <div className="p-8 text-xs text-[var(--text-secondary)]">Đang tải dữ liệu lịch...</div>
-          ) : view === "week" ? (
-            <div className="m04-cal-scroll">
-              <div className="m04-cal-grid-7">
-                <div className="m04-cal-head">Giờ</div>
-                {weekDays.map((d) => (
-                  <button
-                    key={d.key}
-                    type="button"
-                    className="m04-cal-head cursor-pointer hover:bg-[var(--surface-muted)]"
-                    data-today={d.isToday}
-                    onClick={() => openCreateAt(d.date, 9)}
-                    title="Bấm để tạo sự kiện"
-                  >
-                    <span>{d.label}</span>{" "}
-                    <span className="m04-day-badge" data-today={d.isToday}>{d.dayNum}</span>
-                  </button>
-                ))}
-
-                {HOURS.map((hour) => (
-                  <div key={hour} className="contents">
-                    <div className="m04-cal-gutter">{String(hour).padStart(2, "0")}:00</div>
-                    {weekDays.map((d) => {
-                      const cellItems = (itemsByDay.get(d.key) ?? []).filter((it) => {
-                        const h = new Date(it.startIso).getHours();
-                        if (hour === 8 && h < 8) return true;
-                        if (hour === 19 && h >= 19) return true;
-                        return h === hour;
-                      });
-                      return (
-                        <div
-                          key={`${hour}-${d.key}`}
-                          className="m04-cal-cell"
-                          onClick={(e) => {
-                            if (e.target === e.currentTarget) openCreateAt(d.date, hour);
-                          }}
+          ) : view === "week" ? (() => {
+            const hasWeekAllDay = weekDays.some((d) =>
+              (itemsByDay.get(d.key) ?? []).some((it) => it.kind === "deadline" || it.kind === "milestone")
+            );
+            const now = new Date();
+            const nowTop = ((now.getHours() - 6) + now.getMinutes() / 60) * HOUR_HEIGHT;
+            const showNowLine = now.getHours() >= 6 && now.getHours() <= 23;
+            return (
+              <div className="m04-cal-scroll">
+                <div className="m04-gcal-week">
+                  {/* Sticky Day Headers + All-day / Deadlines & Milestones Strip */}
+                  <div className="m04-gcal-sticky">
+                    <div className="m04-gcal-head-row">
+                      <div className="m04-gcal-tz">GMT+7</div>
+                      {weekDays.map((d) => (
+                        <button
+                          key={d.key}
+                          type="button"
+                          className="m04-gcal-dayhead"
+                          data-today={d.isToday}
+                          onClick={() => openCreateAt(d.date, 9)}
+                          title="Bấm để tạo sự kiện"
                         >
-                          {cellItems.map((it) => (
-                            <CalendarEventCard
-                              key={it.id}
-                              item={it}
-                              variant="standard"
-                              selected={selectedItem?.id === it.id}
-                              onSelect={setSelectedItem}
+                          <span className="m04-gcal-wd">{d.label}</span>
+                          <span className="m04-gcal-num" data-today={d.isToday}>{d.dayNum}</span>
+                        </button>
+                      ))}
+                    </div>
+
+                    {hasWeekAllDay && (
+                      <div className="m04-gcal-allday-row">
+                        <div className="m04-gcal-tz">Mốc</div>
+                        {weekDays.map((d) => {
+                          const allDayItems = (itemsByDay.get(d.key) ?? []).filter(
+                            (it) => it.kind === "deadline" || it.kind === "milestone"
+                          );
+                          return (
+                            <div key={`ad-${d.key}`} className="m04-gcal-allday-cell">
+                              {allDayItems.map((it) => (
+                                <CalendarEventCard
+                                  key={it.id}
+                                  item={it}
+                                  variant="compact"
+                                  selected={selectedItem?.id === it.id}
+                                  onSelect={setSelectedItem}
+                                />
+                              ))}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Proportional Hourly Time Grid */}
+                  <div className="m04-gcal-body" style={{ height: `${HOURS.length * HOUR_HEIGHT}px` }}>
+                    <div className="m04-gcal-gutter-col">
+                      {HOURS.map((hour) => (
+                        <div key={hour} className="m04-gcal-gutter-slot" style={{ height: `${HOUR_HEIGHT}px` }}>
+                          <span>{String(hour).padStart(2, "0")}:00</span>
+                        </div>
+                      ))}
+                    </div>
+
+                    {weekDays.map((d) => {
+                      const timedMeetings = (itemsByDay.get(d.key) ?? []).filter((it) => it.kind === "meeting");
+                      return (
+                        <div key={`col-${d.key}`} className="m04-gcal-day-col">
+                          {HOURS.map((hour) => (
+                            <div
+                              key={`${hour}-${d.key}`}
+                              className="m04-gcal-hour-slot"
+                              style={{ height: `${HOUR_HEIGHT}px` }}
+                              onClick={() => openCreateAt(d.date, hour)}
                             />
                           ))}
+
+                          {d.isToday && showNowLine && (
+                            <div className="m04-gcal-now-line" style={{ top: `${nowTop}px` }} aria-hidden="true">
+                              <span className="m04-gcal-now-dot" />
+                            </div>
+                          )}
+
+                          {timedMeetings.map((it) => {
+                            const start = new Date(it.startIso);
+                            const end = it.endIso ? new Date(it.endIso) : new Date(start.getTime() + 3600000);
+                            const startHours = start.getHours() + start.getMinutes() / 60;
+                            const endHours = Math.max(startHours + 0.75, end.getHours() + end.getMinutes() / 60);
+                            const clampedStart = Math.max(6, Math.min(23, startHours));
+                            const top = (clampedStart - 6) * HOUR_HEIGHT + 1;
+                            const height = Math.max(38, (Math.min(24, endHours) - clampedStart) * HOUR_HEIGHT - 2);
+                            return (
+                              <div
+                                key={it.id}
+                                className="m04-gcal-ev-pos"
+                                style={{ top: `${top}px`, height: `${height}px` }}
+                              >
+                                <CalendarEventCard
+                                  item={it}
+                                  variant="standard"
+                                  selected={selectedItem?.id === it.id}
+                                  onSelect={setSelectedItem}
+                                />
+                              </div>
+                            );
+                          })}
                         </div>
                       );
                     })}
                   </div>
-                ))}
+                </div>
               </div>
-            </div>
-          ) : view === "day" ? (
+            );
+          })() : view === "day" ? (
             <div className="p-5 space-y-4">
               <div className="flex items-center justify-between border-b border-[var(--border-subtle)] pb-3">
                 <strong className="text-sm">

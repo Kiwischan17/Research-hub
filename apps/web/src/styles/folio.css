@@ -1295,6 +1295,34 @@
 .m04-cal-cell:last-child { border-right: none; }
 .m04-cal-cell:hover { background: color-mix(in srgb, var(--surface-panel) 72%, transparent); }
 
+/* Google Calendar-inspired Proportional Week Grid */
+.m04-gcal-week { min-width: 720px; display: flex; flex-direction: column; }
+.m04-gcal-sticky { position: sticky; top: 0; z-index: 6; background: var(--card-bg, #FFFFFF); border-bottom: 1px solid #E5E5E5; }
+.m04-gcal-head-row, .m04-gcal-allday-row { display: grid; grid-template-columns: 56px repeat(7, minmax(100px, 1fr)); }
+.m04-gcal-allday-row { border-top: 1px solid color-mix(in srgb, #E5E5E5 70%, transparent); }
+.m04-gcal-tz { font-size: 10px; font-weight: 600; color: var(--text-secondary); display: flex; align-items: center; justify-content: flex-end; padding: 6px 8px 6px 4px; border-right: 1px solid #E5E5E5; }
+.m04-gcal-dayhead { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; padding: 8px 4px; border: none; border-right: 1px solid color-mix(in srgb, #E5E5E5 55%, transparent); background: transparent; cursor: pointer; transition: background-color 120ms ease; }
+.m04-gcal-dayhead:last-child { border-right: none; }
+.m04-gcal-dayhead:hover { background: #F7F7F7; }
+.m04-gcal-wd { font-size: 10.5px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-secondary); }
+.m04-gcal-dayhead[data-today="true"] .m04-gcal-wd { color: #6C5B94; }
+.m04-gcal-num { width: 30px; height: 30px; border-radius: 999px; display: grid; place-items: center; font-size: 16px; font-weight: 600; color: #303036; font-variant-numeric: tabular-nums; }
+.m04-gcal-num[data-today="true"] { background: #6C5B94; color: #FFFFFF; }
+.m04-gcal-allday-cell { padding: 4px 5px; border-right: 1px solid color-mix(in srgb, #E5E5E5 55%, transparent); display: grid; gap: 3px; align-content: start; }
+.m04-gcal-allday-cell:last-child { border-right: none; }
+.m04-gcal-body { display: grid; grid-template-columns: 56px repeat(7, minmax(100px, 1fr)); position: relative; }
+.m04-gcal-gutter-col { border-right: 1px solid #E5E5E5; background: #FFFFFF; }
+.m04-gcal-gutter-slot { position: relative; padding-right: 8px; text-align: right; font-family: var(--font-technical); font-size: 10.5px; font-variant-numeric: tabular-nums; color: var(--text-secondary); }
+.m04-gcal-gutter-slot span { position: relative; top: -7px; }
+.m04-gcal-day-col { position: relative; border-right: 1px solid color-mix(in srgb, #E5E5E5 55%, transparent); }
+.m04-gcal-day-col:last-child { border-right: none; }
+.m04-gcal-hour-slot { border-bottom: 1px solid color-mix(in srgb, #E5E5E5 55%, transparent); cursor: cell; transition: background-color 120ms ease; }
+.m04-gcal-hour-slot:hover { background: color-mix(in srgb, #F7F7F7 75%, transparent); }
+.m04-gcal-ev-pos { position: absolute; left: 3px; right: 3px; z-index: 2; }
+.m04-gcal-ev-pos .m04-ev-card { height: 100%; display: flex; flex-direction: column; justify-content: flex-start; }
+.m04-gcal-now-line { position: absolute; left: 0; right: 0; height: 2px; background: #6C5B94; z-index: 3; pointer-events: none; }
+.m04-gcal-now-dot { position: absolute; left: -4px; top: -3px; width: 8px; height: 8px; border-radius: 999px; background: #6C5B94; }
+
 /* M04 Calendar Event Card — Flat Paper-like Categorical Pastels */
 .m04-ev-card {
   --ev-accent: var(--pastel-blue-fg, #426582);
