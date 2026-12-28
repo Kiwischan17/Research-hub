@@ -1,4 +1,5 @@
 import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { LibraryEntryItem, researchApi } from "../../shared/api/client";
 import { CenteredDialog, CopyChip, StatusPill } from "../../shared/ui/EditorialPrimitives";
@@ -46,16 +47,25 @@ function downloadText(filename: string, content: string, mime = "text/plain;char
 
 export function LibraryPage() {
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const navigate = useNavigate();
   const queryClient = useQueryClient();
+
+  const wsParam = searchParams.get("workspace");
+  const projParam = searchParams.get("project");
+  const scopeType: "personal" | "workspace" | "project" = wsParam ? "workspace" : projParam ? "project" : "personal";
+  const activeTargetId = scopeType === "workspace" ? wsParam : scopeType === "project" ? projParam : null;
+
+  const workspaces = useQuery({ queryKey: ["workspaces"], queryFn: () => researchApi.listWorkspaces(), retry: false });
   const projects = useQuery({ queryKey: ["projects", "all"], queryFn: () => researchApi.listProjects(), retry: false });
 
-  const [projectId, setProjectId] = useState("");
   const [viewMode, setViewMode] = useState<ArchiveViewMode>("archive");
   const [layoutMode, setLayoutMode] = useState<LayoutMode>("gallery");
   const [navFilter, setNavFilter] = useState<NavFilter>("all");
   const [selectedTag, setSelectedTag] = useState<string | null>(null);
   const [sortBy, setSortBy] = useState<SortMode>("recent");
   const [searchQuery, setSearchQuery] = useState("");
+  const [shareMenuOpen, setShareMenuOpen] = useState(false);
 
   // Add Document Modal (Image 04)
   const [addOpen, setAddOpen] = useState(false);
@@ -68,6 +78,8 @@ export function LibraryPage() {
   // Selected entry for Profile (Images 05+07) & Reading Workspace (Image 06)
   const [selected, setSelected] = useState<LibraryEntryItem | null>(null);
   const [readingStatus, setReadingStatus] = useState<LibraryEntryItem["reading_status"]>("unread");
+  const [assignedTo, setAssignedTo] = useState<string>("");
+  const [privateNotes, setPrivateNotes] = useState("");
   const [gap, setGap] = useState("");
   const [method, setMethod] = useState("");
   const [dataset, setDataset] = useState("");
@@ -87,11 +99,10 @@ export function LibraryPage() {
   const draggingRef = useRef(false);
 
   useEffect(() => {
-    if (!projectId && projects.data && projects.data.length > 0) {
-      const requested = new URLSearchParams(window.location.search).get("project");
-      setProjectId(projects.data.find((p) => p.id === requested)?.id ?? projects.data[0].id);
-    }
-  }, [projects.data, projectId]);
+    setSelected(null);
+    setViewMode("archive");
+    setShareMenuOpen(false);
+  }, [scopeType, activeTargetId]);
 
   useEffect(() => {
     const onMove = (e: MouseEvent) => {
@@ -112,15 +123,28 @@ export function LibraryPage() {
   }, []);
 
   const entries = useQuery({
-    queryKey: ["library", projectId],
-    queryFn: () => researchApi.listLibrary(projectId),
-    enabled: Boolean(projectId),
+    queryKey: ["library", scopeType, activeTargetId ?? "me"],
+    queryFn: () => {
+      if (scopeType === "workspace" && activeTargetId) return researchApi.listWorkspaceLibrary(activeTargetId);
+      if (scopeType === "project" && activeTargetId) return researchApi.listLibrary(activeTargetId);
+      return researchApi.listPersonalLibrary();
+    },
+    enabled: scopeType === "personal" || Boolean(activeTargetId),
+    retry: false,
+  });
+
+  const projectMembers = useQuery({
+    queryKey: ["project-members", activeTargetId],
+    queryFn: () => researchApi.listProjectMembers(activeTargetId!),
+    enabled: scopeType === "project" && Boolean(activeTargetId),
     retry: false,
   });
 
   function syncForm(item: LibraryEntryItem) {
     setSelected(item);
     setReadingStatus(item.reading_status);
+    setAssignedTo(item.assigned_to ?? "");
+    setPrivateNotes(item.private_notes ?? "");
     setGap(item.research_gap ?? "");
     setMethod(item.methodology ?? "");
     setDataset(item.dataset_used ?? "");
@@ -154,10 +178,16 @@ export function LibraryPage() {
     }
   }
 
+  const addScopedPaper = async (meta: { doi?: string; title: string; authors?: string[]; venue?: string | null; published_year?: number | null; source_url?: string }) => {
+    if (scopeType === "workspace" && activeTargetId) return researchApi.addPaperToWorkspaceLibrary(activeTargetId, meta);
+    if (scopeType === "project" && activeTargetId) return researchApi.addPaperToLibrary(activeTargetId, meta);
+    return researchApi.addPaperToPersonalLibrary(meta);
+  };
+
   const lookupAndAddMut = useMutation({
     mutationFn: async (doi: string) => {
-      const meta = await researchApi.lookupDoi(projectId, doi);
-      return researchApi.addPaperToLibrary(projectId, meta);
+      const meta = await researchApi.lookupDoi(scopeType === "project" ? activeTargetId : null, doi);
+      return addScopedPaper(meta);
     },
     onSuccess: (created) => {
       if (pendingPdf) {
@@ -168,13 +198,13 @@ export function LibraryPage() {
       setAddOpen(false);
       openProfile(created);
       setFeedback("Đã tra cứu Crossref và lưu ấn phẩm vào thư viện.");
-      queryClient.invalidateQueries({ queryKey: ["library", projectId] });
+      queryClient.invalidateQueries({ queryKey: ["library"] });
     },
     onError: (err: Error) => setFeedback(err.message),
   });
 
   const addManualMut = useMutation({
-    mutationFn: () => researchApi.addPaperToLibrary(projectId, { title: manualTitle.trim() }),
+    mutationFn: () => addScopedPaper({ title: manualTitle.trim() }),
     onSuccess: (created) => {
       if (pendingPdf) {
         setLocalPdfMap((prev) => ({ ...prev, [created.id]: pendingPdf }));
@@ -184,31 +214,52 @@ export function LibraryPage() {
       setAddOpen(false);
       openProfile(created);
       setFeedback("Đã thêm tài liệu vào thư viện.");
-      queryClient.invalidateQueries({ queryKey: ["library", projectId] });
+      queryClient.invalidateQueries({ queryKey: ["library"] });
     },
     onError: (err: Error) => setFeedback(err.message),
   });
 
   const updateMatrixMut = useMutation({
-    mutationFn: () =>
-      researchApi.updateMatrix(projectId, selected!.id, {
+    mutationFn: () => {
+      const payload = {
         reading_status: readingStatus,
+        assigned_to: assignedTo || null,
+        private_notes: privateNotes,
         research_gap: gap,
         methodology: method,
         dataset_used: dataset,
         key_findings: findings,
-      }),
+      };
+      if (scopeType === "workspace" && activeTargetId) return researchApi.updateWorkspaceMatrix(activeTargetId, selected!.id, payload);
+      if (scopeType === "project" && activeTargetId) return researchApi.updateMatrix(activeTargetId, selected!.id, payload);
+      return researchApi.updatePersonalMatrix(selected!.id, payload);
+    },
     onSuccess: (updated) => {
       syncForm(updated);
       setFeedback("Đã lưu ghi chú và bảng tổng quan tài liệu.");
-      queryClient.invalidateQueries({ queryKey: ["library", projectId] });
+      queryClient.invalidateQueries({ queryKey: ["library"] });
+    },
+    onError: (err: Error) => setFeedback(err.message),
+  });
+
+  const copyEntryMut = useMutation({
+    mutationFn: ({ entryId, target_scope, target_id }: { entryId: string; target_scope: "personal" | "workspace" | "project"; target_id?: string | null }) =>
+      researchApi.copyLibraryEntry(entryId, { target_scope, target_id }),
+    onSuccess: (_created, vars) => {
+      setShareMenuOpen(false);
+      setFeedback(
+        vars.target_scope === "personal"
+          ? "Đã lưu bản sao vào Thư viện cá nhân của bạn."
+          : "Đã thêm tài liệu vào thư viện đích (giữ nguyên bản gốc tại thư viện nguồn)."
+      );
+      queryClient.invalidateQueries({ queryKey: ["library"] });
     },
     onError: (err: Error) => setFeedback(err.message),
   });
 
   function onLookup(e: FormEvent) {
     e.preventDefault();
-    if (projectId && doiInput.trim()) lookupAndAddMut.mutate(doiInput.trim());
+    if (doiInput.trim()) lookupAndAddMut.mutate(doiInput.trim());
   }
 
   const allEntries = entries.data ?? [];
@@ -473,6 +524,23 @@ export function LibraryPage() {
                   <option value="synthesized">Đã tổng hợp</option>
                 </select>
               </label>
+              {scopeType === "project" && (projectMembers.data ?? []).length > 0 && (
+                <label className="pm-field">
+                  <span>Phân công đọc</span>
+                  <select value={assignedTo} onChange={(e) => setAssignedTo(e.target.value)}>
+                    <option value="">Chưa phân công</option>
+                    {(projectMembers.data ?? []).map((m) => (
+                      <option key={m.user_id} value={m.user_id}>
+                        {m.full_name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+              <label className="pm-field">
+                <span>{scopeType === "personal" ? "Ghi chú riêng tư" : "Ghi chú & thảo luận"}</span>
+                <textarea rows={2} value={privateNotes} onChange={(e) => setPrivateNotes(e.target.value)} placeholder="Nhận xét nhanh về tài liệu..." />
+              </label>
 
               <label className="pm-field">
                 <span>Phương pháp</span>
@@ -527,6 +595,75 @@ export function LibraryPage() {
                 <button type="button" className="m01-hero-cta" onClick={() => openReader(selected)}>
                   Mở không gian đọc
                 </button>
+                {scopeType !== "personal" && (
+                  <button
+                    type="button"
+                    className="ros-btn-ghost"
+                    disabled={
+                      copyEntryMut.isPending ||
+                      Boolean(selected.linked_scopes?.some((s) => s.scope_type === "personal"))
+                    }
+                    onClick={() => copyEntryMut.mutate({ entryId: selected.id, target_scope: "personal", target_id: null })}
+                  >
+                    {selected.linked_scopes?.some((s) => s.scope_type === "personal")
+                      ? "✓ Đã lưu trong thư viện của tôi"
+                      : "+ Lưu vào thư viện của tôi"}
+                  </button>
+                )}
+                <div className="relative">
+                  <button
+                    type="button"
+                    className="ros-btn-ghost"
+                    aria-expanded={shareMenuOpen}
+                    onClick={() => setShareMenuOpen((v) => !v)}
+                  >
+                    + Thêm vào nhóm / đề tài
+                  </button>
+                  {shareMenuOpen && (
+                    <div className="m04-popover left-0 !min-w-[260px] space-y-1" role="menu">
+                      <div className="px-2.5 py-1 text-[10.5px] font-semibold uppercase text-[var(--text-secondary)]">
+                        Thư viện nhóm
+                      </div>
+                      {(workspaces.data ?? []).map((ws) => {
+                        const saved = selected.linked_scopes?.some((s) => s.scope_type === "workspace" && s.target_id === ws.id);
+                        return (
+                          <button
+                            key={ws.id}
+                            type="button"
+                            disabled={saved || copyEntryMut.isPending}
+                            className="m04-popover-item"
+                            onClick={() => copyEntryMut.mutate({ entryId: selected.id, target_scope: "workspace", target_id: ws.id })}
+                          >
+                            <span className="truncate">{ws.name}</span>
+                            <span className="text-[11px] text-[var(--text-secondary)] shrink-0">
+                              {saved ? "✓ Đã lưu" : "Thêm"}
+                            </span>
+                          </button>
+                        );
+                      })}
+                      <div className="px-2.5 pt-2 pb-1 text-[10.5px] font-semibold uppercase text-[var(--text-secondary)] border-t border-[var(--border-subtle)]">
+                        Tài liệu đề tài
+                      </div>
+                      {(projects.data ?? []).map((p) => {
+                        const saved = selected.linked_scopes?.some((s) => s.scope_type === "project" && s.target_id === p.id);
+                        return (
+                          <button
+                            key={p.id}
+                            type="button"
+                            disabled={saved || copyEntryMut.isPending}
+                            className="m04-popover-item"
+                            onClick={() => copyEntryMut.mutate({ entryId: selected.id, target_scope: "project", target_id: p.id })}
+                          >
+                            <span className="truncate">{p.title}</span>
+                            <span className="text-[11px] text-[var(--text-secondary)] shrink-0">
+                              {saved ? "✓ Đã lưu" : "Thêm"}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
                 <CopyChip text={buildBibtex(selected)} label="Sao chép BibTeX" />
                 {selected.doi && <CopyChip text={selected.doi} label={`DOI: ${selected.doi}`} />}
               </div>
@@ -592,6 +729,23 @@ export function LibraryPage() {
                   <option value="reading">Đang đọc</option>
                   <option value="synthesized">Đã tổng hợp</option>
                 </select>
+              </label>
+              {scopeType === "project" && (projectMembers.data ?? []).length > 0 && (
+                <label className="pm-field">
+                  <span>Phân công đọc</span>
+                  <select value={assignedTo} onChange={(e) => setAssignedTo(e.target.value)}>
+                    <option value="">Chưa phân công</option>
+                    {(projectMembers.data ?? []).map((m) => (
+                      <option key={m.user_id} value={m.user_id}>
+                        {m.full_name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+              <label className="pm-field">
+                <span>{scopeType === "personal" ? "Ghi chú riêng tư" : "Ghi chú & thảo luận"}</span>
+                <textarea rows={2} value={privateNotes} onChange={(e) => setPrivateNotes(e.target.value)} placeholder="Nhận xét nhanh về tài liệu..." />
               </label>
               <label className="pm-field">
                 <span>Phương pháp</span>
@@ -674,31 +828,47 @@ export function LibraryPage() {
           </div>
         )}
 
-        {/* Top Search & Action Strip (Image 02) */}
+        {/* Top Search & Action Strip (Contextual Ownership Header) */}
         <header className="m01-topbar">
           <div>
-            <h1 className="font-display m01-title">Thư viện nghiên cứu</h1>
+            {scopeType !== "personal" && (
+              <button
+                type="button"
+                onClick={() => navigate("/projects")}
+                className="text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)] bg-transparent border-0 p-0 mb-1 cursor-pointer block"
+              >
+                ← Quay lại Quản lý dự án
+              </button>
+            )}
+            <h1 className="font-display m01-title">
+              {scopeType === "personal"
+                ? "Thư viện cá nhân"
+                : scopeType === "workspace"
+                  ? `Thư viện nhóm · ${workspaces.data?.find((w) => w.id === activeTargetId)?.name ?? "Nhóm nghiên cứu"}`
+                  : `Tài liệu đề tài · ${projects.data?.find((p) => p.id === activeTargetId)?.title ?? "Đề tài"}`}
+            </h1>
           </div>
 
           <div className="m01-top-controls">
-            <div className="mp-pill-select">
-              <MaterialIcon name="folder" size={14} />
-              <select
-                aria-label="Chọn đề tài"
-                value={projectId}
-                onChange={(e) => {
-                  setProjectId(e.target.value);
-                  setSelected(null);
-                }}
-              >
-                {projects.data?.length === 0 && <option value="">Chưa có đề tài</option>}
-                {projects.data?.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.title}
-                  </option>
-                ))}
-              </select>
-            </div>
+            {scopeType === "project" && (
+              <div className="mp-pill-select">
+                <MaterialIcon name="folder" size={14} />
+                <select
+                  aria-label="Chọn đề tài"
+                  value={activeTargetId ?? ""}
+                  onChange={(e) => {
+                    setSearchParams(e.target.value ? { project: e.target.value } : {});
+                    setSelected(null);
+                  }}
+                >
+                  {projects.data?.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.title}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
 
             <label className="m01-search-box">
               <MaterialIcon name="search" size={15} />

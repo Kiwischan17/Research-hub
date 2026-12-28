@@ -149,9 +149,16 @@ export interface TaskItem {
   is_overdue: boolean;
 }
 
+export interface LinkedScopeItem {
+  scope_type: "personal" | "workspace" | "project";
+  target_id: string | null;
+}
+
 export interface LibraryEntryItem {
   id: string;
-  project_id: string;
+  scope_type?: "personal" | "workspace" | "project";
+  workspace_id?: string | null;
+  project_id: string | null;
   paper_id: string;
   doi: string | null;
   title: string;
@@ -159,12 +166,15 @@ export interface LibraryEntryItem {
   venue: string | null;
   published_year: number | null;
   reading_status: "unread" | "reading" | "synthesized";
+  assigned_to?: string | null;
   tags: string[];
   is_pinned: boolean;
+  private_notes?: string | null;
   research_gap: string | null;
   methodology: string | null;
   dataset_used: string | null;
   key_findings: string | null;
+  linked_scopes?: LinkedScopeItem[];
 }
 
 export interface CalendarEventItem {
@@ -298,12 +308,50 @@ export const researchApi = {
   archiveProject: (projectId: string) =>
     apiFetch<ProjectSummary>(`/projects/${projectId}/archive`, { method: "PATCH" }),
 
-  // M01 — Research Library
-  lookupDoi: (projectId: string, doi: string) =>
+  // M01 — Research Library (Contextual: Personal, Workspace/Group, Project)
+  lookupDoi: (projectId: string | null, doi: string) =>
     apiFetch<{ doi: string; title: string; authors: string[]; venue: string | null; published_year: number | null; source_url: string }>(
-      `/projects/${projectId}/library/lookup-doi`,
+      projectId ? `/projects/${projectId}/library/lookup-doi` : `/library/lookup-doi`,
       { method: "POST", body: JSON.stringify({ doi }) }
     ),
+  listPersonalLibrary: () => apiFetch<LibraryEntryItem[]>(`/library/personal`),
+  addPaperToPersonalLibrary: (payload: {
+    doi?: string;
+    title: string;
+    authors?: string[];
+    venue?: string | null;
+    published_year?: number | null;
+    source_url?: string;
+  }) => apiFetch<LibraryEntryItem>(`/library/personal`, { method: "POST", body: JSON.stringify(payload) }),
+  updatePersonalMatrix: (
+    entryId: string,
+    payload: {
+      reading_status?: LibraryEntryItem["reading_status"];
+      research_gap?: string;
+      methodology?: string;
+      dataset_used?: string;
+      key_findings?: string;
+      private_notes?: string;
+    }
+  ) => apiFetch<LibraryEntryItem>(`/library/personal/${entryId}/matrix`, { method: "PATCH", body: JSON.stringify(payload) }),
+  listWorkspaceLibrary: (workspaceId: string) => apiFetch<LibraryEntryItem[]>(`/workspaces/${workspaceId}/library`),
+  addPaperToWorkspaceLibrary: (
+    workspaceId: string,
+    payload: { doi?: string; title: string; authors?: string[]; venue?: string | null; published_year?: number | null; source_url?: string }
+  ) => apiFetch<LibraryEntryItem>(`/workspaces/${workspaceId}/library`, { method: "POST", body: JSON.stringify(payload) }),
+  updateWorkspaceMatrix: (
+    workspaceId: string,
+    entryId: string,
+    payload: {
+      reading_status?: LibraryEntryItem["reading_status"];
+      assigned_to?: string | null;
+      research_gap?: string;
+      methodology?: string;
+      dataset_used?: string;
+      key_findings?: string;
+      private_notes?: string;
+    }
+  ) => apiFetch<LibraryEntryItem>(`/workspaces/${workspaceId}/library/${entryId}/matrix`, { method: "PATCH", body: JSON.stringify(payload) }),
   listLibrary: (projectId: string) => apiFetch<LibraryEntryItem[]>(`/projects/${projectId}/library`),
   addPaperToLibrary: (
     projectId: string,
@@ -314,12 +362,18 @@ export const researchApi = {
     entryId: string,
     payload: {
       reading_status?: LibraryEntryItem["reading_status"];
+      assigned_to?: string | null;
       research_gap?: string;
       methodology?: string;
       dataset_used?: string;
       key_findings?: string;
+      private_notes?: string;
     }
   ) => apiFetch<LibraryEntryItem>(`/projects/${projectId}/library/${entryId}/matrix`, { method: "PATCH", body: JSON.stringify(payload) }),
+  copyLibraryEntry: (
+    entryId: string,
+    payload: { target_scope: "personal" | "workspace" | "project"; target_id?: string | null }
+  ) => apiFetch<LibraryEntryItem>(`/library/entries/${entryId}/copy`, { method: "POST", body: JSON.stringify(payload) }),
 
   // M02 — Research Workspace
   listResources: (projectId: string) => apiFetch<ResourceItem[]>(`/projects/${projectId}/resources`),

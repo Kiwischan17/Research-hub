@@ -320,6 +320,13 @@ export function ProjectsPage() {
             <button
               type="button"
               className="pm-invite-ghost"
+              onClick={() => navigate(activeWsId ? `/library?workspace=${activeWsId}` : "/library")}
+            >
+              Thư viện nhóm
+            </button>
+            <button
+              type="button"
+              className="pm-invite-ghost"
               onClick={() => {
                 setInviteProjectId(activeId);
                 setModal("invite");
@@ -422,6 +429,16 @@ export function ProjectsPage() {
                                   Lưu trữ
                                 </button>
                               )}
+                              <button
+                                type="button"
+                                className="pm-invite-ghost !py-1 !px-2 !text-[11px]"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  navigate(`/library?project=${p.id}`);
+                                }}
+                              >
+                                Thư viện
+                              </button>
                               <button
                                 type="button"
                                 className="pm-row-arrow"

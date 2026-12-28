@@ -108,6 +108,35 @@ def require_project_role(
     return role
 
 
+def get_workspace_role(db: Session, workspace_id: UUID, user_id: UUID) -> str | None:
+    """Check explicit workspace membership or ownership."""
+    from modules.m00_core.models import Workspace, WorkspaceMember
+
+    stmt = select(WorkspaceMember.role).where(
+        WorkspaceMember.workspace_id == workspace_id,
+        WorkspaceMember.user_id == user_id,
+    )
+    role = db.execute(stmt).scalar_one_or_none()
+    if role is not None:
+        return role
+    owner_id = db.execute(select(Workspace.owner_id).where(Workspace.id == workspace_id)).scalar_one_or_none()
+    if owner_id == user_id:
+        return "owner"
+    return None
+
+
+def require_workspace_role(
+    db: Session,
+    workspace_id: UUID,
+    user_id: UUID,
+    allowed_roles: Iterable[str] = ("owner", "admin", "lead", "member", "viewer"),
+) -> str:
+    role = get_workspace_role(db, workspace_id, user_id)
+    if role is None or role not in set(allowed_roles):
+        raise ProblemDetailException(403, "Forbidden", "You do not have access to this workspace.")
+    return role
+
+
 def can_view_resource(
     project_role: str,
     share_scope: str,
