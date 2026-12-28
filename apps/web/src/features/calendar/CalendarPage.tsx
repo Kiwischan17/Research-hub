@@ -401,11 +401,11 @@ export function CalendarPage() {
 
           <button
             type="button"
-            className="ros-btn-primary !min-h-[32px] !py-1 !px-3 !text-xs"
+            className="ros-btn-primary !min-h-[36px] !px-4 !text-xs font-semibold shrink-0"
             onClick={() => openCreateAt(anchorDate, 9)}
           >
-            <MaterialIcon name="add" size={14} />
-            <span>Tạo sự kiện</span>
+            <MaterialIcon name="add" size={15} />
+            <span>Tạo lịch họp</span>
           </button>
         </div>
       </header>
@@ -863,7 +863,7 @@ export function CalendarPage() {
             onClick={(e) => e.stopPropagation()}
           >
             <div className="pm-modal-head">
-              <h2>{evTitle.trim() || "Tạo sự kiện mới"}</h2>
+              <h2>{evTitle.trim() || "Tạo lịch họp / Sự kiện"}</h2>
               <button type="button" onClick={() => setCreateOpen(false)} aria-label="Đóng">
                 <MaterialIcon name="close" size={18} />
               </button>
