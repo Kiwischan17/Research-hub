@@ -25,6 +25,8 @@
 
   /* Soft Matte Semantic Tokens (Notion-inspired Warm Neutral Matte) */
   --canvas: #FFFFFF;
+  --app-bg: #F7F7F5;
+  --card-bg: #FFFFFF;
   --surface-panel: #F8F8F7;
   --surface-muted: #EFEFED;
   --text-primary: #2B2A27;
@@ -76,6 +78,8 @@
 [data-theme="dark"] {
   color-scheme: dark;
   --canvas: #11101C;
+  --app-bg: #11101C;
+  --card-bg: #181728;
   --surface-panel: #181728;
   --surface-muted: #222238;
   --text-primary: #F6FBFA;
@@ -159,15 +163,15 @@ textarea {
 
 /* Quiet Editorial Surface (replaces heavy black boxes everywhere) */
 .ros-card {
-  background-color: var(--surface-elevated);
+  background-color: var(--card-bg);
   border: 1px solid var(--border-subtle);
   border-radius: 12px;
-  box-shadow: 0 1px 3px rgba(21, 21, 37, 0.03);
+  box-shadow: 0 1px 2px rgba(21, 21, 37, 0.04), 0 4px 12px rgba(21, 21, 37, 0.02);
 }
 
 /* Focal Editorial Frame (1 per screen max) */
 .ros-card-featured {
-  background-color: var(--surface-elevated);
+  background-color: var(--card-bg);
   border: 1px solid var(--border);
   border-radius: 14px;
   box-shadow: 0 3px 0 0 rgba(21, 21, 37, 0.08);
@@ -182,7 +186,8 @@ textarea {
   position: relative;
   border-bottom: 1px solid var(--border-subtle);
   padding: 0.875rem 0.75rem;
-  transition: background-color 140ms ease;
+  border-radius: 6px;
+  transition: background-color 140ms cubic-bezier(0.2, 0.7, 0.25, 1);
 }
 
 .ros-hairline-row:hover {
@@ -214,10 +219,11 @@ textarea {
 /* Inputs */
 .ros-input {
   width: 100%;
-  padding: 0.525rem 0.8rem;
+  min-height: 36px;
+  padding: 0.5rem 0.8rem;
   border-radius: 8px;
-  border: 1px solid var(--border-subtle);
-  background-color: var(--surface);
+  border: 1px solid var(--border-input);
+  background-color: var(--card-bg);
   color: var(--text);
   font-size: 0.8125rem;
   outline: none;
@@ -226,8 +232,8 @@ textarea {
 
 .ros-input:focus {
   border-color: var(--action);
-  background-color: var(--surface-elevated);
-  box-shadow: 0 0 0 3px rgba(42, 40, 173, 0.12);
+  background-color: var(--card-bg);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--action) 16%, transparent);
 }
 
 /* Buttons */
@@ -236,7 +242,8 @@ textarea {
   align-items: center;
   justify-content: center;
   gap: 0.4rem;
-  padding: 0.5rem 0.95rem;
+  min-height: 36px;
+  padding: 0.5rem 1rem;
   border-radius: 8px;
   border: 1px solid transparent;
   background-color: var(--action);
@@ -244,12 +251,11 @@ textarea {
   font-size: 0.8125rem;
   font-weight: 600;
   cursor: pointer;
-  transition: transform 120ms ease, opacity 120ms ease;
+  transition: background-color 140ms ease, opacity 140ms ease;
 }
 
 .ros-btn-primary:hover:not(:disabled) {
   opacity: 0.92;
-  transform: translateY(-1px);
 }
 
 .ros-btn-primary:disabled {
@@ -283,10 +289,11 @@ textarea {
   align-items: center;
   justify-content: center;
   gap: 0.375rem;
-  padding: 0.45rem 0.8rem;
+  min-height: 36px;
+  padding: 0.45rem 0.85rem;
   border-radius: 8px;
   border: 1px solid var(--border-subtle);
-  background-color: var(--surface-elevated);
+  background-color: var(--card-bg);
   color: var(--text);
   font-size: 0.78rem;
   font-weight: 500;
