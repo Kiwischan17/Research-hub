@@ -1,23 +1,9 @@
-import { ChangeEvent, FormEvent, useEffect, useRef, useState } from "react";
+import { ChangeEvent, FormEvent, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ResourceItem, researchApi } from "../../shared/api/client";
 import { SlideDrawer, StatusPill } from "../../shared/ui/EditorialPrimitives";
 import { MaterialIcon } from "../../shared/ui/MaterialIcon";
-import studioBaseImg from "../../assets/studio/studio-env.webp";
-import occupant0Img from "../../assets/studio/character-female-a.png";
-import occupant1Img from "../../assets/studio/character-male-a.png";
-import occupant2Img from "../../assets/studio/character-female-c.png";
-import occupant3Img from "../../assets/studio/character-male-c.png";
-
-const OCCUPANT_IMGS = [occupant0Img, occupant1Img, occupant2Img, occupant3Img];
-
-const DESK_SLOTS = [
-  { left: "27.58%", top: "50.95%" },
-  { left: "33.61%", top: "55.13%" },
-  { left: "39.65%", top: "59.30%" },
-  { left: "45.68%", top: "63.48%" },
-];
 
 const SCOPE_LABELS: Record<ResourceItem["share_scope"], string> = {
   project: "Nội bộ đề tài",
@@ -42,19 +28,7 @@ export function WorkspacePage() {
 
   const [projectId, setProjectId] = useState<string>("");
   const [room, setRoom] = useState<RoomView>("studio");
-  const [studioMode, setStudioMode] = useState<"scene" | "list">("scene");
-  const [gfxPreset, setGfxPreset] = useState<"balanced" | "performance">("balanced");
-  const [studioZoom, setStudioZoom] = useState(1);
-  const [studioPan, setStudioPan] = useState({ x: 0, y: 0 });
-  const [isHidden, setIsHidden] = useState(() => (typeof document !== "undefined" ? document.hidden : false));
-  const dragRef = useRef<{ active: boolean; sx: number; sy: number }>({ active: false, sx: 0, sy: 0 });
   const [inspTab, setInspTab] = useState<InspTab>("inspector");
-
-  useEffect(() => {
-    const onVis = () => setIsHidden(document.hidden);
-    document.addEventListener("visibilitychange", onVis);
-    return () => document.removeEventListener("visibilitychange", onVis);
-  }, []);
   const [selectedMemberId, setSelectedMemberId] = useState<string | null>(null);
   const [selectedResource, setSelectedResource] = useState<ResourceItem | null>(null);
   const [drawer, setDrawer] = useState<"resource" | "issue" | null>(null);
@@ -325,16 +299,6 @@ export function WorkspacePage() {
           </div>
 
           <div className="flex items-center gap-2">
-            {room === "studio" && (
-              <div className="m02-view-switch" role="group" aria-label="Chế độ hiển thị Studio">
-                <button type="button" data-active={studioMode === "scene"} onClick={() => setStudioMode("scene")}>
-                  2.5D
-                </button>
-                <button type="button" data-active={studioMode === "list"} onClick={() => setStudioMode("list")}>
-                  Danh sách
-                </button>
-              </div>
-            )}
             <button type="button" className="pm-invite-ghost" onClick={() => setDrawer("issue")}>
               + Vấn đề mới
             </button>
@@ -344,8 +308,42 @@ export function WorkspacePage() {
           </div>
         </header>
 
-        {room === "studio" && studioMode === "list" && (
-          <div className="m02-stage-scroll">
+        {room === "studio" && (
+          <div className="m02-stage-scroll space-y-5">
+            <div className="flex flex-wrap gap-2">
+              <button type="button" className="ros-btn-ghost !text-xs" onClick={() => navigate("/library")}>
+                Thư viện tài liệu
+              </button>
+              <button type="button" className="ros-btn-ghost !text-xs" onClick={() => setRoom("files")}>
+                Kho tài nguyên chung
+              </button>
+              <button type="button" className="ros-btn-ghost !text-xs" onClick={() => setRoom("issues")}>
+                Vấn đề &amp; Phản biện
+              </button>
+              <button type="button" className="ros-btn-ghost !text-xs" onClick={() => navigate("/calendar")}>
+                Lịch họp nhóm
+              </button>
+            </div>
+
+            {pendingReviewIssue && (
+              <div className="ros-card p-4 flex flex-wrap items-center justify-between gap-3">
+                <div className="text-xs">
+                  <span className="font-technical text-[10.5px] uppercase text-[var(--review-text)] font-bold block">
+                    Chờ phản biện · {pendingReviewIssue.code}
+                  </span>
+                  <strong>{pendingReviewIssue.title}</strong>
+                </div>
+                <div className="flex gap-2">
+                  <button type="button" className="ros-btn-ghost !py-1 !px-2.5 !text-xs" onClick={() => setInspTab("thread")}>
+                    Xem luồng
+                  </button>
+                  <button type="button" className="ros-btn-primary !py-1 !px-2.5 !text-xs" onClick={() => setRoom("issues")}>
+                    Mở vấn đề
+                  </button>
+                </div>
+              </div>
+            )}
+
             <div className="grid gap-2 max-w-[680px]">
               {memberList.length === 0 ? (
                 <p className="text-xs text-[var(--text-secondary)]">Chưa có thành viên trong đề tài.</p>
@@ -378,187 +376,6 @@ export function WorkspacePage() {
                 })
               )}
             </div>
-          </div>
-        )}
-
-        {room === "studio" && studioMode === "scene" && (
-          <div
-            className="m02-iso-viewport"
-            data-preset={gfxPreset}
-            data-paused={isHidden}
-            onPointerDown={(e) => {
-              if ((e.target as HTMLElement).closest("button")) return;
-              dragRef.current = { active: true, sx: e.clientX - studioPan.x, sy: e.clientY - studioPan.y };
-            }}
-            onPointerMove={(e) => {
-              if (!dragRef.current.active) return;
-              setStudioPan({ x: e.clientX - dragRef.current.sx, y: e.clientY - dragRef.current.sy });
-            }}
-            onPointerUp={() => { dragRef.current.active = false; }}
-            onPointerLeave={() => { dragRef.current.active = false; }}
-          >
-            {pendingReviewIssue && (
-              <div className="m02-callout">
-                <span className="m02-callout-tag">CHỜ PHẢN BIỆN · {pendingReviewIssue.code}</span>
-                <p>{pendingReviewIssue.title}</p>
-                <div className="flex gap-2">
-                  <button
-                    type="button"
-                    className="pm-btn-cancel !py-1 !px-2.5 !text-xs flex-1"
-                    onClick={() => setInspTab("thread")}
-                  >
-                    Xem luồng
-                  </button>
-                  <button
-                    type="button"
-                    className="pm-btn-primary !py-1 !px-2.5 !text-xs flex-1"
-                    onClick={() => setRoom("issues")}
-                  >
-                    Mở Issue
-                  </button>
-                </div>
-              </div>
-            )}
-
-            {/* Hybrid 2.5D-3D Studio (100% CC0 Assets + Kenney Mini Characters 2.0) */}
-            <div
-              className="m02-scene-box"
-              aria-label="Bản đồ 2.5D Studio nghiên cứu"
-              style={{ transform: `translate(${studioPan.x}px, ${studioPan.y}px) scale(${studioZoom})` }}
-            >
-              <img src={studioBaseImg} alt="Không gian Studio nghiên cứu 2.5D" className="m02-studio-base" loading="lazy" />
-
-              {memberList.slice(0, DESK_SLOTS.length).map((m, idx) => (
-                <img
-                  key={`occ-${m.user_id}`}
-                  src={OCCUPANT_IMGS[idx]}
-                  alt=""
-                  className="m02-studio-occupant"
-                  data-selected={activeMember?.user_id === m.user_id}
-                  data-animate={gfxPreset === "balanced" && !isHidden}
-                  style={{
-                    left: DESK_SLOTS[idx].left,
-                    top: DESK_SLOTS[idx].top,
-                    animationDelay: `${idx * 0.45}s`,
-                  }}
-                  loading="lazy"
-                />
-              ))}
-
-              {/* Functional Mapping: Kệ sách -> M01 Research Library */}
-              <button
-                type="button"
-                className="m02-zone-hotspot"
-                style={{ left: "72.52%", top: "42.38%" }}
-                onClick={() => navigate("/library")}
-                title="Mở M01 Research Library"
-              >
-                <span className="m02-desk-pill">Kệ sách · Library</span>
-              </button>
-
-              {/* Functional Mapping: Tủ hồ sơ -> Tài nguyên dùng chung */}
-              <button
-                type="button"
-                className="m02-zone-hotspot"
-                style={{ left: "79.25%", top: "50.07%" }}
-                onClick={() => setRoom("files")}
-                title="Mở Tủ hồ sơ & Tài nguyên dùng chung"
-              >
-                <span className="m02-desk-pill">Tủ hồ sơ · Chung</span>
-              </button>
-
-              {/* Functional Mapping: Bảng nghiên cứu -> Kết quả & Phản biện */}
-              <button
-                type="button"
-                className="m02-zone-hotspot"
-                style={{ left: "63.00%", top: "29.61%" }}
-                onClick={() => setRoom("issues")}
-                title="Xem Bảng nghiên cứu & Vấn đề phản biện"
-              >
-                <span className="m02-desk-pill">
-                  {pendingReviewIssue && <span className="m02-status-dot" data-state="review" aria-hidden="true" />}
-                  Bảng nghiên cứu
-                </span>
-              </button>
-
-              {/* Functional Mapping: Phòng họp -> M04 Lịch họp */}
-              <button
-                type="button"
-                className="m02-zone-hotspot"
-                style={{ left: "41.18%", top: "40.04%" }}
-                onClick={() => navigate("/calendar")}
-                title="Mở M04 Lịch họp & Hoạt động nhóm"
-              >
-                <span className="m02-desk-pill">Phòng họp · Lịch</span>
-              </button>
-
-              {/* Functional Mapping: Khu Lounge -> Output */}
-              <button
-                type="button"
-                className="m02-zone-hotspot"
-                style={{ left: "52.32%", top: "50.59%" }}
-                onClick={() => setInspTab("output")}
-                title="Xem kết quả thảo luận (Output)"
-              >
-                <span className="m02-desk-pill">Thảo luận · Output</span>
-              </button>
-
-              {memberList.slice(0, DESK_SLOTS.length).map((m, idx) => {
-                const slot = DESK_SLOTS[idx];
-                const isSelected = activeMember?.user_id === m.user_id;
-                const shortName = m.full_name.split(" ").slice(-2).join(" ");
-                const memberTasks = (tasksQuery.data ?? []).filter(
-                  (t) => t.assignee_id === m.user_id && t.status !== "done" && t.status !== "cancelled"
-                );
-                const statusState = memberTasks.some((t) => t.status === "in_review" || t.status === "blocked")
-                  ? "review"
-                  : memberTasks.length > 0
-                    ? "active"
-                    : "idle";
-                return (
-                  <button
-                    key={m.user_id}
-                    type="button"
-                    className="m02-desk-hotspot"
-                    data-selected={isSelected}
-                    style={{ left: slot.left, top: slot.top }}
-                    title={`${m.full_name} (${roleLabel(m.role)}) · ${memberTasks.length} việc đang mở`}
-                    onClick={() => {
-                      setSelectedMemberId(m.user_id);
-                      setInspTab("inspector");
-                    }}
-                  >
-                    <span className="m02-hotspot-ring" aria-hidden="true" />
-                    <span className="m02-desk-pill" data-role={m.role} data-stagger={idx % 2 === 1 ? "up" : "down"}>
-                      <span className="m02-status-dot" data-state={statusState} aria-hidden="true" />
-                      {shortName} · {roleLabel(m.role)}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-
-            {/* Studio Zoom & Preset Controls */}
-            <div className="m02-zoom-dock" role="toolbar" aria-label="Điều khiển không gian Studio">
-              <button type="button" className="m02-dock-pill" onClick={() => setStudioZoom((z) => Math.min(1.75, +(z + 0.15).toFixed(2)))}>+</button>
-              <button type="button" className="m02-dock-pill" onClick={() => setStudioZoom((z) => Math.max(0.75, +(z - 0.15).toFixed(2)))}>−</button>
-              <button type="button" className="m02-dock-pill" onClick={() => { setStudioZoom(1); setStudioPan({ x: 0, y: 0 }); }}>Reset</button>
-              <button
-                type="button"
-                className="m02-dock-pill"
-                data-active={gfxPreset === "balanced"}
-                onClick={() => setGfxPreset((p) => (p === "balanced" ? "performance" : "balanced"))}
-                title="Chuyển cấu hình Balanced / Performance"
-              >
-                {gfxPreset === "balanced" ? "Balanced" : "Performance"}
-              </button>
-            </div>
-
-            {memberList.length > DESK_SLOTS.length && (
-              <div className="text-xs text-[var(--text-secondary)] mt-2">
-                Đang hiển thị {DESK_SLOTS.length}/{memberList.length} bàn trên sơ đồ; xem đầy đủ ở cột Thành viên bên trái.
-              </div>
-            )}
           </div>
         )}
 

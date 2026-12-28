@@ -6,17 +6,6 @@ import { isSandboxEnabled, resetSandboxData, setSandboxEnabled } from "../shared
 import { supabase } from "../shared/api/supabase";
 import { SlideDrawer } from "../shared/ui/EditorialPrimitives";
 import { MaterialIcon, MaterialIconName } from "../shared/ui/MaterialIcon";
-import char0 from "../assets/studio/character-female-a.png";
-import char1 from "../assets/studio/character-male-a.png";
-import char2 from "../assets/studio/character-female-c.png";
-import char3 from "../assets/studio/character-male-c.png";
-
-const CHIBI_AVATARS = [
-  { id: "0", label: "Scholar A", src: char0 },
-  { id: "1", label: "Scholar B", src: char1 },
-  { id: "2", label: "Scholar C", src: char2 },
-  { id: "3", label: "Scholar D", src: char3 },
-];
 
 const GLOBAL_NAV: { to: string; match: string[]; label: string; shortcut: string; icon: MaterialIconName }[] = [
   { to: "/", match: ["/"], label: "My Space", shortcut: "1", icon: "home" },
@@ -51,11 +40,11 @@ export function AppShell() {
   });
   const [profileOpen, setProfileOpen] = useState(false);
   const [sandbox, setSandbox] = useState<boolean>(() => isSandboxEnabled());
-  const [avatarId, setAvatarId] = useState<string>(() => localStorage.getItem("ros-avatar") ?? "0");
   const request=useRef(0), dialog=useRef<HTMLDialogElement>(null), input=useRef<HTMLInputElement>(null), trigger=useRef<HTMLButtonElement>(null);
   const health=useQuery({queryKey:["api-health", sandbox],queryFn:researchApi.health,retry:false});
   const me=useQuery({queryKey:["me", sandbox],queryFn:researchApi.getMe,enabled:Boolean(email) || sandbox,retry:false});
-  const activeAvatar = CHIBI_AVATARS.find((a) => a.id === avatarId) ?? CHIBI_AVATARS[0];
+  const displayName = me.data?.full_name || email || "Tài khoản";
+  const initials = displayName.split(/\s+/).filter(Boolean).slice(-2).map((w) => w[0]?.toUpperCase() ?? "").join("") || "U";
 
   function toggleSandbox(next: boolean) {
     setSandboxEnabled(next);
@@ -184,13 +173,15 @@ export function AppShell() {
         />
         {email || sandbox ? (
           <button
-            className="ros-rail-btn overflow-hidden !p-0"
+            className="ros-rail-btn"
             type="button"
             onClick={() => setProfileOpen(true)}
-            data-tooltip={`${me.data?.full_name || email || "Lưu tạm"} · Hồ sơ`}
+            data-tooltip={`${displayName} · Hồ sơ`}
             aria-label="Hồ sơ cá nhân"
           >
-            <img src={activeAvatar.src} alt={activeAvatar.label} className="w-7 h-7 object-contain" />
+            <span className="w-7 h-7 rounded-full bg-[var(--task-fill)] text-[var(--task-text)] border border-[var(--task-line)] grid place-items-center text-[11px] font-bold">
+              {initials}
+            </span>
           </button>
         ) : (
           <Link className="ros-rail-btn" to="/login" data-tooltip="Đăng nhập" aria-label="Đăng nhập">
@@ -267,42 +258,17 @@ export function AppShell() {
       open={profileOpen}
       onClose={() => setProfileOpen(false)}
       eyebrow="Hồ sơ cá nhân"
-      title="Hồ sơ & Linh vật Nghiên cứu"
-      description="Chọn nhân vật đại diện của bạn trong ResearchOS."
+      title="Tài khoản & Giao diện"
+      description="Thông tin tài khoản và tùy chọn hiển thị của bạn."
     >
       <div className="space-y-5">
         <div className="flex items-center gap-4 p-4 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-panel)]">
-          <img src={activeAvatar.src} alt={activeAvatar.label} className="w-14 h-14 object-contain rounded-lg bg-[var(--canvas)] p-1 border border-[var(--border-subtle)]" />
+          <span className="w-12 h-12 rounded-full bg-[var(--task-fill)] text-[var(--task-text)] border border-[var(--task-line)] grid place-items-center text-base font-bold shrink-0">
+            {initials}
+          </span>
           <div className="min-w-0">
-            <strong className="text-base block truncate">{me.data?.full_name || "Nhà nghiên cứu"}</strong>
-            <span className="font-technical text-xs text-[var(--text-secondary)] block truncate">{email}</span>
-          </div>
-        </div>
-
-        <div className="space-y-2">
-          <strong className="text-xs uppercase font-technical text-[var(--text-secondary)] block">
-            Chọn linh vật Chibi (Kenney Mini Characters · CC0)
-          </strong>
-          <div className="grid grid-cols-4 gap-2">
-            {CHIBI_AVATARS.map((av) => (
-              <button
-                key={av.id}
-                type="button"
-                onClick={() => {
-                  setAvatarId(av.id);
-                  localStorage.setItem("ros-avatar", av.id);
-                }}
-                aria-pressed={avatarId === av.id}
-                className={`p-2 rounded-lg border flex flex-col items-center gap-1 cursor-pointer ${
-                  avatarId === av.id
-                    ? "border-[var(--action-primary)] bg-[var(--task-fill)]"
-                    : "border-[var(--border-subtle)] bg-[var(--canvas)]"
-                }`}
-              >
-                <img src={av.src} alt={av.label} className="w-10 h-10 object-contain" />
-                <span className="font-technical text-[10px]">{av.label}</span>
-              </button>
-            ))}
+            <strong className="text-base block truncate">{displayName}</strong>
+            <span className="font-technical text-xs text-[var(--text-secondary)] block truncate">{email || "Chế độ Lưu tạm"}</span>
           </div>
         </div>
 
