@@ -23,34 +23,52 @@
   --font-technical: "Inter", system-ui, -apple-system, sans-serif;
   --font-functional: "Inter", system-ui, -apple-system, sans-serif;
 
-  /* Soft Matte Semantic Tokens (Notion-inspired Warm Neutral Matte) */
+  /* Neutral Foundation & Brand Accent — Colorful Academic Minimalism */
   --canvas: #FFFFFF;
-  --app-bg: #F7F7F5;
+  --app-bg: #FFFFFF;
   --card-bg: #FFFFFF;
-  --surface-panel: #F8F8F7;
-  --surface-muted: #EFEFED;
-  --text-primary: #2B2A27;
-  --text-secondary: #73726E;
-  --border-subtle: #EAE9E5;
-  --border-input: #D4D3CE;
-  --grid-dot: #E2E1DC;
-  --action-primary: #2A28AD;
-  --action-primary-hover: #222174;
+  --surface-panel: #F7F7F7;
+  --surface-muted: #F0F0F0;
+  --text-primary: #303036;
+  --text-secondary: #6E6E77;
+  --border-subtle: #E5E5E5;
+  --border-input: #D6D6D6;
+  --grid-dot: #E5E5E5;
+  --action-primary: #6C5B94;
+  --action-primary-hover: #5A4A80;
   --action-on-primary: #FFFFFF;
+  --selected-bg: #E5DFF2;
+  --selected-fg: #655486;
+
+  /* Categorical Pastel Palette */
+  --pastel-lavender-bg: #E5DFF2;
+  --pastel-lavender-fg: #655486;
+  --pastel-blue-bg: #DCE8F3;
+  --pastel-blue-fg: #426582;
+  --pastel-sage-bg: #DCE8DC;
+  --pastel-sage-fg: #45654B;
+  --pastel-butter-bg: #F4EACD;
+  --pastel-butter-fg: #796124;
+  --pastel-rose-bg: #F0DDE3;
+  --pastel-rose-fg: #8A4E65;
+  --pastel-peach-bg: #F3E1D4;
+  --pastel-peach-fg: #895C40;
+  --pastel-stone-bg: #EAE8E6;
+  --pastel-stone-fg: #625E59;
 
   /* Node & Stream Semantic Tokens */
-  --task-fill: #E9E8F7;
-  --task-line: #9694D2;
-  --task-text: #222174;
-  --data-fill: #E4F5EA;
-  --data-line: #8DC8A4;
-  --data-text: #21543D;
-  --review-fill: #F8E5EF;
-  --review-line: #D89BB8;
-  --review-text: #7A204C;
-  --paper-fill: #FAF6DD;
-  --paper-line: #C6BA79;
-  --paper-text: #594A17;
+  --task-fill: #E5DFF2;
+  --task-line: #B5A8D4;
+  --task-text: #655486;
+  --data-fill: #DCE8DC;
+  --data-line: #9FC0A3;
+  --data-text: #45654B;
+  --review-fill: #F0DDE3;
+  --review-line: #CCA3B2;
+  --review-text: #8A4E65;
+  --paper-fill: #F4EACD;
+  --paper-line: #D4C08A;
+  --paper-text: #796124;
 
   /* Legacy Aliases for Shared Components & M01–M05 */
   --surface: var(--canvas);

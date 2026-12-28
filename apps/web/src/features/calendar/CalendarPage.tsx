@@ -778,28 +778,31 @@ export function CalendarPage() {
               <label className="flex items-center gap-2 cursor-pointer">
                 <input
                   type="checkbox"
+                  style={{ accentColor: "#426582" }}
                   checked={kindFilter.meeting}
                   onChange={(e) => setKindFilter((f) => ({ ...f, meeting: e.target.checked }))}
                 />
-                <span className="w-2 h-2 rounded-full bg-[var(--action-primary)]" />
+                <span className="w-2 h-2 rounded-full bg-[#426582]" />
                 <span>Cuộc họp</span>
               </label>
               <label className="flex items-center gap-2 cursor-pointer">
                 <input
                   type="checkbox"
+                  style={{ accentColor: "#796124" }}
                   checked={kindFilter.deadline}
                   onChange={(e) => setKindFilter((f) => ({ ...f, deadline: e.target.checked }))}
                 />
-                <span className="w-2 h-2 rounded-full bg-[#E23D8B]" />
+                <span className="w-2 h-2 rounded-full bg-[#796124]" />
                 <span>Hạn nộp công việc</span>
               </label>
               <label className="flex items-center gap-2 cursor-pointer">
                 <input
                   type="checkbox"
+                  style={{ accentColor: "#45654B" }}
                   checked={kindFilter.milestone}
                   onChange={(e) => setKindFilter((f) => ({ ...f, milestone: e.target.checked }))}
                 />
-                <span className="w-2 h-2 rounded-full bg-[#21543D]" />
+                <span className="w-2 h-2 rounded-full bg-[#45654B]" />
                 <span>Cột mốc</span>
               </label>
             </div>
