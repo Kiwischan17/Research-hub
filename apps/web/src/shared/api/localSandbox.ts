@@ -767,6 +767,16 @@ export async function handleSandboxFetch<T>(path: string, init: RequestInit = {}
       saveState(state);
       return { status: "recorded", poll_id: pollResp[1] } as T;
     }
+    const pollPatch = sub.match(/^\/polls\/([^/]+)$/);
+    if (pollPatch && method === "PATCH") {
+      const poll = (state.polls[pid] ?? []).find((x) => x.id === pollPatch[1]);
+      if (poll) {
+        poll.status = String(body.status ?? "confirmed");
+        saveState(state);
+        return poll as T;
+      }
+      throw new Error("Không tìm thấy khảo sát.");
+    }
   }
 
   if (cleanPath === "/notifications" && method === "GET") {

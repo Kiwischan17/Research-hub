@@ -52,6 +52,10 @@ class PollRespondIn(BaseModel):
     available_slots: list[str]
 
 
+class PollStatusUpdate(BaseModel):
+    status: Literal["open", "closed", "confirmed"]
+
+
 class MeetingMinuteIn(BaseModel):
     agenda: str | None = None
     notes: str | None = None
@@ -181,6 +185,25 @@ def respond_to_poll(
         resp.available_slots = body.available_slots
     db.commit()
     return {"poll_id": str(poll_id), "status": "recorded"}
+
+
+@router.patch("/projects/{project_id}/polls/{poll_id}", response_model=PollOut)
+def update_poll_status(
+    project_id: UUID,
+    poll_id: UUID,
+    body: PollStatusUpdate,
+    user: AuthenticatedUser = Depends(get_current_user),
+    db: Session = Depends(get_db_session),
+) -> PollOut:
+    require_project_role(db, project_id, user.user_id, allowed_roles=("lead", "member"))
+    poll = db.get(AvailabilityPoll, poll_id)
+    if poll is None or poll.project_id != project_id:
+        raise ProblemDetailException(404, "Not Found", "Poll not found.")
+    poll.status = body.status
+    db.commit()
+    db.refresh(poll)
+    cnt = len(db.execute(select(PollResponse.user_id).where(PollResponse.poll_id == poll.id)).all())
+    return PollOut(id=poll.id, project_id=poll.project_id, title=poll.title, candidate_slots=poll.candidate_slots, status=poll.status, response_count=cnt)
 
 
 @router.get("/projects/{project_id}/events/{event_id}/minutes", response_model=MeetingMinuteOut | None)

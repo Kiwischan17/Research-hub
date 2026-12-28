@@ -428,6 +428,11 @@ export const researchApi = {
       method: "POST",
       body: JSON.stringify({ available_slots }),
     }),
+  updatePollStatus: (projectId: string, pollId: string, status: "open" | "closed" | "confirmed") =>
+    apiFetch<AvailabilityPollItem>(`/projects/${projectId}/polls/${pollId}`, {
+      method: "PATCH",
+      body: JSON.stringify({ status }),
+    }),
   getMinutes: (projectId: string, eventId: string) =>
     apiFetch<MeetingMinuteItem | null>(`/projects/${projectId}/events/${eventId}/minutes`),
   saveMinutes: (

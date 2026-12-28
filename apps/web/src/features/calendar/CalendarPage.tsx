@@ -140,10 +140,12 @@ export function CalendarPage() {
     milestone: true,
   });
 
-  // Contextual right panel (Event / Meeting Workspace OR Deadline/Milestone detail)
+  // Contextual right panel (Event / Meeting Workspace OR Poll History)
   const [selectedItem, setSelectedItem] = useState<OrbitItem | null>(null);
+  const [pollHistoryOpen, setPollHistoryOpen] = useState(false);
   // Separate clean Create Meeting popup, Create Event popup & Unified Availability Poll popup
   const [createKind, setCreateKind] = useState<"meeting" | "personal" | null>(null);
+  const [pendingConfirmPollId, setPendingConfirmPollId] = useState<string | null>(null);
   const [pollModalOpen, setPollModalOpen] = useState(false);
   const [pollGridMode, setPollGridMode] = useState<PollGridMode>("mine");
   const [activePollId, setActivePollId] = useState<string>("");
@@ -189,6 +191,12 @@ export function CalendarPage() {
     enabled: Boolean(projectId),
     retry: false,
   });
+  const members = useQuery({
+    queryKey: ["project-members", projectId],
+    queryFn: () => researchApi.listProjectMembers(projectId),
+    enabled: Boolean(projectId),
+    retry: false,
+  });
   const tasks = useQuery({
     queryKey: ["tasks", projectId],
     queryFn: () => researchApi.listTasks(projectId),
@@ -209,6 +217,10 @@ export function CalendarPage() {
     enabled: Boolean(projectId && selectedEvent),
     retry: false,
   });
+
+  useEffect(() => {
+    if (selectedItem) setPollHistoryOpen(false);
+  }, [selectedItem]);
 
   useEffect(() => {
     if (minutes.data) {
@@ -235,11 +247,13 @@ export function CalendarPage() {
       }),
     onSuccess: (created) => {
       const wasMeeting = createKind === "meeting";
+      const pollToClose = wasMeeting ? pendingConfirmPollId : null;
       setEvTitle("");
       setEvStart("");
       setEvEnd("");
       setEvUrl("");
       setCreateKind(null);
+      setPendingConfirmPollId(null);
       setSelectedItem({
         id: created.id,
         kind: "meeting",
@@ -248,8 +262,21 @@ export function CalendarPage() {
         endIso: created.end_at,
         eventRef: created,
       });
-      setNotice(wasMeeting ? "Đã tạo lịch họp mới." : "Đã tạo sự kiện mới.");
+      if (pollToClose) {
+        closePollMut.mutate(pollToClose);
+        setNotice("Đã chốt lịch họp trên lịch và chuyển khảo sát vào lịch sử.");
+      } else {
+        setNotice(wasMeeting ? "Đã tạo lịch họp mới." : "Đã tạo sự kiện mới.");
+      }
       queryClient.invalidateQueries({ queryKey: ["events", projectId] });
+    },
+    onError: (err: Error) => setNotice(err.message),
+  });
+
+  const closePollMut = useMutation({
+    mutationFn: (pollId: string) => researchApi.updatePollStatus(projectId, pollId, "confirmed"),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["polls", projectId] });
     },
     onError: (err: Error) => setNotice(err.message),
   });
@@ -310,11 +337,12 @@ export function CalendarPage() {
     setCreateKind(kind);
   }
 
-  function applySlotToEvent(slotLabel: string, pollTitleHint?: string) {
+  function applySlotToEvent(slotLabel: string, pollTitleHint?: string, pollId?: string) {
     const { start, end } = parseSlotToRange(slotLabel, anchorDate);
     setEvStart(toLocalInputValue(start));
     setEvEnd(toLocalInputValue(end));
     if (!evTitle.trim() && pollTitleHint) setEvTitle(pollTitleHint);
+    setPendingConfirmPollId(pollId ?? null);
     setPollModalOpen(false);
     setCreateKind("meeting");
     setNotice(`Đã chọn khung giờ "${slotLabel}" vào biểu mẫu tạo lịch họp.`);
@@ -336,10 +364,14 @@ export function CalendarPage() {
     }
   }
 
+  const openPolls = useMemo(() => (polls.data ?? []).filter((p) => p.status === "open"), [polls.data]);
+  const closedPolls = useMemo(() => (polls.data ?? []).filter((p) => p.status !== "open"), [polls.data]);
+  const totalInvited = members.data?.length ?? 0;
+
   const activePoll = useMemo(() => {
     const list = polls.data ?? [];
-    return list.find((p) => p.id === activePollId) ?? list[0] ?? null;
-  }, [polls.data, activePollId]);
+    return list.find((p) => p.id === activePollId) ?? openPolls[0] ?? null;
+  }, [polls.data, activePollId, openPolls]);
 
   function setPollSlotState(pollId: string, slot: string, shouldSelect: boolean) {
     setSelectedSlotsByPoll((prev) => {
@@ -493,7 +525,7 @@ export function CalendarPage() {
       )}
 
       {/* Main 3-Zone Workspace (Sample 01 — Notion Calendar) */}
-      <div className={`m04-workspace ${selectedItem ? "has-panel" : ""}`}>
+      <div className={`m04-workspace ${selectedItem || pollHistoryOpen ? "has-panel" : ""}`}>
         {/* Left Compact Mini-Calendar & Filters */}
         <aside className="m04-left-rail" aria-label="Bộ lọc và lịch tháng nhỏ">
           <div className="ros-card p-3 space-y-2.5">
@@ -591,38 +623,91 @@ export function CalendarPage() {
             </div>
           </div>
 
-          {/* Compact shortcut to ongoing availability polls (distinct from confirmed meetings) */}
-          <div className="ros-card p-3.5 space-y-2.5">
+          {/* Compact widget: Tìm giờ họp chung (active polls only; closed polls live in Contextual History Panel) */}
+          <div className="ros-card p-3.5 space-y-2">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-[11px] uppercase font-technical text-[var(--text-secondary)]">Khảo sát giờ rảnh</span>
-              <button
-                type="button"
-                className="text-[11px] font-semibold text-[var(--action-primary)] bg-transparent border-0 cursor-pointer p-0"
-                onClick={() => setPollModalOpen(true)}
-              >
-                Mở bảng
-              </button>
+              <span className="text-[11px] uppercase font-technical font-semibold text-[var(--text-secondary)] tracking-wide">
+                Tìm giờ họp chung
+              </span>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedItem(null);
+                    setPollHistoryOpen((v) => !v);
+                  }}
+                  className={`text-[11px] font-medium bg-transparent border-0 cursor-pointer px-1.5 py-0.5 rounded transition-colors ${
+                    pollHistoryOpen
+                      ? "text-[var(--action-primary)] bg-[var(--surface-muted)]"
+                      : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                  }`}
+                  title="Xem lịch sử khảo sát"
+                >
+                  {closedPolls.length > 0 ? `Lịch sử (${closedPolls.length})` : "Lịch sử"}
+                </button>
+                <button
+                  type="button"
+                  aria-label="Tạo khảo sát"
+                  title="Tạo khảo sát mới"
+                  onClick={() => {
+                    setInlineNewPollOpen(true);
+                    setPollModalOpen(true);
+                  }}
+                  className="w-6 h-6 rounded-md border border-[var(--border-subtle)] bg-transparent hover:border-[var(--action-primary)] hover:text-[var(--action-primary)] text-[var(--text-primary)] grid place-items-center cursor-pointer transition-colors"
+                >
+                  <MaterialIcon name="add" size={15} />
+                </button>
+              </div>
             </div>
-            {!polls.data || polls.data.length === 0 ? (
-              <p className="text-[11.5px] text-[var(--text-secondary)] m-0">Chưa có khảo sát đang mở.</p>
+
+            {openPolls.length === 0 ? (
+              <div className="py-1.5 flex items-center justify-between gap-2">
+                <span className="text-[11.5px] text-[var(--text-secondary)]">Chưa có khảo sát đang mở.</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setInlineNewPollOpen(true);
+                    setPollModalOpen(true);
+                  }}
+                  className="text-[11px] font-semibold text-[var(--action-primary)] bg-transparent border-0 cursor-pointer p-0 shrink-0"
+                >
+                  + Tạo khảo sát
+                </button>
+              </div>
             ) : (
-              <div className="space-y-1.5">
-                {polls.data.map((p) => (
-                  <button
-                    key={p.id}
-                    type="button"
-                    onClick={() => {
-                      setActivePollId(p.id);
-                      setPollModalOpen(true);
-                    }}
-                    className="w-full text-left p-2 rounded-md border border-[var(--border-subtle)] bg-[var(--surface-panel)] hover:border-[var(--action-primary)] cursor-pointer space-y-1"
-                  >
-                    <strong className="text-xs block truncate">{p.title}</strong>
-                    <span className="font-technical text-[10px] text-[var(--text-secondary)] block">
-                      Khảo sát · {p.response_count} phản hồi →
-                    </span>
-                  </button>
-                ))}
+              <div className="divide-y divide-[var(--border-subtle)]">
+                {openPolls.map((p) => {
+                  const statusLabel =
+                    totalInvited > 0 && p.response_count >= totalInvited
+                      ? "Đã đủ phản hồi"
+                      : p.response_count === 0
+                        ? "Chờ phản hồi"
+                        : "Đang mở";
+                  const ratioLabel =
+                    totalInvited > 0 ? `${p.response_count}/${totalInvited} phản hồi` : `${p.response_count} phản hồi`;
+                  return (
+                    <button
+                      key={p.id}
+                      type="button"
+                      onClick={() => {
+                        setActivePollId(p.id);
+                        setInlineNewPollOpen(false);
+                        setPollGridMode("mine");
+                        setPollModalOpen(true);
+                      }}
+                      className="w-full text-left py-2 px-1 bg-transparent border-0 hover:bg-[var(--surface-panel)] rounded transition-colors cursor-pointer space-y-0.5 group"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <strong className="text-xs font-semibold text-[var(--text-primary)] truncate">{p.title}</strong>
+                        <span className="text-[11px] text-[var(--text-secondary)] group-hover:text-[var(--action-primary)] shrink-0">→</span>
+                      </div>
+                      <div className="flex items-center justify-between gap-2 text-[10.5px] font-technical text-[var(--text-secondary)]">
+                        <span>{ratioLabel}</span>
+                        <span className="text-[var(--action-primary)] font-medium">{statusLabel}</span>
+                      </div>
+                    </button>
+                  );
+                })}
               </div>
             )}
           </div>
@@ -825,6 +910,63 @@ export function CalendarPage() {
           )}
         </section>
 
+        {/* Contextual Right Panel: Poll History */}
+        {!selectedItem && pollHistoryOpen && (
+          <aside className="m04-right-panel ros-card p-5 space-y-4" aria-label="Lịch sử khảo sát">
+            <div className="flex items-start justify-between gap-2 border-b border-[var(--border-subtle)] pb-3">
+              <div>
+                <span className="text-[11px] uppercase font-technical text-[var(--text-secondary)]">Tìm giờ họp chung</span>
+                <h2 className="font-display text-2xl font-bold m-0 mt-1 leading-snug">Lịch sử khảo sát</h2>
+              </div>
+              <button
+                type="button"
+                className="ros-btn-ghost !min-h-[28px] !p-1.5"
+                onClick={() => setPollHistoryOpen(false)}
+                aria-label="Đóng lịch sử khảo sát"
+              >
+                <MaterialIcon name="close" size={15} />
+              </button>
+            </div>
+
+            {closedPolls.length === 0 ? (
+              <p className="text-xs text-[var(--text-secondary)] m-0">Chưa có khảo sát nào kết thúc.</p>
+            ) : (
+              <div className="divide-y divide-[var(--border-subtle)]">
+                {closedPolls.map((p) => {
+                  const ratioLabel =
+                    totalInvited > 0 ? `${p.response_count}/${totalInvited} phản hồi` : `${p.response_count} phản hồi`;
+                  return (
+                    <div key={p.id} className="py-3 space-y-1.5">
+                      <div className="flex items-start justify-between gap-2">
+                        <strong className="text-xs font-semibold text-[var(--text-primary)]">{p.title}</strong>
+                        <StatusPill
+                          value={p.status === "confirmed" ? "done" : "neutral"}
+                          label={p.status === "confirmed" ? "Đã chốt lịch" : "Đã đóng"}
+                        />
+                      </div>
+                      <div className="flex items-center justify-between gap-2 text-[11px] font-technical text-[var(--text-secondary)]">
+                        <span>{ratioLabel}</span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setActivePollId(p.id);
+                            setInlineNewPollOpen(false);
+                            setPollGridMode("group");
+                            setPollModalOpen(true);
+                          }}
+                          className="text-[11px] font-semibold text-[var(--action-primary)] bg-transparent border-0 cursor-pointer p-0"
+                        >
+                          Xem kết quả →
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </aside>
+        )}
+
         {/* Contextual Right Panel (Collapsible — Sample 01 & 02) */}
         {selectedItem && (
           <aside className="m04-right-panel ros-card p-5 space-y-4" aria-label="Chi tiết sự kiện và biên bản">
@@ -959,7 +1101,14 @@ export function CalendarPage() {
               )}
 
               <div className="flex justify-end gap-2 pt-2 border-t border-[var(--border-subtle)]">
-                <button type="button" className="ros-btn-ghost" onClick={() => setCreateKind(null)}>
+                <button
+                  type="button"
+                  className="ros-btn-ghost"
+                  onClick={() => {
+                    setCreateKind(null);
+                    setPendingConfirmPollId(null);
+                  }}
+                >
                   Hủy
                 </button>
                 <button type="submit" disabled={createEventMut.isPending} className="ros-btn-primary">
@@ -993,7 +1142,7 @@ export function CalendarPage() {
                 {/* Unified Poll Header: Poll Selector + Response Count + + Tạo khảo sát */}
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="space-y-0.5">
-                    {polls.data && polls.data.length > 1 ? (
+                    {openPolls.length > 1 || (activePoll && activePoll.status !== "open" && openPolls.length > 0) ? (
                       <select
                         value={activePoll?.id ?? ""}
                         onChange={(e) => {
@@ -1003,15 +1152,22 @@ export function CalendarPage() {
                         className="ros-input !py-1 !text-sm font-semibold !w-auto"
                         aria-label="Chọn khảo sát"
                       >
-                        {polls.data.map((p) => (
+                        {activePoll && activePoll.status !== "open" && (
+                          <option value={activePoll.id}>{activePoll.title} (Đã kết thúc)</option>
+                        )}
+                        {openPolls.map((p) => (
                           <option key={p.id} value={p.id}>{p.title}</option>
                         ))}
                       </select>
                     ) : (
-                      <strong className="text-base block">{activePoll?.title ?? "Khảo sát thời gian rảnh"}</strong>
+                      <strong className="text-base block">{activePoll?.title ?? "Tìm giờ họp chung"}</strong>
                     )}
                     <span className="text-[11.5px] text-[var(--text-secondary)] block">
-                      {activePoll ? `${activePoll.response_count} thành viên đã phản hồi` : "Chưa có khảo sát đang mở"}
+                      {activePoll
+                        ? totalInvited > 0
+                          ? `${activePoll.response_count}/${totalInvited} thành viên đã phản hồi`
+                          : `${activePoll.response_count} thành viên đã phản hồi`
+                        : "Chưa có khảo sát đang mở"}
                     </span>
                   </div>
 
@@ -1217,11 +1373,11 @@ export function CalendarPage() {
                                 </span>
                                 <button
                                   type="button"
-                                  disabled={!selectedGroupSlot}
-                                  onClick={() => selectedGroupSlot && applySlotToEvent(selectedGroupSlot, activePoll.title)}
+                                  disabled={!selectedGroupSlot || activePoll.status !== "open"}
+                                  onClick={() => selectedGroupSlot && applySlotToEvent(selectedGroupSlot, activePoll.title, activePoll.id)}
                                   className="ros-btn-primary !min-h-[32px] !py-1 !px-3.5"
                                 >
-                                  Xác nhận giờ họp này →
+                                  {activePoll.status !== "open" ? "Khảo sát đã kết thúc" : "Xác nhận giờ họp này →"}
                                 </button>
                               </>
                             )}
