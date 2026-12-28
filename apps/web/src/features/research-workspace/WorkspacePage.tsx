@@ -835,9 +835,9 @@ export function WorkspacePage() {
                         setGuidanceNotice(null);
                       }}
                     >
-                      <div className="flex items-center justify-between gap-2">
-                        <strong className="text-[13px] truncate">{rev.title}</strong>
-                        <StatusPill value={rev.status} />
+                      <div className="flex items-center justify-between gap-2 min-w-0">
+                        <strong className="text-[13px] truncate min-w-0">{rev.title}</strong>
+                        <span className="shrink-0"><StatusPill value={rev.status} /></span>
                       </div>
                       <small className="text-[11.5px] text-[var(--text-secondary)]">
                         Yêu cầu phản biện · {formatShortDate(rev.created_at)}
@@ -862,11 +862,11 @@ export function WorkspacePage() {
                         setGuidanceNotice(null);
                       }}
                     >
-                      <div className="flex items-center justify-between gap-2">
-                        <strong className="text-[13px] truncate">
+                      <div className="flex items-center justify-between gap-2 min-w-0">
+                        <strong className="text-[13px] truncate min-w-0">
                           {iss.code} · {iss.title}
                         </strong>
-                        <StatusPill value={iss.status} />
+                        <span className="shrink-0"><StatusPill value={iss.status} /></span>
                       </div>
                       <small className="text-[11.5px] text-[var(--text-secondary)] truncate">
                         {iss.research_question || "Chưa có câu hỏi cụ thể"}

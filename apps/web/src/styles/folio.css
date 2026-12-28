@@ -1074,8 +1074,8 @@
 /* M02: STUDIO VIEW (Pre-rendered 2.5D Interactive Office + Floating Circular Avatars) */
 .m02-shell { height: 100%; display: grid; grid-template-columns: 216px minmax(0, 1fr); min-height: 0; background: var(--canvas); }
 .m02-shell[data-panel-open="true"] { grid-template-columns: 216px minmax(0, 1fr) 340px; }
-.m02-sidebar { background: var(--surface-panel); border-right: 1px solid var(--border-subtle); padding: 14px 10px; display: flex; flex-direction: column; gap: 16px; min-height: 0; overflow-y: auto; }
-.m02-side-group { display: grid; gap: 4px; }
+.m02-sidebar { background: var(--surface-panel); border-right: 1px solid var(--border-subtle); padding: 14px 10px; display: flex; flex-direction: column; gap: 16px; min-height: 0; overflow-y: auto; overflow-x: hidden; }
+.m02-side-group { display: grid; gap: 4px; min-width: 0; }
 .m02-side-label { font-size: 11px; font-weight: 600; color: var(--text-secondary); text-transform: uppercase; letter-spacing: 0.05em; padding: 0 8px 2px; }
 .m02-room-btn, .m02-member-btn { width: 100%; display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 8px; border: 1px solid transparent; background: transparent; text-align: left; cursor: pointer; color: var(--text-primary); }
 .m02-room-btn:hover, .m02-member-btn:hover { background: var(--surface-muted); }
@@ -1120,9 +1120,9 @@
 .m02-sup-row-date { font-size: 12px; color: var(--text-secondary); font-variant-numeric: tabular-nums; flex-shrink: 0; }
 
 .m02-guidance-grid { display: grid; grid-template-columns: 320px minmax(0, 1fr); gap: 24px; align-items: start; }
-.m02-guidance-list { display: grid; gap: 4px; border-right: 1px solid var(--border-subtle); padding-right: 16px; }
+.m02-guidance-list { min-width: 0; display: grid; gap: 4px; border-right: 1px solid var(--border-subtle); padding-right: 16px; overflow: hidden; }
 .m02-guidance-group-title { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-secondary); padding: 4px 8px; }
-.m02-guidance-item { width: 100%; display: grid; gap: 4px; padding: 9px 10px; border-radius: 7px; border: 1px solid transparent; background: transparent; color: var(--text-primary); text-align: left; cursor: pointer; }
+.m02-guidance-item { width: 100%; min-width: 0; display: grid; gap: 4px; padding: 9px 10px; border-radius: 7px; border: 1px solid transparent; background: transparent; color: var(--text-primary); text-align: left; cursor: pointer; overflow: hidden; }
 .m02-guidance-item:hover { background: var(--surface-muted); }
 .m02-guidance-item[data-active="true"] { background: var(--selected-bg); border-color: var(--border-subtle); }
 .m02-guidance-detail { min-width: 0; padding: 4px 0; }
