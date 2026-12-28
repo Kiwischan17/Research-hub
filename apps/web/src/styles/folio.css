@@ -1247,8 +1247,8 @@
 .m04-hflow-card:hover { border-color: var(--action-primary); transform: translateY(-2px); }
 
 /* Notion Calendar-inspired Unified M04 Workspace */
-.m04-unified-shell { display: grid; gap: 16px; }
-.m04-toolbar { display: flex; flex-direction: column; gap: 10px; padding-bottom: 12px; border-bottom: 1px solid var(--border-subtle); }
+.m04-unified-shell { height: 100%; min-height: 0; display: flex; flex-direction: column; gap: 12px; }
+.m04-toolbar { flex-shrink: 0; display: flex; flex-direction: column; gap: 8px; padding-bottom: 10px; border-bottom: 1px solid var(--border-subtle); }
 .m04-toolbar-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
 .m04-toolbar-left, .m04-toolbar-right { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .m04-nav-group { display: inline-flex; align-items: center; gap: 6px; }
@@ -1260,11 +1260,11 @@
 .m04-popover-item { width: 100%; text-align: left; padding: 8px 10px; border-radius: 7px; border: none; background: transparent; color: var(--text-primary); font-size: 12.5px; font-weight: 500; display: flex; align-items: center; justify-content: space-between; gap: 8px; cursor: pointer; }
 .m04-popover-item:hover { background: var(--surface-muted); }
 
-.m04-workspace { display: grid; grid-template-columns: 212px minmax(0, 1fr); gap: 14px; align-items: start; }
-.m04-workspace.has-panel { grid-template-columns: 212px minmax(0, 1fr) 320px; }
-.m04-left-rail { display: grid; gap: 12px; }
-.m04-center-canvas { min-width: 0; }
-.m04-right-panel { position: sticky; top: 16px; max-height: calc(100dvh - 110px); overflow-y: auto; }
+.m04-workspace { flex: 1; min-height: 0; display: grid; grid-template-columns: 248px minmax(0, 1fr); gap: 16px; align-items: stretch; }
+.m04-workspace.has-panel { grid-template-columns: 248px minmax(0, 1fr) 320px; }
+.m04-left-rail { min-width: 0; min-height: 0; overflow-y: auto; display: grid; gap: 10px; align-content: start; }
+.m04-center-canvas { min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+.m04-right-panel { min-height: 0; max-height: 100%; overflow-y: auto; }
 
 .m04-mini-nav { width: 22px; height: 22px; border-radius: 5px; border: 1px solid var(--border-subtle); background: transparent; color: var(--text-primary); cursor: pointer; display: grid; place-items: center; }
 .m04-mini-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; text-align: center; }
@@ -1275,13 +1275,13 @@
 .m04-mini-day[data-today="true"] { color: var(--selected-fg, #655486); background: var(--selected-bg, #E5DFF2); font-weight: 700; }
 .m04-mini-day[data-selected="true"] { background: var(--action-primary); color: var(--action-on-primary); font-weight: 700; }
 
-.m04-cal-scroll { overflow-x: auto; }
+.m04-cal-scroll { flex: 1; min-height: 0; overflow: auto; }
 .m04-cal-grid-7 { display: grid; grid-template-columns: 52px repeat(7, minmax(100px, 1fr)); min-width: 720px; }
-.m04-cal-head { padding: 10px 8px; font-size: 11.5px; font-weight: 600; color: var(--text-secondary); text-align: center; border: none; border-bottom: 1px solid color-mix(in srgb, var(--border-subtle) 65%, transparent); border-right: 1px solid color-mix(in srgb, var(--border-subtle) 48%, transparent); background: transparent; }
+.m04-cal-head { position: sticky; top: 0; z-index: 4; padding: 9px 8px; font-size: 11.5px; font-weight: 600; color: var(--text-secondary); text-align: center; border: none; border-bottom: 1px solid color-mix(in srgb, var(--border-subtle) 65%, transparent); border-right: 1px solid color-mix(in srgb, var(--border-subtle) 48%, transparent); background: var(--card-bg, #FFFFFF); }
 .m04-cal-head:last-child { border-right: none; }
 .m04-day-badge[data-today="true"] { display: inline-grid; place-items: center; min-width: 22px; height: 22px; border-radius: 999px; background: var(--selected-bg, #E5DFF2); color: var(--selected-fg, #655486); font-weight: 700; padding: 0 7px; }
-.m04-cal-gutter { padding: 10px 10px 8px 6px; font-family: var(--font-technical); font-size: 10.5px; font-variant-numeric: tabular-nums; color: var(--text-secondary); opacity: 0.78; text-align: right; border-bottom: 1px solid color-mix(in srgb, var(--border-subtle) 48%, transparent); border-right: 1px solid color-mix(in srgb, var(--border-subtle) 58%, transparent); background: transparent; }
-.m04-cal-cell { min-height: 60px; padding: 5px 6px; border-bottom: 1px solid color-mix(in srgb, var(--border-subtle) 48%, transparent); border-right: 1px solid color-mix(in srgb, var(--border-subtle) 48%, transparent); display: grid; gap: 5px; align-content: start; cursor: cell; transition: background-color 140ms ease; }
+.m04-cal-gutter { padding: 8px 10px 8px 6px; font-family: var(--font-technical); font-size: 10.5px; font-variant-numeric: tabular-nums; color: var(--text-secondary); opacity: 0.78; text-align: right; border-bottom: 1px solid color-mix(in srgb, var(--border-subtle) 48%, transparent); border-right: 1px solid color-mix(in srgb, var(--border-subtle) 58%, transparent); background: transparent; }
+.m04-cal-cell { min-height: 48px; padding: 4px 6px; border-bottom: 1px solid color-mix(in srgb, var(--border-subtle) 48%, transparent); border-right: 1px solid color-mix(in srgb, var(--border-subtle) 48%, transparent); display: grid; gap: 4px; align-content: start; cursor: cell; transition: background-color 140ms ease; }
 .m04-cal-cell:last-child { border-right: none; }
 .m04-cal-cell:hover { background: color-mix(in srgb, var(--surface-panel) 72%, transparent); }
 
@@ -1467,7 +1467,8 @@
 .m04-w2m-cell.is-heatmap[data-selected="true"] { box-shadow: 0 0 0 2px var(--action-primary); }
 
 @media (max-width: 1180px) {
-  .m04-workspace, .m04-workspace.has-panel { grid-template-columns: 1fr; }
+  .m04-unified-shell { height: auto; }
+  .m04-workspace, .m04-workspace.has-panel { grid-template-columns: 1fr; align-items: start; }
   .m04-left-rail { grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
   .m04-right-panel { position: static; max-height: none; }
 }
