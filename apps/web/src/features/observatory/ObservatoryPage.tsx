@@ -135,7 +135,7 @@ export function ObservatoryPage() {
       setDecTitle("");
       setDecText("");
       setDecRationale("");
-      setNotice("Đã lưu quyết định vào Decision Archive (DIS.11).");
+      setNotice("Đã lưu quyết định.");
       queryClient.invalidateQueries({ queryKey: ["decisions", projectId] });
     },
   });
@@ -155,7 +155,7 @@ export function ObservatoryPage() {
     onSuccess: (created) => {
       setBriefTitle("");
       setSelectedBriefing(created);
-      setNotice("Đã lưu bản nháp Research Briefing. Cần xác nhận chia sẻ để GVHD xem.");
+      setNotice("Đã lưu bản nháp báo cáo. Xác nhận chia sẻ để giảng viên xem.");
       queryClient.invalidateQueries({ queryKey: ["briefings", projectId] });
     },
   });
@@ -164,20 +164,20 @@ export function ObservatoryPage() {
     mutationFn: (id: string) => researchApi.shareBriefing(projectId, id),
     onSuccess: (shared) => {
       setSelectedBriefing(shared);
-      setNotice("Đã xác nhận chia sẻ Research Briefing tới Giảng viên hướng dẫn.");
+      setNotice("Đã chia sẻ báo cáo với giảng viên hướng dẫn.");
       queryClient.invalidateQueries({ queryKey: ["briefings", projectId] });
     },
   });
 
   return (
-    <div className="space-y-6">
-      <header className="flex flex-wrap items-end justify-between gap-4 border-b border-[var(--border-subtle)] pb-5">
+    <div className="ros-work-page space-y-6">
+      <header className="ros-page-header flex flex-wrap items-start justify-between gap-4 border-b border-[var(--border-subtle)] pb-5">
         <div>
           <h1 className="font-display text-3xl sm:text-4xl font-bold m-0">
-            Hướng dẫn (GVHD)
+            Hướng dẫn nghiên cứu
           </h1>
           <p className="text-xs text-[var(--text-secondary)] mt-1 mb-0">
-            Theo dõi đề tài được chia sẻ, hỏi đáp, duyệt bài và xem báo cáo định kỳ.
+            Trao đổi, phản biện và xem báo cáo của đề tài được chia sẻ.
           </p>
         </div>
 
@@ -200,7 +200,7 @@ export function ObservatoryPage() {
         </select>
       </header>
 
-      <div className="m02-view-switch" role="tablist" aria-label="Không gian Observatory">
+      <div className="m02-view-switch" role="group" aria-label="Không gian Observatory">
         {(
           [
             { id: "portfolio", label: "Đề tài hướng dẫn" },
@@ -212,8 +212,7 @@ export function ObservatoryPage() {
           <button
             key={tab.id}
             type="button"
-            role="tab"
-            aria-selected={mode === tab.id}
+                aria-pressed={mode === tab.id}
             data-active={mode === tab.id}
             onClick={() => setMode(tab.id)}
           >
@@ -294,14 +293,14 @@ export function ObservatoryPage() {
 
               <div className="pt-2 border-t border-[var(--border-subtle)] flex flex-wrap gap-2">
                 <button type="button" className="ros-btn-ghost !text-xs" onClick={() => setMode("guidance")}>
-                  Mở Guidance Inbox →
+                  Xem câu hỏi gửi giảng viên →
                 </button>
                 <button type="button" className="ros-btn-primary !text-xs" onClick={() => setMode("briefing")}>
-                  Xem Research Briefing →
+                  Xem báo cáo nghiên cứu →
                 </button>
                 {activeProject && (
                   <button type="button" className="ros-btn-ghost !text-xs" onClick={() => navigate(`/workspace?project=${activeProject.id}`)}>
-                    Vào Studio M02
+                    Mở tài nguyên đề tài
                   </button>
                 )}
               </div>
@@ -467,7 +466,7 @@ export function ObservatoryPage() {
 
           <section className="lg:col-span-6 ros-card p-5 space-y-4">
             <div className="flex items-center justify-between border-b border-[var(--border-subtle)] pb-2">
-              <strong className="text-sm">Kho Quyết định</strong>
+              <strong className="text-sm">Quyết định đã lưu</strong>
               <span className="font-technical text-[11px] text-[var(--text-secondary)]">{decisions.data?.length ?? 0} quyết định</span>
             </div>
 
@@ -500,7 +499,7 @@ export function ObservatoryPage() {
                   className="ros-input text-xs"
                 />
                 <button type="submit" disabled={createDecisionMut.isPending} className="ros-btn-primary !text-xs">
-                  Lưu vào Decision Archive
+                  Lưu quyết định
                 </button>
               </form>
             )}
@@ -534,8 +533,8 @@ export function ObservatoryPage() {
               {(briefings.data ?? []).length === 0 ? (
                 <p className="text-xs text-[var(--text-secondary)] m-0">
                   {canAuthor
-                    ? "Chưa có Research Briefing nào. Tạo bản nháp bên phải rồi xác nhận chia sẻ."
-                    : "Nhóm nghiên cứu chưa xác nhận chia sẻ Research Briefing nào cho bạn."}
+                    ? "Chưa có báo cáo. Tạo bản nháp rồi xác nhận chia sẻ."
+                    : "Chưa có báo cáo nào được nhóm chia sẻ với bạn."}
                 </p>
               ) : (
                 briefings.data?.map((b) => (
@@ -585,8 +584,9 @@ export function ObservatoryPage() {
           {canAuthor && (
             <section className="lg:col-span-7 ros-card p-5 space-y-3">
               <strong className="text-sm block border-b border-[var(--border-subtle)] pb-2">
-                Soạn Research Briefing mới (Không tự động gửi · Không suy diễn AI)
+                Soạn báo cáo mới
               </strong>
+              <p className="text-xs text-[var(--text-secondary)]">Báo cáo do bạn soạn, chỉ gửi khi bạn xác nhận chia sẻ.</p>
               <form
                 onSubmit={(e) => {
                   e.preventDefault();

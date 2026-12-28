@@ -22,6 +22,7 @@ type RoomView = "studio" | "files" | "issues" | "supervisor";
 type InspTab = "inspector" | "output" | "thread";
 
 export function WorkspacePage() {
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const projects = useQuery({ queryKey: ["projects", "all"], queryFn: () => researchApi.listProjects(), retry: false });
@@ -196,7 +197,8 @@ export function WorkspacePage() {
   return (
     <div className="m02-shell">
       {/* Left Studio Sidebar */}
-      <aside className="m02-sidebar" aria-label="Điều hướng không gian tài nguyên">
+      <aside className="m02-sidebar" aria-label="Điều hướng không gian tài nguyên" data-mobile-expanded={mobileNavOpen}>
+        <button type="button" className="ros-mobile-nav-toggle" aria-expanded={mobileNavOpen} onClick={() => setMobileNavOpen((value) => !value)}><span>Chọn đề tài và khu vực</span><span aria-hidden="true">{mobileNavOpen ? "−" : "+"}</span></button>
         <div className="m02-side-group">
           <div className="m02-side-label">Đề tài</div>
           <div className="mp-pill-select w-full">
@@ -235,7 +237,7 @@ export function WorkspacePage() {
               key={item.id}
               type="button"
               className="m02-room-btn"
-              data-active={room === item.id}
+              aria-pressed={room === item.id} data-active={room === item.id}
               onClick={() => setRoom(item.id)}
             >
               <span className="m02-room-dot" style={{ background: item.dot }} />
@@ -259,7 +261,7 @@ export function WorkspacePage() {
                   key={m.user_id}
                   type="button"
                   className="m02-member-btn"
-                  data-active={activeMember?.user_id === m.user_id}
+                  aria-pressed={activeMember?.user_id === m.user_id} data-active={activeMember?.user_id === m.user_id}
                   onClick={() => {
                     setSelectedMemberId(m.user_id);
                     setRoom("studio");
@@ -285,7 +287,7 @@ export function WorkspacePage() {
         <header className="m02-stage-head">
           <div>
             <h1 className="font-display text-2xl font-semibold m-0 text-[var(--text-primary)]">
-              {activeProject ? activeProject.title : "Không gian Studio M02"}
+              {activeProject ? activeProject.title : "Tài nguyên nghiên cứu"}
             </h1>
             <p className="text-xs text-[var(--text-secondary)] mt-0.5 mb-0">
               {room === "studio"
@@ -300,7 +302,7 @@ export function WorkspacePage() {
 
           <div className="flex items-center gap-2">
             <button type="button" className="pm-invite-ghost" onClick={() => setDrawer("issue")}>
-              + Vấn đề mới
+              + Nêu vấn đề
             </button>
             <button type="button" className="pm-invite-btn" onClick={() => setDrawer("resource")}>
               + Thêm tài nguyên
@@ -358,7 +360,7 @@ export function WorkspacePage() {
                       key={m.user_id}
                       type="button"
                       className="m02-res-row text-left cursor-pointer"
-                      data-active={isSelected}
+                      aria-pressed={isSelected} data-active={isSelected}
                       onClick={() => {
                         setSelectedMemberId(m.user_id);
                         setInspTab("inspector");
@@ -505,16 +507,16 @@ export function WorkspacePage() {
         <div className="m02-insp-tabs">
           {(
             [
-              { id: "inspector", label: "Inspector" },
-              { id: "output", label: "Output" },
-              { id: "thread", label: "Thread" },
+              { id: "inspector", label: "Chi tiết" },
+              { id: "output", label: "Kết quả" },
+              { id: "thread", label: "Thảo luận" },
             ] as const
           ).map((t) => (
             <button
               key={t.id}
               type="button"
               className="m02-insp-tab"
-              data-active={inspTab === t.id}
+              aria-pressed={inspTab === t.id} data-active={inspTab === t.id}
               onClick={() => setInspTab(t.id)}
             >
               {t.label}
@@ -548,7 +550,7 @@ export function WorkspacePage() {
                     key={r.id}
                     type="button"
                     className="m02-res-row w-full text-left cursor-pointer"
-                    data-active={currentResource?.id === r.id}
+                    aria-pressed={currentResource?.id === r.id} data-active={currentResource?.id === r.id}
                     onClick={() => setSelectedResource(r)}
                   >
                     <span className="truncate font-medium">{r.title}</span>
@@ -652,9 +654,9 @@ export function WorkspacePage() {
       <SlideDrawer
         open={drawer === "resource"}
         onClose={() => setDrawer(null)}
-        eyebrow="M02 · ADD RESOURCE"
+        eyebrow="Tài nguyên"
         title="Thêm tài nguyên nghiên cứu"
-        description="Gắn kết notebook, dataset, bản thảo và phân định phạm vi truy cập."
+        description="Thêm tệp, dữ liệu hoặc liên kết và chọn quyền truy cập."
       >
         <form onSubmit={onCreateResource} className="space-y-4">
           <label className="pm-field">
@@ -698,7 +700,7 @@ export function WorkspacePage() {
       <SlideDrawer
         open={drawer === "issue"}
         onClose={() => setDrawer(null)}
-        eyebrow="M02 · RESEARCH ISSUE"
+        eyebrow="Thảo luận"
         title="Mở vấn đề phản biện"
         description="Ghi nhận câu hỏi phương pháp hoặc điểm cần GVHD góp ý."
       >

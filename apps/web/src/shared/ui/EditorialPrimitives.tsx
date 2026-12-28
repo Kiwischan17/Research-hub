@@ -1,4 +1,4 @@
-import { ReactNode, useEffect, useState } from "react";
+import { ReactNode, useEffect, useRef, useState } from "react";
 import { MaterialIcon } from "./MaterialIcon";
 
 interface SlideDrawerProps {
@@ -11,30 +11,31 @@ interface SlideDrawerProps {
 }
 
 export function SlideDrawer({ open, onClose, eyebrow, title, description, children }: SlideDrawerProps) {
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
   useEffect(() => {
-    if (!open) return;
-    function onKey(e: KeyboardEvent) {
-      if (e.key === "Escape") onClose();
-    }
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [open, onClose]);
+    const dialog = dialogRef.current;
+    if (!open || !dialog) return;
+    const previousFocus = document.activeElement as HTMLElement | null;
+    dialog.showModal();
+    return () => {
+      if (dialog.open) dialog.close();
+      if (previousFocus?.isConnected) previousFocus.focus();
+    };
+  }, [open]);
 
   if (!open) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end">
-      <div
-        className="fixed inset-0 bg-[#151525]/45 backdrop-blur-[2px]"
-        onClick={onClose}
-        aria-hidden="true"
-      />
-      <aside
-        role="dialog"
-        aria-modal="true"
-        aria-label={title}
-        className="relative z-10 w-full max-w-md h-full bg-[var(--surface-elevated)] border-l border-[var(--border-subtle)] shadow-2xl flex flex-col justify-between overflow-y-auto"
-      >
+    <dialog
+      ref={dialogRef}
+      className="ros-slide-dialog"
+      aria-label={title}
+      onCancel={(event) => { event.preventDefault(); closeRef.current(); }}
+      onClick={(event) => { if (event.target === event.currentTarget) closeRef.current(); }}
+    >
+      <div className="ros-slide-content flex flex-col justify-between">
         <div className="p-6 sm:p-7 space-y-5">
           <div className="flex items-start justify-between gap-4 border-b border-[var(--border-subtle)] pb-4">
             <div>
@@ -52,6 +53,7 @@ export function SlideDrawer({ open, onClose, eyebrow, title, description, childr
               type="button"
               onClick={onClose}
               aria-label="Đóng bảng"
+              autoFocus
               className="p-1.5 rounded-lg text-[var(--text-muted)] hover:text-[var(--text)] hover:bg-[var(--surface-tint)] cursor-pointer transition"
             >
               <MaterialIcon name="close" size={18} />
@@ -63,10 +65,32 @@ export function SlideDrawer({ open, onClose, eyebrow, title, description, childr
 
         <div className="px-6 py-3 border-t border-[var(--border-subtle)] bg-[var(--surface)] flex items-center justify-between font-technical text-[11px] text-[var(--text-muted)]">
           <span>Nhấn Esc để đóng</span>
-          <span>ResearchOS Editorial Canvas</span>
+
         </div>
-      </aside>
-    </div>
+      </div>
+    </dialog>
+  );
+}
+
+/** Native dialog for existing centered forms; preserves form handlers and values. */
+export function CenteredDialog({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const dialog = ref.current;
+    if (!dialog) return;
+    const previousFocus = document.activeElement as HTMLElement | null;
+    dialog.showModal();
+    return () => {
+      if (dialog.open) dialog.close();
+      if (previousFocus?.isConnected) previousFocus.focus();
+    };
+  }, []);
+  return (
+    <dialog ref={ref} className="ros-centered-dialog" aria-label={title}
+      onCancel={(event) => { event.preventDefault(); onClose(); }}
+      onClick={(event) => { if (event.target === event.currentTarget) onClose(); }}>
+      <div className="pm-modal">{children}</div>
+    </dialog>
   );
 }
 
@@ -130,7 +154,7 @@ export function CopyChip({ text, label }: { text: string; label?: string }) {
       className="inline-flex items-center gap-1 font-technical text-[11px] px-2 py-0.5 rounded border border-[var(--border-subtle)] bg-[var(--surface-elevated)] text-[var(--text-muted)] hover:text-[var(--text)] hover:border-[var(--border)] cursor-pointer transition"
     >
       <MaterialIcon name={copied ? "check" : "copy"} size={12} />
-      <span>{copied ? "Copied" : label ?? text}</span>
+      <span>{copied ? "Đã sao chép" : label ?? text}</span>
     </button>
   );
 }

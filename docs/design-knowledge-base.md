@@ -68,3 +68,11 @@
    - Các badge/status pill lặp lại nhiều lần trong bảng sử dụng **Pastel Semantic Tints** (`.ros-pill-navy`, `.ros-pill-mint`, `.ros-pill-pink`, `.ros-pill-amber`, `.ros-pill-neutral` nền mờ `10%–20%`) để giao diện dày dữ liệu vẫn thoáng và sang.
 3. **Microcopy Chuẩn Học thuật:**
    - Ngắn gọn, điềm tĩnh, chính xác như một bản tóm tắt bài báo khoa học (abstract); tránh câu cảm thán cường điệu, đồng thời luôn thể hiện minh bạch phạm vi quyền truy cập (ví dụ: phân biệt rõ tài nguyên nội bộ đề tài và tài nguyên đã chia sẻ với GVHD).
+
+## 2. Bổ sung — trải nghiệm sử dụng và nhãn chức năng (UX branch, chờ duyệt)
+
+- Điều hướng chính nên có tên đích nhìn thấy, không chỉ icon; giữ số đích và Dock thích ứng đã duyệt.
+- Các Dock nổi cần vùng riêng để không che nội dung hoặc focus. Sidebar trên màn hình hẹp có nút mở với tên nội dung, không loại bỏ thao tác.
+- Dùng dialog gốc của trình duyệt cho form modal để cô lập nền và quản lý bàn phím; cung cấp nút đóng rõ ràng, Escape và trả focus.
+- Viết nhãn chức năng bằng tiếng Việt dễ hiểu, không đưa mã sample/mã màn hình vào UI; vẫn giữ thuật ngữ nghiên cứu và thông tin quyền truy cập cần thiết.
+- Xem báo cáo `docs/ui-review/ux-refactor-2026-12-28.md` để biết các thay đổi, giới hạn kiểm thử và trạng thái chờ duyệt.

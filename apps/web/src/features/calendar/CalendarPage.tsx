@@ -177,14 +177,14 @@ export function CalendarPage() {
   }, [orbitItems, scale]);
 
   return (
-    <div className="space-y-6">
-      <header className="flex flex-wrap items-end justify-between gap-4 border-b border-[var(--border-subtle)] pb-5">
+    <div className="ros-work-page space-y-6">
+      <header className="ros-page-header flex flex-wrap items-start justify-between gap-4 border-b border-[var(--border-subtle)] pb-5">
         <div>
           <h1 className="font-display text-3xl sm:text-4xl font-bold m-0">
-            Lịch &amp; Cuộc họp
+            Lịch và cuộc họp
           </h1>
           <p className="text-xs text-[var(--text-secondary)] mt-1 mb-0">
-            Xem lịch họp, hạn nộp, khảo sát giờ rảnh và ghi biên bản.
+            Theo dõi hạn nộp, lên lịch và ghi biên bản họp.
           </p>
         </div>
 
@@ -217,7 +217,7 @@ export function CalendarPage() {
       </header>
 
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="m02-view-switch" role="tablist" aria-label="Không gian M04">
+        <div className="m02-view-switch" role="group" aria-label="Không gian M04">
           {(
             [
               { id: "calendar", label: "Lịch" },
@@ -226,7 +226,7 @@ export function CalendarPage() {
               { id: "flow", label: "Dòng thời gian" },
             ] as const
           ).map((tab) => (
-            <button key={tab.id} type="button" role="tab" aria-selected={mode === tab.id} data-active={mode === tab.id} onClick={() => setMode(tab.id)}>
+            <button key={tab.id} type="button" aria-pressed={mode === tab.id} data-active={mode === tab.id} onClick={() => setMode(tab.id)}>
               {tab.label}
             </button>
           ))}
@@ -235,7 +235,7 @@ export function CalendarPage() {
         {mode === "calendar" && (
           <div className="m02-view-switch" role="group" aria-label="Chế độ lịch">
             {(["day", "week", "month", "agenda"] as const).map((s) => (
-              <button key={s} type="button" data-active={scale === s} onClick={() => setScale(s)}>
+              <button key={s} type="button" aria-pressed={scale === s} data-active={scale === s} onClick={() => setScale(s)}>
                 {s === "day" ? "Day" : s === "week" ? "Week" : s === "month" ? "Month" : "Agenda"}
               </button>
             ))}
@@ -269,7 +269,7 @@ export function CalendarPage() {
               <EditorialEmptyState
                 variant="timeline"
                 title="Chưa có lịch hoặc mốc thời gian"
-                description="Đặt lịch họp với nhóm/GVHD hoặc gắn hạn nộp nhiệm vụ ở M03."
+                description="Đặt lịch họp với nhóm/GVHD hoặc gắn hạn nộp nhiệm vụ trong mục Công việc."
                 actionLabel="Tạo buổi họp"
                 onAction={() => setDrawer("event")}
               />
@@ -401,7 +401,7 @@ export function CalendarPage() {
             <strong className="text-sm block border-b border-[var(--border-subtle)] pb-2">Chi tiết ngữ cảnh</strong>
             {!selectedEvent ? (
               <p className="text-xs text-[var(--text-secondary)] m-0">
-                Chọn một cuộc họp từ danh sách để xem thông tin hoặc chuyển sang <strong>3A · Meeting Workspace</strong> để ghi biên bản.
+                Chọn một cuộc họp từ danh sách để xem thông tin hoặc chuyển sang <strong>Biên bản cuộc họp</strong> để ghi biên bản.
               </p>
             ) : (
               <div className="space-y-3 text-xs">
@@ -410,7 +410,7 @@ export function CalendarPage() {
                   {new Date(selectedEvent.start_at).toLocaleString("vi-VN")} → {new Date(selectedEvent.end_at).toLocaleString("vi-VN")}
                 </div>
                 <button type="button" className="ros-btn-primary" onClick={() => setMode("meeting")}>
-                  Mở Meeting Workspace (3A)
+                  Mở biên bản cuộc họp
                 </button>
               </div>
             )}
@@ -423,7 +423,7 @@ export function CalendarPage() {
         <section className="ros-card p-6 space-y-4">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
             <div>
-              <strong className="text-base">2A — Khảo sát khung giờ rảnh (Availability Heatmap)</strong>
+              <strong className="text-base">Khung giờ rảnh của nhóm</strong>
               <p className="text-xs text-[var(--text-secondary)] m-0">
                 Chỉ hiển thị các khung giờ đã được khai báo trong khảo sát; ô chưa khai báo không mặc định là rảnh.
               </p>
@@ -452,7 +452,7 @@ export function CalendarPage() {
                             key={slot}
                             type="button"
                             onClick={() => togglePollSlot(p.id, slot)}
-                            aria-pressed={picked}
+                aria-pressed={picked}
                             className={`p-2.5 rounded-md border text-xs font-medium text-center cursor-pointer transition-colors ${
                               picked
                                 ? "border-[var(--action-primary)] bg-[var(--task-fill)] text-[var(--task-text)] font-semibold"
@@ -490,7 +490,7 @@ export function CalendarPage() {
         <section className="ros-card p-6 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border-subtle)] pb-3">
             <div>
-              <strong className="text-base">3A — Meeting Workspace (Before · During · After)</strong>
+              <strong className="text-base">Chuẩn bị và ghi biên bản</strong>
               <p className="text-xs text-[var(--text-secondary)] m-0">
                 {selectedEvent ? `Đang mở: ${selectedEvent.title}` : "Chọn một cuộc họp từ danh sách bên dưới để ghi biên bản."}
               </p>
@@ -567,7 +567,7 @@ export function CalendarPage() {
       {mode === "flow" && (
         <section className="ros-card p-6 space-y-4">
           <div>
-            <strong className="text-base">4B — Horizontal Time Flow</strong>
+            <strong className="text-base">Lịch trình sắp tới</strong>
             <p className="text-xs text-[var(--text-secondary)] m-0">
               Dòng thời gian ngang theo mốc thực tế (tự chuyển thành danh sách dọc trên màn hình nhỏ).
             </p>
@@ -598,7 +598,7 @@ export function CalendarPage() {
       )}
 
       {/* Create Event Drawer */}
-      <SlideDrawer open={drawer === "event"} onClose={() => setDrawer(null)} eyebrow="M04 · NEW MEETING" title="Đặt lịch họp nghiên cứu" description="Lịch sẽ tự động đồng bộ vào danh sách hoạt động nhóm.">
+      <SlideDrawer open={drawer === "event"} onClose={() => setDrawer(null)} eyebrow="Lịch họp" title="Đặt lịch họp nghiên cứu" description="Lịch sẽ tự động đồng bộ vào danh sách hoạt động nhóm.">
         <form onSubmit={onCreateEvent} className="space-y-4">
           <label className="block space-y-1.5 text-xs font-semibold">
             <span>Tiêu đề buổi họp</span>
@@ -623,7 +623,7 @@ export function CalendarPage() {
       </SlideDrawer>
 
       {/* Create Availability Poll Drawer */}
-      <SlideDrawer open={drawer === "poll"} onClose={() => setDrawer(null)} eyebrow="M04 · AVAILABILITY POLL" title="Khảo sát khung giờ rảnh" description="Đề xuất các khung giờ để thành viên và GVHD chọn lịch phù hợp.">
+      <SlideDrawer open={drawer === "poll"} onClose={() => setDrawer(null)} eyebrow="Khảo sát giờ rảnh" title="Khảo sát khung giờ rảnh" description="Đề xuất các khung giờ để thành viên và GVHD chọn lịch phù hợp.">
         <form onSubmit={(e) => { e.preventDefault(); if (pollTitle.trim()) createPollMut.mutate(); }} className="space-y-4">
           <label className="block space-y-1.5 text-xs font-semibold">
             <span>Chủ đề khảo sát</span>

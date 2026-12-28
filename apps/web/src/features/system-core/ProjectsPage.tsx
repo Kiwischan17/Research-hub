@@ -2,12 +2,14 @@ import { FormEvent, useState } from "react";
 import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
 import { ProjectMember, ProjectSummary, researchApi } from "../../shared/api/client";
+import { CenteredDialog } from "../../shared/ui/EditorialPrimitives";
 import { MaterialIcon } from "../../shared/ui/MaterialIcon";
 
 type ProjectTab = "projects" | "members" | "resources" | "meetings";
 type ActiveModal = "invite" | "create-project" | "create-workspace" | null;
 
 export function ProjectsPage() {
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const navigate = useNavigate();
   const queryClient = useQueryClient();
 
@@ -186,7 +188,8 @@ export function ProjectsPage() {
   return (
     <div className="pm-shell">
       {/* Left Workspace/Project Tree Sidebar */}
-      <aside className="pm-sidebar" aria-label="Cây nhóm và đề tài">
+      <aside className="pm-sidebar" aria-label="Cây nhóm và đề tài" data-mobile-expanded={mobileNavOpen}>
+        <button type="button" className="ros-mobile-nav-toggle" aria-expanded={mobileNavOpen} onClick={() => setMobileNavOpen((value) => !value)}><span>Nhóm và đề tài</span><span aria-hidden="true">{mobileNavOpen ? "−" : "+"}</span></button>
         <div className="pm-side-head">
           <span>Nhóm của tôi</span>
           <button type="button" onClick={() => setModal("create-workspace")} title="Tạo nhóm mới" aria-label="Tạo nhóm mới">
@@ -217,7 +220,7 @@ export function ProjectsPage() {
                 <button
                   type="button"
                   className="pm-tree-ws"
-                  data-active={ws.id === activeWsId}
+                  aria-pressed={ws.id === activeWsId} data-active={ws.id === activeWsId}
                   onClick={() => {
                     setSelectedWsId(ws.id);
                     setExpandedWs((prev) => ({ ...prev, [ws.id]: !isOpen }));
@@ -234,7 +237,7 @@ export function ProjectsPage() {
                         key={p.id}
                         type="button"
                         className="pm-tree-proj"
-                        data-active={p.id === activeId}
+                        aria-pressed={p.id === activeId} data-active={p.id === activeId}
                         onClick={() => setSelectedProjectId(p.id)}
                       >
                         <span className="pm-proj-dot" style={{ background: dotColors[idx % dotColors.length] }} />
@@ -252,7 +255,7 @@ export function ProjectsPage() {
               <button
                 type="button"
                 className="pm-tree-ws"
-                data-active={activeWsId === "standalone"}
+                aria-pressed={activeWsId === "standalone"} data-active={activeWsId === "standalone"}
                 onClick={() => setSelectedWsId("standalone")}
               >
                 <span className="pm-caret">▾</span>
@@ -264,7 +267,7 @@ export function ProjectsPage() {
                     key={p.id}
                     type="button"
                     className="pm-tree-proj"
-                    data-active={p.id === activeId}
+                    aria-pressed={p.id === activeId} data-active={p.id === activeId}
                     onClick={() => setSelectedProjectId(p.id)}
                   >
                     <span className="pm-proj-dot" style={{ background: dotColors[idx % dotColors.length] }} />
@@ -332,7 +335,7 @@ export function ProjectsPage() {
 
         {/* Sub-navigation tabs */}
         <div className="pm-tabs-bar">
-          <div className="pm-tabs" role="tablist">
+          <div className="pm-tabs" role="group">
             {(
               [
                 { id: "projects", label: "Đề tài" },
@@ -344,8 +347,7 @@ export function ProjectsPage() {
               <button
                 key={t.id}
                 type="button"
-                role="tab"
-                aria-selected={tab === t.id}
+                aria-pressed={tab === t.id}
                 className="pm-tab"
                 data-active={tab === t.id}
                 onClick={() => setTab(t.id)}
@@ -605,8 +607,7 @@ export function ProjectsPage() {
 
       {/* Modal: Mời tham gia */}
       {modal === "invite" && (
-        <div className="pm-modal-backdrop" onClick={() => setModal(null)}>
-          <div className="pm-modal" role="dialog" aria-label="Mời tham gia" onClick={(e) => e.stopPropagation()}>
+        <CenteredDialog onClose={() => setModal(null)} title="Mời tham gia">
             <div className="pm-modal-head">
               <h2>Mời tham gia</h2>
               <button type="button" onClick={() => setModal(null)} aria-label="Đóng">
@@ -615,10 +616,10 @@ export function ProjectsPage() {
             </div>
 
             <div className="pm-modal-tabs">
-              <button type="button" data-active={inviteTab === "email"} onClick={() => setInviteTab("email")}>
+              <button type="button" aria-pressed={inviteTab === "email"} data-active={inviteTab === "email"} onClick={() => setInviteTab("email")}>
                 Gửi lời mời
               </button>
-              <button type="button" data-active={inviteTab === "link"} onClick={() => setInviteTab("link")}>
+              <button type="button" aria-pressed={inviteTab === "link"} data-active={inviteTab === "link"} onClick={() => setInviteTab("link")}>
                 Liên kết mời
               </button>
             </div>
@@ -684,14 +685,12 @@ export function ProjectsPage() {
                 </div>
               </div>
             )}
-          </div>
-        </div>
+        </CenteredDialog>
       )}
 
       {/* Modal: Tạo đề tài */}
       {modal === "create-project" && (
-        <div className="pm-modal-backdrop" onClick={() => setModal(null)}>
-          <div className="pm-modal" role="dialog" aria-label="Tạo đề tài mới" onClick={(e) => e.stopPropagation()}>
+        <CenteredDialog onClose={() => setModal(null)} title="Tạo đề tài mới">
             <div className="pm-modal-head">
               <h2>Tạo đề tài mới</h2>
               <button type="button" onClick={() => setModal(null)} aria-label="Đóng">
@@ -701,7 +700,7 @@ export function ProjectsPage() {
             <form onSubmit={handleCreateProject} className="pm-modal-form">
               <label className="pm-field">
                 <span>Tên đề tài</span>
-                <input required value={projTitle} onChange={(e) => setProjTitle(e.target.value)} placeholder="VD: Retail Geography" />
+                <input required value={projTitle} onChange={(e) => setProjTitle(e.target.value)} placeholder="Ví dụ: Vị trí cửa hàng bán lẻ" />
               </label>
               <label className="pm-field">
                 <span>Slug định danh</span>
@@ -720,14 +719,12 @@ export function ProjectsPage() {
                 </button>
               </div>
             </form>
-          </div>
-        </div>
+        </CenteredDialog>
       )}
 
       {/* Modal: Tạo nhóm */}
       {modal === "create-workspace" && (
-        <div className="pm-modal-backdrop" onClick={() => setModal(null)}>
-          <div className="pm-modal" role="dialog" aria-label="Tạo nhóm nghiên cứu" onClick={(e) => e.stopPropagation()}>
+        <CenteredDialog onClose={() => setModal(null)} title="Tạo nhóm nghiên cứu">
             <div className="pm-modal-head">
               <h2>Tạo nhóm nghiên cứu</h2>
               <button type="button" onClick={() => setModal(null)} aria-label="Đóng">
@@ -737,7 +734,7 @@ export function ProjectsPage() {
             <form onSubmit={handleCreateWs} className="pm-modal-form">
               <label className="pm-field">
                 <span>Tên nhóm</span>
-                <input required value={wsName} onChange={(e) => setWsName(e.target.value)} placeholder="VD: Retail Lab" />
+                <input required value={wsName} onChange={(e) => setWsName(e.target.value)} placeholder="Ví dụ: Nhóm nghiên cứu bán lẻ" />
               </label>
               <label className="pm-field">
                 <span>Slug định danh</span>
@@ -756,8 +753,7 @@ export function ProjectsPage() {
                 </button>
               </div>
             </form>
-          </div>
-        </div>
+        </CenteredDialog>
       )}
     </div>
   );
