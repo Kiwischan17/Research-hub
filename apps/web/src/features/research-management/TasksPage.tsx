@@ -66,6 +66,7 @@ export function TasksPage() {
   const [sortBy, setSortBy] = useState<"due" | "priority">("due");
   const [tlScale, setTlScale] = useState<TimelineScale>("week");
   const [tlGroup, setTlGroup] = useState<"all" | "member" | "milestone">("all");
+  const [tlQuickTask, setTlQuickTask] = useState<TaskItem | null>(null);
   const [tlAnchorDate, setTlAnchorDate] = useState<Date>(() => {
     const now = new Date();
     return new Date(now.getFullYear(), now.getMonth(), now.getDate());
@@ -848,19 +849,21 @@ export function TasksPage() {
                   ))}
                 </div>
                 <select value={tlGroup} onChange={(e) => setTlGroup(e.target.value as typeof tlGroup)} className="ros-input !w-auto !min-h-[28px] !py-0.5 !px-2 !text-xs" aria-label="Nhóm dòng thời gian">
-                  <option value="all">Tất cả</option>
-                  <option value="member">Theo thành viên</option>
+                  <option value="all">Theo công việc</option>
+                  <option value="member">Theo người phụ trách</option>
                   <option value="milestone">Theo cột mốc</option>
                 </select>
               </div>
             </div>
 
             {/* Flat Two-Column Scrollable Timeline Grid */}
-            <div className="m03-gtl-wrap">
+            <div className="m03-gtl-wrap relative">
               <div className="m03-gtl-table" style={{ minWidth: `${240 + colCount * 84}px` }}>
                 {/* Header Row */}
                 <div className="m03-gtl-row m03-gtl-head-row" style={{ gridTemplateColumns: gridCols }}>
-                  <div className="m03-gtl-sticky-cell m03-gtl-head-label">Công việc &amp; Cột mốc</div>
+                  <div className="m03-gtl-sticky-cell m03-gtl-head-label">
+                    {tlGroup === "member" ? "Người phụ trách" : "Công việc & Cột mốc"}
+                  </div>
                   {tlDays.map((d) => (
                     <div key={d.key} className="m03-gtl-day-head" data-today={d.isToday}>
                       <span className="text-[10.5px] font-semibold uppercase tracking-wide">{d.wd}</span>
@@ -892,8 +895,73 @@ export function TasksPage() {
                   </div>
                 )}
 
-                {/* Task Rows */}
-                {filteredTasks.length === 0 ? (
+                {/* Member Lanes Mode (Visitly-inspired: Avatar + Member Name -> Tasks on Date Axis) */}
+                {tlGroup === "member" ? (
+                  (() => {
+                    const memberLanes = [
+                      ...(members.data ?? []).map((m) => ({
+                        id: m.user_id,
+                        name: m.full_name,
+                        items: filteredTasks.filter((t) => t.assignee_id === m.user_id),
+                      })),
+                      ...(filteredTasks.some((t) => !t.assignee_id)
+                        ? [{ id: "unassigned", name: "Chưa phân công", items: filteredTasks.filter((t) => !t.assignee_id) }]
+                        : []),
+                    ];
+                    if (memberLanes.length === 0) {
+                      return <div className="p-6 text-center text-xs text-[var(--text-secondary)]">Chưa có thành viên trong đề tài.</div>;
+                    }
+                    return memberLanes.map((lane) => (
+                      <div key={lane.id} className="m03-gtl-row" style={{ gridTemplateColumns: gridCols }}>
+                        <div className="m03-gtl-sticky-cell">
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <span className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-[var(--selected-bg)] text-[var(--selected-fg)] text-[11px] font-semibold shrink-0">
+                              {lane.id === "unassigned" ? "—" : initials(lane.name)}
+                            </span>
+                            <span className="text-[13px] font-medium text-[var(--text-primary)] truncate" title={lane.name}>
+                              {lane.name}
+                            </span>
+                          </div>
+                        </div>
+
+                        {tlDays.map((d) => {
+                          const dayItems = lane.items.filter((t) => {
+                            const startIso = (t as TaskItem & { start_at?: string | null }).start_at ?? null;
+                            const sKey = toDayKey(startIso);
+                            const dKey = toDayKey(t.due_at);
+                            if (sKey && dKey) return d.key >= sKey && d.key <= dKey;
+                            return dKey === d.key;
+                          });
+                          return (
+                            <div key={`${lane.id}-${d.key}`} className="m03-gtl-cell flex-col !items-stretch gap-1" data-today={d.isToday}>
+                              {d.isToday && <span className="m03-gtl-today-line" aria-hidden="true" />}
+                              {dayItems.map((t) => {
+                                const overdue = isTaskOverdue(t);
+                                const hasSpan = Boolean((t as TaskItem & { start_at?: string | null }).start_at && t.due_at);
+                                return (
+                                  <button
+                                    key={t.id}
+                                    type="button"
+                                    onClick={() => setTlQuickTask(t)}
+                                    data-selected={tlQuickTask?.id === t.id}
+                                    className={hasSpan ? "m03-gtl-bar" : "m03-gtl-due-marker !w-full"}
+                                    data-state={t.status === "done" ? "done" : overdue ? "overdue" : "normal"}
+                                    title={`${t.title} · ${STATUS_LABELS[t.status] ?? t.status}`}
+                                  >
+                                    {!hasSpan && <span className="m03-gtl-due-dot" aria-hidden="true" />}
+                                    <span className={hasSpan ? "truncate" : "m03-gtl-due-pill truncate max-w-full"}>
+                                      {t.title}
+                                    </span>
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    ));
+                  })()
+                ) : filteredTasks.length === 0 ? (
                   <div className="p-6 text-center text-xs text-[var(--text-secondary)]">
                     Chưa có nhiệm vụ phù hợp bộ lọc hiện tại.
                   </div>
@@ -906,19 +974,17 @@ export function TasksPage() {
                     const dueIdx = dueKey ? tlDays.findIndex((d) => d.key === dueKey) : -1;
                     const overdue = isTaskOverdue(t);
                     const subLabel =
-                      tlGroup === "member"
-                        ? memberMap.get(t.assignee_id ?? "") ?? "Chưa giao"
-                        : tlGroup === "milestone"
-                          ? milestoneMap.get(t.milestone_id ?? "") ?? "Chưa gắn cột mốc"
-                          : t.due_at
-                            ? `Hạn nộp ${formatShortDayMonth(t.due_at)}`
-                            : "Chưa đặt hạn";
+                      tlGroup === "milestone"
+                        ? milestoneMap.get(t.milestone_id ?? "") ?? "Chưa gắn cột mốc"
+                        : t.due_at
+                          ? `Hạn nộp ${formatShortDayMonth(t.due_at)}`
+                          : "Chưa đặt hạn";
 
                     return (
                       <div key={t.id} className="m03-gtl-row" style={{ gridTemplateColumns: gridCols }}>
                         <button
                           type="button"
-                          onClick={() => setSelectedTask(t)}
+                          onClick={() => setTlQuickTask(t)}
                           className="m03-gtl-sticky-cell m03-gtl-task-btn"
                           title={t.title}
                         >
@@ -944,7 +1010,7 @@ export function TasksPage() {
                                 inBar && (
                                   <button
                                     type="button"
-                                    onClick={() => setSelectedTask(t)}
+                                    onClick={() => setTlQuickTask(t)}
                                     className="m03-gtl-bar"
                                     data-start={idx === startIdx}
                                     data-end={idx === dueIdx}
@@ -956,7 +1022,7 @@ export function TasksPage() {
                               ) : isDueCol ? (
                                 <button
                                   type="button"
-                                  onClick={() => setSelectedTask(t)}
+                                  onClick={() => setTlQuickTask(t)}
                                   className="m03-gtl-due-marker"
                                   data-state={t.status === "done" ? "done" : overdue ? "overdue" : "normal"}
                                   title={`${t.title} · Hạn nộp ${formatShortDayMonth(t.due_at)}`}
@@ -969,7 +1035,7 @@ export function TasksPage() {
                               ) : idx === 0 && t.due_at && dueIdx === -1 ? (
                                 <button
                                   type="button"
-                                  onClick={() => setSelectedTask(t)}
+                                  onClick={() => setTlQuickTask(t)}
                                   className="text-[11px] text-[var(--text-secondary)] bg-transparent border-0 p-0 cursor-pointer hover:underline whitespace-nowrap"
                                   title={`Hạn nộp ngoài khung đang xem: ${new Date(t.due_at).toLocaleDateString("vi-VN")}`}
                                 >
@@ -985,6 +1051,47 @@ export function TasksPage() {
                 )}
               </div>
             </div>
+
+            {/* Visitly-inspired Contextual Quick Info Bar (non-blocking, opens full drawer on demand) */}
+            {tlQuickTask && (
+              <div
+                role="region"
+                aria-label="Thông tin nhanh công việc"
+                className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-panel)] px-4 py-2.5 text-xs"
+              >
+                <div className="flex flex-wrap items-center gap-3 min-w-0">
+                  <StatusPill value={tlQuickTask.status} label={STATUS_LABELS[tlQuickTask.status] ?? tlQuickTask.status} />
+                  <strong className="text-[13px] text-[var(--text-primary)] truncate">{tlQuickTask.title}</strong>
+                  <span className="text-[var(--text-secondary)]">
+                    Phụ trách: {tlQuickTask.assignee_id ? memberMap.get(tlQuickTask.assignee_id) ?? "—" : "Chưa giao"}
+                  </span>
+                  <span className="text-[var(--text-secondary)] tabular-nums">
+                    Hạn nộp: {tlQuickTask.due_at ? formatShortDayMonth(tlQuickTask.due_at) : "Chưa đặt"}
+                  </span>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const target = tlQuickTask;
+                      setTlQuickTask(null);
+                      setSelectedTask(target);
+                    }}
+                    className="ros-btn-primary !min-h-[28px] !py-1 !px-3 !text-xs"
+                  >
+                    Mở chi tiết →
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setTlQuickTask(null)}
+                    className="ros-btn-ghost !min-h-[28px] !py-1 !px-2 !text-xs"
+                    aria-label="Đóng thông tin nhanh"
+                  >
+                    <MaterialIcon name="close" size={14} />
+                  </button>
+                </div>
+              </div>
+            )}
 
             {/* Clean Legend */}
             <div className="flex flex-wrap items-center gap-5 text-[11.5px] text-[var(--text-secondary)] pt-1">
