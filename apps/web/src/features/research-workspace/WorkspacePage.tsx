@@ -5,10 +5,10 @@ import { ResourceItem, researchApi } from "../../shared/api/client";
 import { SlideDrawer, StatusPill } from "../../shared/ui/EditorialPrimitives";
 import { MaterialIcon } from "../../shared/ui/MaterialIcon";
 import studioBaseImg from "../../assets/studio/studio-env.webp";
-import occupant0Img from "../../assets/studio/char-kenney2-0.webp";
-import occupant1Img from "../../assets/studio/char-kenney2-1.webp";
-import occupant2Img from "../../assets/studio/char-kenney2-2.webp";
-import occupant3Img from "../../assets/studio/char-kenney2-3.webp";
+import occupant0Img from "../../assets/studio/character-female-a.png";
+import occupant1Img from "../../assets/studio/character-male-a.png";
+import occupant2Img from "../../assets/studio/character-female-c.png";
+import occupant3Img from "../../assets/studio/character-male-c.png";
 
 const OCCUPANT_IMGS = [occupant0Img, occupant1Img, occupant2Img, occupant3Img];
 
@@ -436,7 +436,11 @@ export function WorkspacePage() {
                   className="m02-studio-occupant"
                   data-selected={activeMember?.user_id === m.user_id}
                   data-animate={gfxPreset === "balanced" && !isHidden}
-                  style={{ animationDelay: `${idx * 0.45}s` }}
+                  style={{
+                    left: DESK_SLOTS[idx].left,
+                    top: DESK_SLOTS[idx].top,
+                    animationDelay: `${idx * 0.45}s`,
+                  }}
                   loading="lazy"
                 />
               ))}
