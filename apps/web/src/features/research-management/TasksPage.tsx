@@ -5,16 +5,32 @@ import { TaskItem, researchApi } from "../../shared/api/client";
 import { EditorialEmptyState, SlideDrawer, StatusPill } from "../../shared/ui/EditorialPrimitives";
 import { MaterialIcon } from "../../shared/ui/MaterialIcon";
 
-type M03View = "overview" | "list" | "board" | "timeline" | "table";
+type M03View = "table" | "list" | "board" | "timeline" | "overview";
 type ContextMode = "project" | "lead" | "personal";
 type TimelineScale = "day" | "week" | "month";
 
 const BOARD_STATUSES: Array<{ key: TaskItem["status"]; label: string }> = [
-  { key: "todo", label: "To Do" },
-  { key: "in_progress", label: "In Progress" },
-  { key: "in_review", label: "In Review" },
-  { key: "done", label: "Done" },
+  { key: "todo", label: "Cần làm" },
+  { key: "in_progress", label: "Đang làm" },
+  { key: "in_review", label: "Chờ duyệt" },
+  { key: "done", label: "Hoàn thành" },
 ];
+
+const STATUS_LABELS: Record<string, string> = {
+  todo: "Cần làm",
+  in_progress: "Đang làm",
+  in_review: "Chờ duyệt",
+  done: "Hoàn thành",
+  blocked: "Bị chặn",
+  cancelled: "Đã hủy",
+};
+
+const PRIORITY_LABELS: Record<string, string> = {
+  urgent: "Khẩn cấp",
+  high: "Cao",
+  medium: "Trung bình",
+  low: "Thấp",
+};
 
 const PRIO_ORDER: Record<TaskItem["priority"], number> = { urgent: 0, high: 1, medium: 2, low: 3 };
 
@@ -36,8 +52,9 @@ export function TasksPage() {
   const projects = useQuery({ queryKey: ["projects", "all"], queryFn: () => researchApi.listProjects(), retry: false });
 
   const [projectId, setProjectId] = useState("");
-  const [view, setView] = useState<M03View>("overview");
+  const [view, setView] = useState<M03View>("table");
   const [contextMode, setContextMode] = useState<ContextMode>("project");
+  const [inlineTitle, setInlineTitle] = useState("");
   const [memberFilter, setMemberFilter] = useState("all");
   const [searchTerm, setSearchTerm] = useState("");
   const [statusFilter, setStatusFilter] = useState<string>("all");
@@ -96,9 +113,9 @@ export function TasksPage() {
   });
 
   const createTaskMut = useMutation({
-    mutationFn: () =>
+    mutationFn: (overrideTitle?: string) =>
       researchApi.createTask(projectId, {
-        title: title.trim(),
+        title: (overrideTitle ?? title).trim(),
         priority,
         size,
         milestone_id: milestoneId || null,
@@ -106,6 +123,7 @@ export function TasksPage() {
       }),
     onSuccess: () => {
       setTitle("");
+      setInlineTitle("");
       setDueAt("");
       setMilestoneId("");
       setDrawer(null);
@@ -248,101 +266,121 @@ export function TasksPage() {
   const hasError = projects.isError || tasks.isError;
 
   return (
-    <div className="ros-work-page space-y-6">
-      <header className="ros-page-header flex flex-wrap items-start justify-between gap-4 border-b border-[var(--border-subtle)] pb-5">
-        <div>
-          <h1 className="font-display text-3xl sm:text-4xl font-bold m-0">
-            Công việc
-          </h1>
-          <p className="text-xs text-[var(--text-secondary)] mt-1 mb-0">
-            Theo dõi và phân công nhiệm vụ theo đề tài.
-          </p>
-        </div>
-
-        <div className="flex flex-wrap gap-2 items-center">
-          <div className="m02-view-switch" role="group" aria-label="Phạm vi xem">
-            {(["project", "lead", "personal"] as const).map((c) => (
-              <button key={c} type="button" aria-pressed={contextMode === c} data-active={contextMode === c} onClick={() => setContextMode(c)}>
-                {c === "project" ? "Theo đề tài" : c === "lead" ? "Điều phối" : "Việc của tôi"}
-              </button>
-            ))}
-          </div>
-          <select value={projectId} onChange={(e) => setProjectId(e.target.value)} className="ros-input !w-auto min-w-[180px]" aria-label="Chọn đề tài">
+    <div className="ros-db-page">
+      {/* Notion-inspired Clean Page Header */}
+      <header className="ros-db-header">
+        <div className="ros-db-title-group">
+          <span className="ros-db-title-icon" aria-hidden="true">
+            <MaterialIcon name="tasks" size={18} />
+          </span>
+          <h1 className="ros-db-title">Công việc</h1>
+          <select
+            value={projectId}
+            onChange={(e) => setProjectId(e.target.value)}
+            className="ros-input !w-auto !min-h-[30px] !py-1 !px-2.5 !text-xs font-medium ml-1"
+            aria-label="Chọn đề tài"
+          >
             {projects.data?.map((p) => (
               <option key={p.id} value={p.id}>
                 {p.title}
               </option>
             ))}
           </select>
-          <select value={memberFilter} onChange={(e) => setMemberFilter(e.target.value)} className="ros-input !w-auto" aria-label="Lọc thành viên">
-            <option value="all">Tất cả thành viên</option>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="m02-view-switch" role="group" aria-label="Phạm vi xem">
+            {(["project", "lead", "personal"] as const).map((c) => (
+              <button key={c} type="button" aria-pressed={contextMode === c} data-active={contextMode === c} onClick={() => setContextMode(c)}>
+                {c === "project" ? "Đề tài" : c === "lead" ? "Điều phối" : "Việc của tôi"}
+              </button>
+            ))}
+          </div>
+          <button type="button" onClick={() => setDrawer("milestone")} className="ros-btn-ghost !min-h-[32px] !py-1 !px-3 !text-xs">
+            <MaterialIcon name="add" size={14} />
+            <span>Cột mốc</span>
+          </button>
+        </div>
+      </header>
+
+      {/* Unified Notion Database Toolbar: Tabs on Left, Inline Controls & + Mới on Right */}
+      <div className="ros-db-toolbar">
+        <nav className="ros-db-tabs" role="tablist" aria-label="Cách hiển thị công việc">
+          {(
+            [
+              { id: "table", label: "Bảng" },
+              { id: "list", label: "Danh sách" },
+              { id: "board", label: "Kanban" },
+              { id: "timeline", label: "Lịch trình" },
+              { id: "overview", label: "Tổng quan" },
+            ] as const
+          ).map((v) => (
+            <button
+              key={v.id}
+              type="button"
+              role="tab"
+              aria-selected={view === v.id}
+              data-active={view === v.id}
+              className="ros-db-tab"
+              onClick={() => setView(v.id)}
+            >
+              {v.label}
+            </button>
+          ))}
+        </nav>
+
+        <div className="ros-db-actions">
+          <input
+            type="search"
+            value={searchTerm}
+            onChange={(e) => setSearchTerm(e.target.value)}
+            placeholder="Tìm nhiệm vụ..."
+            className="ros-input !w-[160px] !min-h-[30px] !py-1 !px-2.5 !text-xs"
+            aria-label="Tìm nhiệm vụ"
+          />
+          <select
+            value={memberFilter}
+            onChange={(e) => setMemberFilter(e.target.value)}
+            className="ros-input !w-auto !min-h-[30px] !py-1 !px-2 !text-xs"
+            aria-label="Lọc thành viên"
+          >
+            <option value="all">Mọi thành viên</option>
             {members.data?.map((m) => (
               <option key={m.user_id} value={m.user_id}>
                 {m.full_name}
               </option>
             ))}
           </select>
-          <button type="button" onClick={() => setDrawer("milestone")} className="ros-btn-ghost">
-            <MaterialIcon name="add" size={15} />
-            <span>Cột mốc</span>
-          </button>
-          <button type="button" onClick={() => setDrawer("task")} className="ros-btn-primary">
-            <MaterialIcon name="add" size={15} />
+          <select
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value)}
+            className="ros-input !w-auto !min-h-[30px] !py-1 !px-2 !text-xs"
+            aria-label="Lọc trạng thái"
+          >
+            <option value="all">Mọi trạng thái</option>
+            {BOARD_STATUSES.map((s) => (
+              <option key={s.key} value={s.key}>{s.label}</option>
+            ))}
+            <option value="blocked">Bị chặn</option>
+          </select>
+          {view === "list" && (
+            <>
+              <select value={groupBy} onChange={(e) => setGroupBy(e.target.value as typeof groupBy)} className="ros-input !w-auto !min-h-[30px] !py-1 !px-2 !text-xs" aria-label="Nhóm theo">
+                <option value="none">Không nhóm</option>
+                <option value="status">Theo trạng thái</option>
+                <option value="milestone">Theo cột mốc</option>
+              </select>
+              <select value={sortBy} onChange={(e) => setSortBy(e.target.value as typeof sortBy)} className="ros-input !w-auto !min-h-[30px] !py-1 !px-2 !text-xs" aria-label="Sắp xếp">
+                <option value="due">Xếp: Hạn nộp</option>
+                <option value="priority">Xếp: Ưu tiên</option>
+              </select>
+            </>
+          )}
+          <button type="button" onClick={() => setDrawer("task")} className="ros-btn-primary !min-h-[30px] !py-1 !px-3 !text-xs">
+            <MaterialIcon name="add" size={14} />
             <span>Nhiệm vụ mới</span>
           </button>
         </div>
-      </header>
-
-      {/* View Switcher (1A Overview · 2B List / Board / Table · 4B Timeline) */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="m02-view-switch" role="group" aria-label="Cách hiển thị công việc">
-          {(
-            [
-              { id: "overview", label: "Tổng quan" },
-              { id: "list", label: "Danh sách" },
-              { id: "board", label: "Kanban" },
-              { id: "timeline", label: "Lịch trình" },
-              { id: "table", label: "Bảng" },
-            ] as const
-          ).map((v) => (
-            <button key={v.id} type="button" aria-pressed={view === v.id} data-active={view === v.id} onClick={() => setView(v.id)}>
-              {v.label}
-            </button>
-          ))}
-        </div>
-
-        {(view === "list" || view === "table" || view === "board") && (
-          <div className="flex flex-wrap items-center gap-2">
-            <input
-              type="search"
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              placeholder="Tìm nhiệm vụ..."
-              className="ros-input !w-[180px] !py-1 !text-xs"
-              aria-label="Tìm nhiệm vụ"
-            />
-            <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className="ros-input !w-auto !py-1 !text-xs" aria-label="Lọc trạng thái">
-              <option value="all">Mọi trạng thái</option>
-              {BOARD_STATUSES.map((s) => (
-                <option key={s.key} value={s.key}>{s.label}</option>
-              ))}
-              <option value="blocked">Blocked</option>
-            </select>
-            {view === "list" && (
-              <>
-                <select value={groupBy} onChange={(e) => setGroupBy(e.target.value as typeof groupBy)} className="ros-input !w-auto !py-1 !text-xs" aria-label="Nhóm theo">
-                  <option value="none">Không nhóm</option>
-                  <option value="status">Nhóm: Trạng thái</option>
-                  <option value="milestone">Nhóm: Cột mốc</option>
-                </select>
-                <select value={sortBy} onChange={(e) => setSortBy(e.target.value as typeof sortBy)} className="ros-input !w-auto !py-1 !text-xs" aria-label="Sắp xếp">
-                  <option value="due">Xếp: Hạn nộp</option>
-                  <option value="priority">Xếp: Ưu tiên</option>
-                </select>
-              </>
-            )}
-          </div>
-        )}
       </div>
 
       {isLoading && <div className="ros-card p-6 text-xs text-[var(--text-secondary)]">Đang tải dữ liệu nhiệm vụ &amp; cột mốc...</div>}
@@ -471,17 +509,6 @@ export function TasksPage() {
                 <p className="text-[11px] text-[var(--text-secondary)] m-0">
                   Chỉ thể hiện số đầu việc có hạn nộp thật theo ngày — không đánh giá năng suất cá nhân.
                 </p>
-              </section>
-
-              {/* Cross-Module Integration */}
-              <section className="ros-card p-5 space-y-2">
-                <div className="m03-sec-head"><span>Liên kết phân hệ</span></div>
-                <div className="flex flex-wrap gap-2">
-                  <button type="button" className="ros-btn-ghost !text-xs" onClick={() => navigate("/library")}>Thư viện</button>
-                  <button type="button" className="ros-btn-ghost !text-xs" onClick={() => navigate(`/workspace?project=${projectId}`)}>Tài nguyên</button>
-                  <button type="button" className="ros-btn-ghost !text-xs" onClick={() => navigate("/calendar")}>Lịch họp</button>
-                  <button type="button" className="ros-btn-ghost !text-xs" onClick={() => navigate("/notifications")}>Hộp thư</button>
-                </div>
               </section>
             </div>
           </div>
@@ -654,35 +681,94 @@ export function TasksPage() {
         </section>
       )}
 
-      {/* 2B — TABLE VIEW */}
+      {/* 2B — HIGH-DENSITY NOTION TABLE VIEW */}
       {!isLoading && !hasError && view === "table" && (
-        <section className="ros-card p-4 overflow-x-auto">
-          <table className="pm-table">
+        <section className="ros-db-table-wrap">
+          <table className="ros-db-table">
             <thead>
               <tr>
                 <th>Nhiệm vụ</th>
                 <th>Trạng thái</th>
                 <th>Ưu tiên</th>
-                <th>Size</th>
                 <th>Phụ trách</th>
                 <th>Cột mốc</th>
                 <th>Hạn nộp</th>
+                <th>Mức</th>
               </tr>
             </thead>
             <tbody>
-              {filteredTasks.map((t) => (
-                <tr key={t.id} onClick={() => setSelectedTask(t)} className="cursor-pointer">
-                  <td><strong>{t.title}</strong></td>
-                  <td><StatusPill value={t.status} /></td>
-                  <td><StatusPill value={t.priority} /></td>
-                  <td className="font-technical text-xs">{t.size ?? "—"}</td>
-                  <td className="text-xs">{t.assignee_id ? memberMap.get(t.assignee_id) ?? "—" : "—"}</td>
-                  <td className="text-xs">{t.milestone_id ? milestoneMap.get(t.milestone_id) ?? "—" : "—"}</td>
-                  <td className="font-technical text-xs">{t.due_at ? new Date(t.due_at).toLocaleDateString("vi-VN") : "—"}</td>
+              {filteredTasks.map((t) => {
+                const assigneeName = t.assignee_id ? memberMap.get(t.assignee_id) ?? "—" : "Chưa giao";
+                const overdue = isTaskOverdue(t);
+                return (
+                  <tr key={t.id} onClick={() => setSelectedTask(t)} className="cursor-pointer">
+                    <td className="font-medium max-w-[360px]">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span className="lin-status-icon shrink-0" data-status={t.status} aria-hidden="true" />
+                        <span className={`truncate ${t.status === "done" ? "line-through text-[var(--text-secondary)]" : ""}`}>{t.title}</span>
+                      </div>
+                    </td>
+                    <td onClick={(e) => e.stopPropagation()}>
+                      <StatusPill value={t.status} label={STATUS_LABELS[t.status] ?? t.status} />
+                    </td>
+                    <td>
+                      <StatusPill value={t.priority} label={PRIORITY_LABELS[t.priority] ?? t.priority} />
+                    </td>
+                    <td className="text-xs">
+                      <span className="inline-flex items-center gap-1.5">
+                        <span className="m03-avatar !w-5 !h-5 !text-[9.5px]">{initials(assigneeName === "Chưa giao" ? null : assigneeName)}</span>
+                        <span className="text-[var(--text-primary)]">{assigneeName}</span>
+                      </span>
+                    </td>
+                    <td className="text-xs text-[var(--text-secondary)]">
+                      {t.milestone_id ? milestoneMap.get(t.milestone_id) ?? "—" : "—"}
+                    </td>
+                    <td className="text-xs tabular-nums whitespace-nowrap">
+                      {t.due_at ? (
+                        <span className="inline-flex items-center gap-1.5">
+                          <span>{new Date(t.due_at).toLocaleDateString("vi-VN")}</span>
+                          {overdue && <StatusPill value="urgent" label="Quá hạn" />}
+                        </span>
+                      ) : (
+                        "—"
+                      )}
+                    </td>
+                    <td className="text-xs text-[var(--text-secondary)] tabular-nums">{t.size ?? "—"}</td>
+                  </tr>
+                );
+              })}
+              {filteredTasks.length === 0 && (
+                <tr>
+                  <td colSpan={7} className="py-8 text-center text-xs text-[var(--text-secondary)]">
+                    Chưa có nhiệm vụ phù hợp. Tạo nhiệm vụ mới ngay bên dưới.
+                  </td>
                 </tr>
-              ))}
+              )}
             </tbody>
           </table>
+
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (inlineTitle.trim() && projectId) createTaskMut.mutate(inlineTitle);
+            }}
+            className="ros-db-inline-add"
+          >
+            <MaterialIcon name="add" size={15} />
+            <input
+              type="text"
+              value={inlineTitle}
+              onChange={(e) => setInlineTitle(e.target.value)}
+              placeholder="Thêm nhiệm vụ mới... (Nhấn Enter để lưu)"
+              className="ros-db-inline-input"
+              aria-label="Thêm nhiệm vụ mới"
+            />
+            {inlineTitle.trim() && (
+              <button type="submit" disabled={createTaskMut.isPending} className="ros-btn-primary !min-h-[26px] !py-0.5 !px-2.5 !text-[11px]">
+                {createTaskMut.isPending ? "Đang lưu..." : "Lưu"}
+              </button>
+            )}
+          </form>
         </section>
       )}
 

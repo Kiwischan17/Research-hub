@@ -1402,6 +1402,185 @@
 .lin-status-icon[data-status="in_progress"] { border-color: #EAB308; background: conic-gradient(#EAB308 0 180deg, transparent 180deg); }
 .lin-status-icon[data-status="in_review"] { border-color: var(--action-primary); background: var(--task-fill); }
 .lin-status-icon[data-status="done"] { border-color: var(--brand-digital-mint); background: var(--brand-digital-mint); }
+
+/* ==========================================================================
+   Notion-Inspired Product Design System (Standardized Page, Toolbar & Table)
+   ========================================================================== */
+.ros-db-page {
+  width: 100%;
+  max-width: 1360px;
+  margin: 0 auto;
+  padding: 24px 32px 88px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.ros-db-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.ros-db-title-group {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.ros-db-title-icon {
+  width: 30px;
+  height: 30px;
+  border-radius: 7px;
+  background: var(--task-fill);
+  color: var(--brand-electric-navy);
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.ros-db-title {
+  font-family: var(--font-display);
+  font-size: 26px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+  margin: 0;
+  color: var(--text-primary);
+}
+
+.ros-db-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  border-bottom: 1px solid var(--border-subtle);
+  padding-bottom: 0;
+}
+
+.ros-db-tabs {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  overflow-x: auto;
+}
+
+.ros-db-tab {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 10px 10px;
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  border-radius: 6px 6px 0 0;
+  transition: color 120ms ease, background-color 120ms ease;
+}
+
+.ros-db-tab:hover {
+  color: var(--text-primary);
+  background: var(--surface-panel);
+}
+
+.ros-db-tab[data-active="true"] {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.ros-db-tab[data-active="true"]::after {
+  content: "";
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  bottom: 0;
+  height: 2px;
+  border-radius: 2px 2px 0 0;
+  background: var(--action-primary);
+}
+
+.ros-db-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding-bottom: 6px;
+}
+
+.ros-db-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.ros-db-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+  text-align: left;
+}
+
+.ros-db-table thead th {
+  padding: 8px 10px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-secondary);
+  border-bottom: 1px solid var(--border-subtle);
+  white-space: nowrap;
+  user-select: none;
+}
+
+.ros-db-table tbody tr {
+  border-bottom: 1px solid color-mix(in srgb, var(--border-subtle) 68%, transparent);
+  transition: background-color 110ms ease;
+}
+
+.ros-db-table tbody tr:hover {
+  background: var(--surface-panel);
+}
+
+.ros-db-table tbody td {
+  padding: 8px 10px;
+  vertical-align: middle;
+  color: var(--text-primary);
+}
+
+.ros-db-inline-add {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  border-bottom: 1px solid color-mix(in srgb, var(--border-subtle) 68%, transparent);
+}
+
+.ros-db-inline-input {
+  flex: 1;
+  min-width: 180px;
+  border: none;
+  background: transparent;
+  color: var(--text-primary);
+  font-size: 13px;
+  outline: none;
+  padding: 4px 0;
+}
+
+.ros-db-inline-input::placeholder {
+  color: var(--text-secondary);
+}
+
+@media (max-width: 768px) {
+  .ros-db-page {
+    padding: 16px 14px 80px;
+  }
+}
 .lin-status-icon[data-status="blocked"] { border-color: var(--brand-intense-hot-pink); background: var(--brand-intense-hot-pink); }
 
 /* Linear-inspired 4A Toggle Switch */
