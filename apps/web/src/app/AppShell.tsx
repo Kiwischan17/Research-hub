@@ -6,10 +6,10 @@ import { isSandboxEnabled, resetSandboxData, setSandboxEnabled } from "../shared
 import { supabase } from "../shared/api/supabase";
 import { SlideDrawer } from "../shared/ui/EditorialPrimitives";
 import { MaterialIcon, MaterialIconName } from "../shared/ui/MaterialIcon";
-import char0 from "../assets/studio/char-kenney2-0.webp";
-import char1 from "../assets/studio/char-kenney2-1.webp";
-import char2 from "../assets/studio/char-kenney2-2.webp";
-import char3 from "../assets/studio/char-kenney2-3.webp";
+import char0 from "../assets/studio/character-female-a.png";
+import char1 from "../assets/studio/character-male-a.png";
+import char2 from "../assets/studio/character-female-c.png";
+import char3 from "../assets/studio/character-male-c.png";
 
 const CHIBI_AVATARS = [
   { id: "0", label: "Scholar A", src: char0 },
@@ -266,9 +266,9 @@ export function AppShell() {
     <SlideDrawer
       open={profileOpen}
       onClose={() => setProfileOpen(false)}
-      eyebrow="M00 · 1A CHARACTER IDENTITY (SYS.01)"
+      eyebrow="Hồ sơ cá nhân"
       title="Hồ sơ & Linh vật Nghiên cứu"
-      description="Danh tính xuyên suốt ResearchOS và Studio 2.5D."
+      description="Chọn nhân vật đại diện của bạn trong ResearchOS."
     >
       <div className="space-y-5">
         <div className="flex items-center gap-4 p-4 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-panel)]">
