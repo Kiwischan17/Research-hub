@@ -2,12 +2,13 @@ import { FormEvent, useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { TaskItem, researchApi } from "../../shared/api/client";
+import { deriveResponsibilityProfile } from "../../shared/lib/responsibilities";
 import { EditorialEmptyState, SlideDrawer, StatusPill } from "../../shared/ui/EditorialPrimitives";
 import { MaterialIcon } from "../../shared/ui/MaterialIcon";
 
 type M03PrimaryTab = "tasks" | "progress";
 type M03TaskView = "table" | "list" | "board" | "timeline";
-type ContextMode = "project" | "lead" | "personal";
+type ContextMode = "project" | "lead" | "personal" | "supervisor";
 type TimelineScale = "day" | "week" | "month";
 
 const BOARD_STATUSES: Array<{ key: TaskItem["status"]; label: string }> = [
@@ -50,6 +51,7 @@ export function TasksPage() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const me = useQuery({ queryKey: ["me"], queryFn: () => researchApi.getMe(), retry: false });
+  const workspaces = useQuery({ queryKey: ["workspaces"], queryFn: researchApi.listWorkspaces, retry: false });
   const projects = useQuery({ queryKey: ["projects", "all"], queryFn: () => researchApi.listProjects(), retry: false });
 
   const [projectId, setProjectId] = useState("");
@@ -194,6 +196,8 @@ export function TasksPage() {
   const filteredTasks = useMemo(() => {
     const list = (tasks.data ?? []).filter((t) => {
       if (contextMode === "personal" && me.data?.id && t.assignee_id !== me.data.id) return false;
+      if (contextMode === "lead" && !(!t.assignee_id || t.status === "blocked" || t.status === "in_review" || isTaskOverdue(t))) return false;
+      if (contextMode === "supervisor" && !(t.status === "in_review" || isTaskOverdue(t))) return false;
       if (memberFilter !== "all" && t.assignee_id !== memberFilter) return false;
       if (statusFilter !== "all" && t.status !== statusFilter) return false;
       if (searchTerm.trim() && !t.title.toLowerCase().includes(searchTerm.trim().toLowerCase())) return false;
@@ -267,6 +271,41 @@ export function TasksPage() {
   const isLoading = projects.isLoading || tasks.isLoading;
   const hasError = projects.isError || tasks.isError;
   const activeProject = projects.data?.find((p) => p.id === projectId) ?? null;
+  const responsibility = useMemo(
+    () =>
+      deriveResponsibilityProfile(
+        activeProject ? [activeProject.my_role] : [],
+        (workspaces.data ?? []).map((w) => w.my_role)
+      ),
+    [activeProject, workspaces.data]
+  );
+
+  // Responsibility-adaptive scope: remember per project & prevent privilege leakage across projects
+  useEffect(() => {
+    if (!activeProject) return;
+    const saved = localStorage.getItem(`ros-m03-scope-${activeProject.id}`) as ContextMode | null;
+    const allowed = (mode: ContextMode | null): mode is ContextMode => {
+      if (!mode) return false;
+      if (mode === "lead") return responsibility.canCoordinate;
+      if (mode === "supervisor") return responsibility.canSupervise;
+      if (mode === "personal") return responsibility.hasResearchWork;
+      return true;
+    };
+    if (allowed(saved)) {
+      setContextMode(saved);
+    } else if (responsibility.hasResearchWork) {
+      setContextMode("personal");
+    } else if (responsibility.canSupervise) {
+      setContextMode("supervisor");
+    } else {
+      setContextMode("project");
+    }
+  }, [activeProject?.id, responsibility.canCoordinate, responsibility.canSupervise, responsibility.hasResearchWork]);
+
+  function handleScopeChange(next: ContextMode) {
+    setContextMode(next);
+    if (activeProject) localStorage.setItem(`ros-m03-scope-${activeProject.id}`, next);
+  }
 
   const statusCounts = useMemo(() => {
     const all = filteredTasks;
@@ -325,14 +364,16 @@ export function TasksPage() {
           </h1>
         </div>
 
-        <button
-          type="button"
-          onClick={() => setDrawer("task")}
-          className="inline-flex items-center gap-1.5 rounded-lg bg-[#E5DFF2] text-[#655486] hover:bg-[#6C5B94] hover:text-white transition-colors px-3.5 py-2 text-xs font-semibold border-0 cursor-pointer"
-        >
-          <MaterialIcon name="add" size={15} />
-          <span>Tạo công việc</span>
-        </button>
+        {!responsibility.isReadOnly && (
+          <button
+            type="button"
+            onClick={() => setDrawer("task")}
+            className="inline-flex items-center gap-1.5 rounded-lg bg-[#E5DFF2] text-[#655486] hover:bg-[#6C5B94] hover:text-white transition-colors px-3.5 py-2 text-xs font-semibold border-0 cursor-pointer"
+          >
+            <MaterialIcon name="add" size={15} />
+            <span>Tạo công việc</span>
+          </button>
+        )}
       </header>
 
       {/* Primary Level Tabs: Chỉ giữ 2 tab cấp chính (Công việc | Tiến độ) dạng chữ gạch chân nhẹ */}
@@ -393,13 +434,14 @@ export function TasksPage() {
 
             <select
               value={contextMode}
-              onChange={(e) => setContextMode(e.target.value as ContextMode)}
+              onChange={(e) => handleScopeChange(e.target.value as ContextMode)}
               className="ros-input !w-auto !min-h-[30px] !py-1 !px-2 !text-xs"
               aria-label="Phạm vi công việc"
             >
-              <option value="project">Phạm vi: Đề tài</option>
-              <option value="lead">Phạm vi: Điều phối</option>
-              <option value="personal">Phạm vi: Việc của tôi</option>
+              {responsibility.hasResearchWork && <option value="personal">Phạm vi: Việc của tôi</option>}
+              <option value="project">Phạm vi: Cả đề tài</option>
+              {responsibility.canCoordinate && <option value="lead">Phạm vi: Cần điều phối</option>}
+              {responsibility.canSupervise && <option value="supervisor">Phạm vi: Chờ hướng dẫn</option>}
             </select>
           </div>
 
@@ -464,13 +506,14 @@ export function TasksPage() {
               <h2 className="text-[13.5px] font-semibold text-[var(--text-primary)] m-0">Tình hình công việc</h2>
               <select
                 value={contextMode}
-                onChange={(e) => setContextMode(e.target.value as ContextMode)}
+                onChange={(e) => handleScopeChange(e.target.value as ContextMode)}
                 className="ros-input !w-auto !min-h-[28px] !py-0.5 !px-2 !text-xs"
                 aria-label="Phạm vi tiến độ"
               >
-                <option value="project">Phạm vi: Đề tài</option>
-                <option value="lead">Phạm vi: Điều phối</option>
-                <option value="personal">Phạm vi: Việc của tôi</option>
+                {responsibility.hasResearchWork && <option value="personal">Phạm vi: Việc của tôi</option>}
+                <option value="project">Phạm vi: Cả đề tài</option>
+                {responsibility.canCoordinate && <option value="lead">Phạm vi: Cần điều phối</option>}
+                {responsibility.canSupervise && <option value="supervisor">Phạm vi: Chờ hướng dẫn</option>}
               </select>
             </div>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-6">
@@ -501,14 +544,16 @@ export function TasksPage() {
           <section className="space-y-2.5 pb-4 border-b border-[var(--border-subtle)]">
             <div className="flex items-center justify-between gap-2">
               <h2 className="text-[13.5px] font-semibold text-[var(--text-primary)] m-0">Cột mốc sắp tới</h2>
-              <button
-                type="button"
-                onClick={() => setDrawer("milestone")}
-                className="ros-btn-ghost !min-h-[28px] !py-0.5 !px-2.5 !text-xs"
-              >
-                <MaterialIcon name="add" size={14} />
-                <span>Cột mốc</span>
-              </button>
+              {responsibility.canCoordinate && (
+                <button
+                  type="button"
+                  onClick={() => setDrawer("milestone")}
+                  className="ros-btn-ghost !min-h-[28px] !py-0.5 !px-2.5 !text-xs"
+                >
+                  <MaterialIcon name="add" size={14} />
+                  <span>Cột mốc</span>
+                </button>
+              )}
             </div>
             {milestones.data && milestones.data.length > 0 ? (
               <div className="space-y-2.5">
@@ -886,28 +931,30 @@ export function TasksPage() {
             </tbody>
           </table>
 
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (inlineTitle.trim() && projectId) createTaskMut.mutate(inlineTitle);
-            }}
-            className="ros-db-inline-add"
-          >
-            <MaterialIcon name="add" size={15} />
-            <input
-              type="text"
-              value={inlineTitle}
-              onChange={(e) => setInlineTitle(e.target.value)}
-              placeholder="Thêm nhiệm vụ mới... (Nhấn Enter để lưu)"
-              className="ros-db-inline-input"
-              aria-label="Thêm nhiệm vụ mới"
-            />
-            {inlineTitle.trim() && (
-              <button type="submit" disabled={createTaskMut.isPending} className="ros-btn-primary !min-h-[26px] !py-0.5 !px-2.5 !text-[11px]">
-                {createTaskMut.isPending ? "Đang lưu..." : "Lưu"}
-              </button>
-            )}
-          </form>
+          {!responsibility.isReadOnly && (
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (inlineTitle.trim() && projectId) createTaskMut.mutate(inlineTitle);
+              }}
+              className="ros-db-inline-add"
+            >
+              <MaterialIcon name="add" size={15} />
+              <input
+                type="text"
+                value={inlineTitle}
+                onChange={(e) => setInlineTitle(e.target.value)}
+                placeholder="Thêm nhiệm vụ mới... (Nhấn Enter để lưu)"
+                className="ros-db-inline-input"
+                aria-label="Thêm nhiệm vụ mới"
+              />
+              {inlineTitle.trim() && (
+                <button type="submit" disabled={createTaskMut.isPending} className="ros-btn-primary !min-h-[26px] !py-0.5 !px-2.5 !text-[11px]">
+                  {createTaskMut.isPending ? "Đang lưu..." : "Lưu"}
+                </button>
+              )}
+            </form>
+          )}
         </section>
       )}
 

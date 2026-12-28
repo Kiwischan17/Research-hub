@@ -39,8 +39,10 @@ function seedState() {
   const wsId = "ws-local-01";
   const p1 = "proj-local-01";
   const p2 = "proj-local-02";
+  const p3 = "proj-local-03";
   const u1 = "user-local-01";
   const u2 = "user-local-02";
+  const u3 = "user-local-03";
   const ms1 = "ms-local-01";
   const t1 = "task-local-01";
   const ev1 = "ev-local-01";
@@ -81,6 +83,15 @@ function seedState() {
         status: "active",
         my_role: "lead",
       },
+      {
+        id: p3,
+        workspace_id: wsId,
+        title: "Mô hình Khí hậu & Chuỗi cung ứng (Climate)",
+        slug: "climate-supply-2026",
+        description: "Đánh giá tác động biến đổi khí hậu lên tuyến vận tải biển.",
+        status: "active",
+        my_role: "member",
+      },
     ],
     members: {
       [p1]: [
@@ -88,6 +99,11 @@ function seedState() {
         { user_id: u2, email: "gvhd@local.preview", full_name: "PGS.TS Hoàng Nam", role: "supervisor" },
       ],
       [p2]: [{ user_id: u1, email: "researcher@local.preview", full_name: "Minh Anh", role: "lead" }],
+      [p3]: [
+        { user_id: u3, email: "lanhuong@local.preview", full_name: "Lan Hương", role: "lead" },
+        { user_id: u1, email: "researcher@local.preview", full_name: "Minh Anh", role: "member" },
+        { user_id: u2, email: "gvhd@local.preview", full_name: "PGS.TS Hoàng Nam", role: "supervisor" },
+      ],
     } as Record<string, Array<{ user_id: string; email: string; full_name: string; role: string }>>,
     library: {
       [p1]: [
@@ -234,6 +250,7 @@ function seedState() {
         },
       ],
       [p2]: [],
+      [p3]: [],
     } as Record<string, unknown[]>,
     comments: {} as Record<string, unknown[]>,
     milestones: {
@@ -279,6 +296,34 @@ function seedState() {
         },
       ],
       [p2]: [],
+      [p3]: [
+        {
+          id: "task-climate-01",
+          project_id: p3,
+          milestone_id: null,
+          title: "Thu thập dữ liệu lượng mưa & cảng biển 2020–2025",
+          description: "Chuẩn hóa chuỗi thời gian theo tuần cho khu vực Đông Nam Á.",
+          status: "in_progress",
+          priority: "high",
+          size: "M",
+          assignee_id: u1,
+          due_at: nowIso(3),
+          is_overdue: false,
+        },
+        {
+          id: "task-climate-02",
+          project_id: p3,
+          milestone_id: null,
+          title: "Tổng hợp mô hình rủi ro tuyến vận tải (Lan Hương)",
+          description: "Chờ rà soát kịch bản cực đoan.",
+          status: "in_review",
+          priority: "medium",
+          size: "L",
+          assignee_id: u3,
+          due_at: nowIso(6),
+          is_overdue: false,
+        },
+      ],
     } as Record<string, unknown[]>,
     checklists: {
       [t1]: [

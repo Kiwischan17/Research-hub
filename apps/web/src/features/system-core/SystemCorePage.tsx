@@ -2,12 +2,13 @@ import { FormEvent, useLayoutEffect, useRef, useState } from "react";
 import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { ProjectMember, ProjectSummary, researchApi } from "../../shared/api/client";
+import { deriveResponsibilityProfile, projectRoleLabel } from "../../shared/lib/responsibilities";
 import { CopyChip, SlideDrawer, StatusPill } from "../../shared/ui/EditorialPrimitives";
 import { MaterialIcon } from "../../shared/ui/MaterialIcon";
 
 type WorkspaceFilter = "all" | "standalone" | string;
 type ActiveDrawer = "manage" | "project" | "workspace" | "member" | null;
-type RolePov = "lead" | "member" | "supervisor";
+type WorkLens = "my" | "all" | "coordinate" | "supervise";
 type TimeHorizon = "day" | "week" | "month";
 
 interface InspectorItem {
@@ -25,7 +26,7 @@ export function SystemCorePage() {
   const [projectScope, setProjectScope] = useState<string>("all");
   const [selectedProject, setSelectedProject] = useState<ProjectSummary | null>(null);
   const [drawer, setDrawer] = useState<ActiveDrawer>(null);
-  const [pov, setPov] = useState<RolePov>("lead");
+  const [workLens, setWorkLens] = useState<WorkLens>("my");
   const [horizon, setHorizon] = useState<TimeHorizon>("week");
   const [viewMode, setViewMode] = useState<"graph" | "list">("graph");
   const [anchorDate, setAnchorDate] = useState<Date>(() => {
@@ -210,6 +211,23 @@ export function SystemCorePage() {
   const rangeEndMs = rangeEnd.getTime() + 86400000 - 1;
 
   const activeIdx = projectList.findIndex((p) => p.id === activeId);
+  const responsibility = deriveResponsibilityProfile(
+    scopedProject ? [scopedProject.my_role] : projectList.map((p) => p.my_role),
+    (workspaces.data ?? []).map((w) => w.my_role)
+  );
+  const effectiveLens: WorkLens =
+    workLens === "coordinate" && !responsibility.canCoordinate
+      ? responsibility.hasResearchWork
+        ? "my"
+        : "all"
+      : workLens === "supervise" && !responsibility.canSupervise
+        ? "all"
+        : workLens === "my" && !responsibility.hasResearchWork
+          ? responsibility.canSupervise
+            ? "supervise"
+            : "all"
+          : workLens;
+
   const projectTasks =
     projectScope === "all"
       ? projectList.flatMap((_, idx) => taskQueries[idx]?.data ?? [])
@@ -218,10 +236,20 @@ export function SystemCorePage() {
         : [];
   const projectMilestones = activeIdx >= 0 ? milestoneQueries[activeIdx]?.data ?? [] : [];
 
-  const scopedTasks =
-    pov === "member" && profile.data
-      ? projectTasks.filter((t) => t.assignee_id === profile.data?.id || t.assignee_id === null)
-      : projectTasks;
+  const scopedTasks = projectTasks.filter((t) => {
+    if (effectiveLens === "my" && profile.data) {
+      return t.assignee_id === profile.data.id || t.assignee_id === null;
+    }
+    if (effectiveLens === "coordinate") {
+      const overdue = Boolean(t.due_at && new Date(t.due_at).getTime() < Date.now() && t.status !== "done" && t.status !== "cancelled");
+      return !t.assignee_id || t.status === "blocked" || t.status === "in_review" || overdue;
+    }
+    if (effectiveLens === "supervise") {
+      const overdue = Boolean(t.due_at && new Date(t.due_at).getTime() < Date.now() && t.status !== "done" && t.status !== "cancelled");
+      return t.status === "in_review" || overdue;
+    }
+    return true;
+  });
   const openTasks = scopedTasks.filter((t) => t.status !== "done" && t.status !== "cancelled");
 
   const timelineNodes = openTasks
@@ -231,15 +259,17 @@ export function SystemCorePage() {
 
   const allResources = focusResources.data ?? [];
   const visibleResources =
-    pov === "supervisor" ? allResources.filter((r) => r.share_scope === "shared_with_supervisor") : allResources;
+    effectiveLens === "supervise" || (!responsibility.hasResearchWork && responsibility.canSupervise)
+      ? allResources.filter((r) => r.share_scope === "shared_with_supervisor")
+      : allResources;
   const papers = focusLibrary.data ?? [];
   const allIssues = focusIssues.data ?? [];
   const feedbackIssues =
-    pov === "supervisor"
+    effectiveLens === "supervise" || (!responsibility.hasResearchWork && responsibility.canSupervise)
       ? allIssues.filter((i) => i.status === "waiting_supervisor" || i.status === "discussing")
       : allIssues;
 
-  const roleName = (role: string) => ({ lead: "Leader", member: "Member", supervisor: "Mentor", viewer: "Chỉ đọc" }[role] ?? role);
+  const roleName = projectRoleLabel;
   const shortDay = (date: string) => new Intl.DateTimeFormat("vi-VN", { day: "2-digit", month: "2-digit" }).format(new Date(date));
   const pad2 = (n: number) => String(n).padStart(2, "0");
 
@@ -395,7 +425,7 @@ export function SystemCorePage() {
     const ro = new ResizeObserver(draw);
     ro.observe(canvas);
     return () => ro.disconnect();
-  }, [activeId, projectScope, pov, horizon, viewMode, zoom, activeTask?.id, timelineNodes.length, level1Branches.length, level2Branches.length]);
+  }, [activeId, projectScope, effectiveLens, horizon, viewMode, zoom, activeTask?.id, timelineNodes.length, level1Branches.length, level2Branches.length]);
 
   return (
     <div className="mp-shell">
@@ -424,12 +454,26 @@ export function SystemCorePage() {
 
           <div className="mp-pill-select">
             <MaterialIcon name="workspace" size={14} />
-            <select aria-label="Chọn góc nhìn vai trò" value={pov} onChange={(e) => setPov(e.target.value as RolePov)}>
-              <option value="lead">Trưởng nhóm</option>
-              <option value="member">Thành viên</option>
-              <option value="supervisor">Giảng viên hướng dẫn</option>
+            <select
+              aria-label="Chọn góc nhìn công việc"
+              value={effectiveLens}
+              onChange={(e) => setWorkLens(e.target.value as WorkLens)}
+            >
+              {responsibility.hasResearchWork && <option value="my">Việc của tôi</option>}
+              <option value="all">Cả đề tài</option>
+              {responsibility.canCoordinate && <option value="coordinate">Cần điều phối</option>}
+              {responsibility.canSupervise && <option value="supervise">Chờ hướng dẫn</option>}
             </select>
           </div>
+
+          {responsibility.labels.length > 0 && (
+            <span
+              className="hidden sm:inline-flex items-center rounded-full bg-[#E5DFF2] text-[#655486] px-2.5 py-1 text-[11px] font-medium"
+              title="Trách nhiệm được tổng hợp tự động theo quyền thực tế"
+            >
+              {responsibility.labels.join(" · ")}
+            </span>
+          )}
 
           <Link
             to="/projects"
