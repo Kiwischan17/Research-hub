@@ -246,6 +246,17 @@ export function LibraryPage() {
     mutationFn: ({ entryId, target_scope, target_id }: { entryId: string; target_scope: "personal" | "workspace" | "project"; target_id?: string | null }) =>
       researchApi.copyLibraryEntry(entryId, { target_scope, target_id }),
     onSuccess: (_created, vars) => {
+      setSelected((prev) =>
+        prev
+          ? {
+              ...prev,
+              linked_scopes: [
+                ...(prev.linked_scopes ?? []),
+                { scope_type: vars.target_scope, target_id: vars.target_id ?? null },
+              ],
+            }
+          : prev
+      );
       setShareMenuOpen(false);
       setFeedback(
         vars.target_scope === "personal"
