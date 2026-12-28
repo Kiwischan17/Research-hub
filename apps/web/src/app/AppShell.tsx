@@ -49,6 +49,7 @@ export function AppShell() {
   const request=useRef(0), dialog=useRef<HTMLDialogElement>(null), input=useRef<HTMLInputElement>(null), trigger=useRef<HTMLButtonElement>(null);
   const health=useQuery({queryKey:["api-health", sandbox],queryFn:researchApi.health,retry:false});
   const me=useQuery({queryKey:["me", sandbox],queryFn:researchApi.getMe,enabled:Boolean(email) || sandbox,retry:false});
+  const projects=useQuery({queryKey:["projects","all",sandbox],queryFn:()=>researchApi.listProjects(),enabled:Boolean(email) || sandbox,retry:false});
   const displayName = me.data?.full_name || email || "Tài khoản";
   const initials = displayName.split(/\s+/).filter(Boolean).slice(-2).map((w) => w[0]?.toUpperCase() ?? "").join("") || "U";
 
@@ -124,6 +125,13 @@ export function AppShell() {
     }
   }, [urlProjectId]);
   const activeProjectId = urlProjectId || rememberedProjectId;
+  const activeProjectForDock = (projects.data ?? []).find((p) => p.id === activeProjectId) ?? null;
+  const visibleProjectDock = PROJECT_DOCK.filter((d) => {
+    if (d.to === "/observatory") {
+      return activeProjectForDock?.my_role === "supervisor";
+    }
+    return true;
+  });
   const inProjectWorkspace =
     location.pathname === "/workspace" ||
     location.pathname === "/tasks" ||
@@ -264,7 +272,7 @@ export function AppShell() {
       <main id="researchos-content" tabIndex={-1} className="mp-app-main" data-home={fullBleed}><Outlet context={{ openSettings }} /></main>
       {inProjectWorkspace && (
         <nav className="ros-context-dock" aria-label="Điều hướng trong đề tài">
-          {PROJECT_DOCK.map((d) => {
+          {visibleProjectDock.map((d) => {
             const href = d.preserveProject && activeProjectId ? `${d.to}?project=${encodeURIComponent(activeProjectId)}` : d.to;
             const active = location.pathname === d.to;
             return (

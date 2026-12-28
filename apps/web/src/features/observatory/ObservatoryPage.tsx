@@ -53,7 +53,9 @@ export function ObservatoryPage() {
     }
   }, [projects.data, projectId]);
 
+  const supervisedProjects = (projects.data ?? []).filter((p) => p.my_role === "supervisor");
   const activeProject = projects.data?.find((p) => p.id === projectId) ?? null;
+  const isSupervisor = activeProject?.my_role === "supervisor";
   const canAuthor = activeProject?.my_role === "lead" || activeProject?.my_role === "member";
 
   const supervisorView = useQuery({
@@ -192,13 +194,26 @@ export function ObservatoryPage() {
           className="ros-input !w-auto min-w-[210px]"
           aria-label="Chọn đề tài hướng dẫn"
         >
-          {projects.data?.map((p) => (
+          {supervisedProjects.map((p) => (
             <option key={p.id} value={p.id}>
-              {p.title} ({p.my_role})
+              {p.title}
             </option>
           ))}
         </select>
       </header>
+
+      {activeProject && !isSupervisor ? (
+        <div className="ros-card p-6">
+          <EditorialEmptyState
+            variant="orbit"
+            title="Không có quyền truy cập không gian GVHD"
+            description={`Bạn đang tham gia đề tài "${activeProject.title}" với vai trò không phải Giảng viên hướng dẫn. Không gian này chỉ hiển thị cho người được cấp trách nhiệm hướng dẫn.`}
+            actionLabel="Quay lại Không gian & Tài nguyên"
+            onAction={() => navigate(`/workspace?project=${activeProject.id}`)}
+          />
+        </div>
+      ) : (
+        <>
 
       <div className="m02-view-switch" role="group" aria-label="Không gian Observatory">
         {(
@@ -611,6 +626,8 @@ export function ObservatoryPage() {
             </section>
           )}
         </div>
+      )}
+        </>
       )}
     </div>
   );

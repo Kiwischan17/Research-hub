@@ -59,6 +59,7 @@ export function ProjectsPage() {
 
   const activeWsId = selectedWsId === "all" ? (wsList[0]?.id ?? "standalone") : selectedWsId;
   const activeWs = wsList.find((w) => w.id === activeWsId) ?? null;
+  const isWsAdmin = activeWs ? activeWs.my_role === "owner" || activeWs.my_role === "admin" : false;
 
   const scopedProjects =
     activeWsId === "standalone"
@@ -521,19 +522,23 @@ export function ProjectsPage() {
                 {members.length > 3 && <span className="pm-avatar-more">+{members.length - 3}</span>}
               </div>
             )}
-            <button
-              type="button"
-              className="pm-invite-ghost"
-              onClick={() => {
-                setInviteProjectId(activeId);
-                setModal("invite");
-              }}
-            >
-              + Mời thành viên
-            </button>
-            <button type="button" className="pm-invite-btn" onClick={() => setModal("create-project")}>
-              + Tạo đề tài
-            </button>
+            {(activeProject?.my_role === "lead" || isWsAdmin) && (
+              <button
+                type="button"
+                className="pm-invite-ghost"
+                onClick={() => {
+                  setInviteProjectId(activeId);
+                  setModal("invite");
+                }}
+              >
+                + Mời thành viên
+              </button>
+            )}
+            {(activeWs ? isWsAdmin : true) && (
+              <button type="button" className="pm-invite-btn" onClick={() => setModal("create-project")}>
+                + Tạo đề tài
+              </button>
+            )}
           </div>
         </div>
 

@@ -62,6 +62,14 @@ export function WorkspacePage() {
   }, [projects.data, projectId]);
 
   const activeProject = (projects.data ?? []).find((p) => p.id === projectId) ?? null;
+  const isSupervisorInProject = activeProject?.my_role === "supervisor";
+  const canAuthorInProject = activeProject?.my_role === "lead" || activeProject?.my_role === "member";
+
+  useEffect(() => {
+    if (activeProject && !isSupervisorInProject && room === "supervisor") {
+      setRoom("studio");
+    }
+  }, [activeProject?.id, isSupervisorInProject, room]);
 
   const members = useQuery({
     queryKey: ["project-members", projectId],
@@ -240,7 +248,9 @@ export function WorkspacePage() {
               { id: "studio", label: "Research Studio", sub: `${memberList.length} thành viên`, dot: "#2A28AD" },
               { id: "files", label: "Tệp & Thư mục", sub: `${authorizedResources.length} tài nguyên`, dot: "#5DEA90" },
               { id: "issues", label: "Vấn đề phản biện", sub: `${issueList.length} luồng thảo luận`, dot: "#E23D8B" },
-              { id: "supervisor", label: "Góc nhìn GVHD", sub: "Nội dung đã chia sẻ", dot: "#45214D" },
+              ...(isSupervisorInProject
+                ? [{ id: "supervisor" as const, label: "Góc nhìn GVHD", sub: "Nội dung đã chia sẻ", dot: "#45214D" }]
+                : []),
             ] as const
           ).map((item) => (
             <button
@@ -269,14 +279,16 @@ export function WorkspacePage() {
             </h1>
           </div>
 
-          <div className="flex items-center gap-2">
-            <button type="button" className="pm-invite-ghost" onClick={() => setDrawer("issue")}>
-              + Nêu vấn đề
-            </button>
-            <button type="button" className="pm-invite-btn" onClick={() => setDrawer("resource")}>
-              + Thêm tài nguyên
-            </button>
-          </div>
+          {canAuthorInProject && (
+            <div className="flex items-center gap-2">
+              <button type="button" className="pm-invite-ghost" onClick={() => setDrawer("issue")}>
+                + Nêu vấn đề
+              </button>
+              <button type="button" className="pm-invite-btn" onClick={() => setDrawer("resource")}>
+                + Thêm tài nguyên
+              </button>
+            </div>
+          )}
         </header>
 
         {room === "studio" && (
