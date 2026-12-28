@@ -8,18 +8,19 @@ import { SettingsModal, SettingsTab } from "../shared/ui/SettingsModal";
 import { MaterialIcon, MaterialIconName } from "../shared/ui/MaterialIcon";
 
 const GLOBAL_NAV: { to: string; match: string[]; label: string; shortcut: string; icon: MaterialIconName }[] = [
-  { to: "/", match: ["/"], label: "Cá nhân", shortcut: "1", icon: "home" },
-  { to: "/projects", match: ["/projects", "/workspace", "/tasks", "/observatory"], label: "Đề tài", shortcut: "2", icon: "folder" },
-  { to: "/library", match: ["/library"], label: "Thư viện", shortcut: "3", icon: "library" },
+  { to: "/", match: ["/"], label: "Trang cá nhân", shortcut: "1", icon: "home" },
+  { to: "/projects", match: ["/projects", "/workspace", "/tasks", "/observatory"], label: "Nhóm & Đề tài", shortcut: "2", icon: "folder" },
+  { to: "/library", match: ["/library"], label: "Thư viện cá nhân", shortcut: "3", icon: "library" },
   { to: "/calendar", match: ["/calendar"], label: "Lịch", shortcut: "4", icon: "calendar" },
   { to: "/notifications", match: ["/notifications"], label: "Hộp thư", shortcut: "5", icon: "notifications" },
 ];
 
-const PROJECT_DOCK: { to: string; label: string; icon: MaterialIconName }[] = [
-  { to: "/projects", label: "Đề tài", icon: "folder" },
-  { to: "/workspace", label: "Tài nguyên", icon: "workspace" },
-  { to: "/tasks", label: "Công việc", icon: "tasks" },
-  { to: "/observatory", label: "Hướng dẫn", icon: "library" },
+const PROJECT_DOCK: { to: string; label: string; icon: MaterialIconName; preserveProject?: boolean }[] = [
+  { to: "/projects", label: "Nhóm & Đề tài", icon: "folder", preserveProject: false },
+  { to: "/workspace", label: "Không gian & Tài nguyên", icon: "workspace", preserveProject: true },
+  { to: "/tasks", label: "Công việc & Tiến độ", icon: "tasks", preserveProject: true },
+  { to: "/library", label: "Thư viện đề tài", icon: "library", preserveProject: true },
+  { to: "/observatory", label: "Phản biện & Hướng dẫn", icon: "info", preserveProject: true },
 ];
 
 const ENTITY_ROUTE: Record<string,string> = {paper:"/library",library_entry:"/library",resource:"/workspace",issue:"/workspace",task:"/tasks",event:"/calendar"};
@@ -104,11 +105,30 @@ export function AppShell() {
   function go(to:string){setSearchOpen(false);setTerm("");navigate(to)}
   function submit(e:FormEvent){e.preventDefault();if(!term.trim())return;const id=++request.current;setSearching(true);setSearchError(false);setResult(null);researchApi.globalSearch(term.trim()).then(h=>{if(request.current===id)setResult(h)}).catch(()=>{if(request.current===id)setSearchError(true)}).finally(()=>{if(request.current===id)setSearching(false)})}
   const home=location.pathname==="/", fullBleed=home||location.pathname==="/projects"||location.pathname==="/library"||location.pathname==="/workspace"||location.pathname==="/notifications";
-  const inProjectHub =
-    location.pathname === "/projects" ||
+  const urlProjectId = new URLSearchParams(location.search).get("project");
+  const [rememberedProjectId, setRememberedProjectId] = useState<string | null>(() => {
+    try {
+      return localStorage.getItem("ros-active-project-id");
+    } catch {
+      return null;
+    }
+  });
+  useEffect(() => {
+    if (urlProjectId) {
+      setRememberedProjectId(urlProjectId);
+      try {
+        localStorage.setItem("ros-active-project-id", urlProjectId);
+      } catch {
+        // ignore
+      }
+    }
+  }, [urlProjectId]);
+  const activeProjectId = urlProjectId || rememberedProjectId;
+  const inProjectWorkspace =
     location.pathname === "/workspace" ||
     location.pathname === "/tasks" ||
-    location.pathname === "/observatory";
+    location.pathname === "/observatory" ||
+    (location.pathname === "/library" && Boolean(urlProjectId));
   return <div className="mp-app-shell">
     <a className="ros-skip-link" href="#researchos-content">Đến nội dung chính</a>
     <aside className="ros-global-rail" aria-label="Điều hướng toàn cục">
@@ -210,7 +230,7 @@ export function AppShell() {
       </div>
     </aside>
 
-    <div className="ros-workspace-frame" data-project-dock={inProjectHub}>
+    <div className="ros-workspace-frame" data-project-dock={inProjectWorkspace}>
       {sandbox && (
         <div
           role="status"
@@ -242,14 +262,18 @@ export function AppShell() {
       )}
       {signOutError&&<p className="folio-global-error" role="alert">Chưa đăng xuất được. Hãy thử lại.</p>}
       <main id="researchos-content" tabIndex={-1} className="mp-app-main" data-home={fullBleed}><Outlet context={{ openSettings }} /></main>
-      {inProjectHub && (
-        <nav className="ros-context-dock" aria-label="Thanh công cụ Quản lý dự án">
-          {PROJECT_DOCK.map((d) => (
-            <Link key={d.to} to={d.to} className="ros-dock-link" data-active={location.pathname === d.to} aria-current={location.pathname === d.to ? "page" : undefined}>
-              <MaterialIcon name={d.icon} size={15} />
-              <span>{d.label}</span>
-            </Link>
-          ))}
+      {inProjectWorkspace && (
+        <nav className="ros-context-dock" aria-label="Điều hướng trong đề tài">
+          {PROJECT_DOCK.map((d) => {
+            const href = d.preserveProject && activeProjectId ? `${d.to}?project=${encodeURIComponent(activeProjectId)}` : d.to;
+            const active = location.pathname === d.to;
+            return (
+              <Link key={d.to} to={href} className="ros-dock-link" data-active={active} aria-current={active ? "page" : undefined}>
+                <MaterialIcon name={d.icon} size={15} />
+                <span>{d.label}</span>
+              </Link>
+            );
+          })}
         </nav>
       )}
     </div>
