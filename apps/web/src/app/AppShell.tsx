@@ -3,7 +3,19 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { SearchHit, researchApi } from "../shared/api/client";
 import { supabase } from "../shared/api/supabase";
+import { SlideDrawer } from "../shared/ui/EditorialPrimitives";
 import { MaterialIcon, MaterialIconName } from "../shared/ui/MaterialIcon";
+import char0 from "../assets/studio/char-kenney2-0.webp";
+import char1 from "../assets/studio/char-kenney2-1.webp";
+import char2 from "../assets/studio/char-kenney2-2.webp";
+import char3 from "../assets/studio/char-kenney2-3.webp";
+
+const CHIBI_AVATARS = [
+  { id: "0", label: "Scholar A", src: char0 },
+  { id: "1", label: "Scholar B", src: char1 },
+  { id: "2", label: "Scholar C", src: char2 },
+  { id: "3", label: "Scholar D", src: char3 },
+];
 
 const GLOBAL_NAV: { to: string; match: string[]; label: string; shortcut: string; icon: MaterialIconName }[] = [
   { to: "/", match: ["/"], label: "My Space", shortcut: "1", icon: "home" },
@@ -35,8 +47,12 @@ export function AppShell() {
     const saved = localStorage.getItem("ros-theme");
     return saved === "dark" ? "dark" : "soft-matte";
   });
+  const [profileOpen, setProfileOpen] = useState(false);
+  const [avatarId, setAvatarId] = useState<string>(() => localStorage.getItem("ros-avatar") ?? "0");
   const request=useRef(0), dialog=useRef<HTMLDialogElement>(null), input=useRef<HTMLInputElement>(null), trigger=useRef<HTMLButtonElement>(null);
   const health=useQuery({queryKey:["api-health"],queryFn:researchApi.health,retry:false});
+  const me=useQuery({queryKey:["me"],queryFn:researchApi.getMe,enabled:Boolean(email),retry:false});
+  const activeAvatar = CHIBI_AVATARS.find((a) => a.id === avatarId) ?? CHIBI_AVATARS[0];
   useEffect(()=>{
     document.documentElement.dataset.theme = theme;
     localStorage.setItem("ros-theme", theme);
@@ -136,13 +152,13 @@ export function AppShell() {
         />
         {email ? (
           <button
-            className="ros-rail-btn"
+            className="ros-rail-btn overflow-hidden !p-0"
             type="button"
-            onClick={signOut}
-            data-tooltip={`${email} · Đăng xuất`}
-            aria-label="Đăng xuất"
+            onClick={() => setProfileOpen(true)}
+            data-tooltip={`${me.data?.full_name || email} · Hồ sơ`}
+            aria-label="Hồ sơ cá nhân"
           >
-            <MaterialIcon name="arrow" size={17} />
+            <img src={activeAvatar.src} alt={activeAvatar.label} className="w-7 h-7 object-contain" />
           </button>
         ) : (
           <Link className="ros-rail-btn" to="/login" data-tooltip="Đăng nhập" aria-label="Đăng nhập">
@@ -168,7 +184,7 @@ export function AppShell() {
     </div>
 
     <dialog ref={dialog} className="folio-command" onCancel={e=>{e.preventDefault();setSearchOpen(false)}} onClick={e=>{if(e.target===dialog.current)setSearchOpen(false)}}>
-      <form onSubmit={submit} className="folio-command-search"><MaterialIcon name="search"/><input ref={input} aria-label="Từ khóa tìm kiếm" placeholder="Tìm tài liệu, đề tài, nhiệm vụ (M06)…" value={term} onChange={e=>setTerm(e.target.value)}/><button type="button" onClick={()=>setSearchOpen(false)} aria-label="Đóng tìm kiếm"><MaterialIcon name="close"/></button></form>
+      <form onSubmit={submit} className="folio-command-search"><MaterialIcon name="search"/><input ref={input} aria-label="Từ khóa tìm kiếm" placeholder="Tìm tài liệu, đề tài, nhiệm vụ (M06)…" value={term} onChange={e=>setTerm(e.target.value)}/><button type="button" className="ros-btn-ghost !py-1 !px-2 !text-[11px] shrink-0" onClick={()=>{const q=term.trim();setSearchOpen(false);navigate(q?`/search?q=${encodeURIComponent(q)}`:"/search");}}>Mở M06 →</button><button type="button" onClick={()=>setSearchOpen(false)} aria-label="Đóng tìm kiếm"><MaterialIcon name="close"/></button></form>
       <div className={`folio-command-body ${previewHit && result?.length ? "m06-split-cmd" : ""}`} aria-live="polite">
         <div className="min-w-0">
           {searching?<p>Đang tìm kiếm…</p>:searchError?<p role="alert">Chưa tìm được vì lỗi kết nối. Hãy thử lại.</p>:result!==null?(result.length?result.map(h=><button className="folio-command-result" data-selected={previewHit?.entity_id===h.entity_id} type="button" key={h.entity_type+h.entity_id} onMouseEnter={()=>setPreviewHit(h)} onClick={()=>go(ENTITY_ROUTE[h.entity_type]??"/workspace")}><strong>{h.title}</strong><small>{h.snippet||h.entity_type}</small><MaterialIcon name="arrow" size={16}/></button>):<p>Không có kết quả phù hợp.</p>):<><p className="folio-muted">Mở nhanh</p>{GLOBAL_NAV.map(i=><button className="folio-command-result" type="button" key={i.to} onClick={()=>go(i.to)}><MaterialIcon name={i.icon}/><strong>{i.label}</strong><MaterialIcon name="arrow" size={16}/></button>)}</>}
@@ -185,5 +201,63 @@ export function AppShell() {
         )}
       </div>
     </dialog>
+
+    <SlideDrawer
+      open={profileOpen}
+      onClose={() => setProfileOpen(false)}
+      eyebrow="M00 · 1A CHARACTER IDENTITY (SYS.01)"
+      title="Hồ sơ & Linh vật Nghiên cứu"
+      description="Danh tính xuyên suốt ResearchOS và Studio 2.5D."
+    >
+      <div className="space-y-5">
+        <div className="flex items-center gap-4 p-4 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-panel)]">
+          <img src={activeAvatar.src} alt={activeAvatar.label} className="w-14 h-14 object-contain rounded-lg bg-[var(--canvas)] p-1 border border-[var(--border-subtle)]" />
+          <div className="min-w-0">
+            <strong className="text-base block truncate">{me.data?.full_name || "Nhà nghiên cứu"}</strong>
+            <span className="font-technical text-xs text-[var(--text-secondary)] block truncate">{email}</span>
+          </div>
+        </div>
+
+        <div className="space-y-2">
+          <strong className="text-xs uppercase font-technical text-[var(--text-secondary)] block">
+            Chọn linh vật Chibi (Kenney Mini Characters · CC0)
+          </strong>
+          <div className="grid grid-cols-4 gap-2">
+            {CHIBI_AVATARS.map((av) => (
+              <button
+                key={av.id}
+                type="button"
+                onClick={() => {
+                  setAvatarId(av.id);
+                  localStorage.setItem("ros-avatar", av.id);
+                }}
+                aria-pressed={avatarId === av.id}
+                className={`p-2 rounded-lg border flex flex-col items-center gap-1 cursor-pointer ${
+                  avatarId === av.id
+                    ? "border-[var(--action-primary)] bg-[var(--task-fill)]"
+                    : "border-[var(--border-subtle)] bg-[var(--canvas)]"
+                }`}
+              >
+                <img src={av.src} alt={av.label} className="w-10 h-10 object-contain" />
+                <span className="font-technical text-[10px]">{av.label}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="pt-3 border-t border-[var(--border-subtle)] flex flex-wrap gap-2 justify-between">
+          <button
+            type="button"
+            className="ros-btn-ghost !text-xs"
+            onClick={() => setTheme((t) => (t === "soft-matte" ? "dark" : "soft-matte"))}
+          >
+            Giao diện: {theme === "soft-matte" ? "Soft Matte" : "Dark Matte"}
+          </button>
+          <button type="button" className="ros-btn-primary !text-xs" onClick={signOut}>
+            Đăng xuất
+          </button>
+        </div>
+      </div>
+    </SlideDrawer>
   </div>
 }

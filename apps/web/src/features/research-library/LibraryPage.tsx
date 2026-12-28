@@ -6,7 +6,7 @@ import { MaterialIcon } from "../../shared/ui/MaterialIcon";
 import { PaperCoverSvg } from "./PaperCoverSvg";
 
 type ArchiveViewMode = "archive" | "profile" | "reader";
-type LayoutMode = "gallery" | "list";
+type LayoutMode = "gallery" | "list" | "matrix";
 type NavFilter = "all" | "pinned" | LibraryEntryItem["reading_status"];
 type SortMode = "recent" | "title" | "year";
 
@@ -14,6 +14,34 @@ function buildBibtex(item: LibraryEntryItem): string {
   const firstAuthor = (item.authors[0] ?? "author").split(" ").pop()?.toLowerCase() ?? "ref";
   const key = `${firstAuthor}${item.published_year ?? "nd"}`;
   return `@article{${key},\n  title = {${item.title}},\n  author = {${item.authors.join(" and ") || "Unknown"}},\n  journal = {${item.venue ?? ""}},\n  year = {${item.published_year ?? ""}},\n  doi = {${item.doi ?? ""}}\n}`;
+}
+
+function buildRis(item: LibraryEntryItem): string {
+  const lines = ["TY  - JOUR", `TI  - ${item.title}`];
+  item.authors.forEach((a) => lines.push(`AU  - ${a}`));
+  if (item.venue) lines.push(`JO  - ${item.venue}`);
+  if (item.published_year) lines.push(`PY  - ${item.published_year}`);
+  if (item.doi) lines.push(`DO  - ${item.doi}`);
+  lines.push("ER  - ");
+  return lines.join("\n");
+}
+
+function buildApa(item: LibraryEntryItem): string {
+  const authors = item.authors.length > 0 ? item.authors.join(", ") : "Unknown";
+  const year = item.published_year ? `(${item.published_year})` : "(n.d.)";
+  const venue = item.venue ? ` ${item.venue}.` : "";
+  const doi = item.doi ? ` https://doi.org/${item.doi}` : "";
+  return `${authors} ${year}. ${item.title}.${venue}${doi}`;
+}
+
+function downloadText(filename: string, content: string, mime = "text/plain;charset=utf-8") {
+  const blob = new Blob([content], { type: mime });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  a.click();
+  URL.revokeObjectURL(url);
 }
 
 export function LibraryPage() {
@@ -48,6 +76,12 @@ export function LibraryPage() {
   // Split Reader Resizer & Focus Mode (Image 06)
   const [splitPct, setSplitPct] = useState(58);
   const [focusMode, setFocusMode] = useState(false);
+  const [matrixCols, setMatrixCols] = useState({
+    methodology: true,
+    dataset: true,
+    gap: true,
+    findings: true,
+  });
   const splitRef = useRef<HTMLDivElement>(null);
   const draggingRef = useRef(false);
 
@@ -253,6 +287,116 @@ export function LibraryPage() {
           <div className="m01-reader-doc" style={{ width: `${splitPct}%` }}>
             {attachedPdf ? (
               <iframe title={selected.title} src={attachedPdf.url} className="w-full h-full border-0 rounded-md" />
+            ) : layoutMode === "matrix" ? (
+              <section className="space-y-3" aria-label="Literature Review Matrix (LIB.10–14)">
+                <div className="flex flex-wrap items-center justify-between gap-3 p-3 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-panel)]">
+                  <div className="flex flex-wrap items-center gap-3 text-xs">
+                    <span className="font-technical text-[11px] text-[var(--text-secondary)] uppercase">Cột Matrix:</span>
+                    {(
+                      [
+                        { key: "methodology", label: "Phương pháp" },
+                        { key: "dataset", label: "Dữ liệu" },
+                        { key: "gap", label: "Khoảng trống" },
+                        { key: "findings", label: "Kết quả chính" },
+                      ] as const
+                    ).map((col) => (
+                      <label key={col.key} className="inline-flex items-center gap-1.5 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={matrixCols[col.key]}
+                          onChange={(e) => setMatrixCols((prev) => ({ ...prev, [col.key]: e.target.checked }))}
+                        />
+                        <span>{col.label}</span>
+                      </label>
+                    ))}
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    <button
+                      type="button"
+                      className="ros-btn-ghost !py-1 !px-2.5 !text-[11px]"
+                      onClick={() => downloadText("library.bib", visibleEntries.map(buildBibtex).join("\n\n"))}
+                    >
+                      Xuất BibTeX
+                    </button>
+                    <button
+                      type="button"
+                      className="ros-btn-ghost !py-1 !px-2.5 !text-[11px]"
+                      onClick={() => downloadText("library.ris", visibleEntries.map(buildRis).join("\n"))}
+                    >
+                      Xuất RIS
+                    </button>
+                    <button
+                      type="button"
+                      className="ros-btn-ghost !py-1 !px-2.5 !text-[11px]"
+                      onClick={() => downloadText("citations-apa.txt", visibleEntries.map(buildApa).join("\n\n"))}
+                    >
+                      Xuất APA
+                    </button>
+                    <button
+                      type="button"
+                      className="ros-btn-ghost !py-1 !px-2.5 !text-[11px]"
+                      onClick={() => {
+                        const header = ["Title", "Authors", "Year", "Status", "Methodology", "Dataset", "Research Gap", "Key Findings"];
+                        const rows = visibleEntries.map((e) =>
+                          [
+                            e.title,
+                            e.authors.join("; "),
+                            String(e.published_year ?? ""),
+                            e.reading_status,
+                            e.methodology ?? "",
+                            e.dataset_used ?? "",
+                            e.research_gap ?? "",
+                            e.key_findings ?? "",
+                          ]
+                            .map((v) => `"${v.replace(/"/g, '""')}"`)
+                            .join(",")
+                        );
+                        downloadText("literature-matrix.csv", `\uFEFF${header.join(",")}\n${rows.join("\n")}`, "text/csv;charset=utf-8");
+                      }}
+                    >
+                      Xuất CSV
+                    </button>
+                  </div>
+                </div>
+
+                <div className="overflow-x-auto rounded-lg border border-[var(--border-subtle)] bg-[var(--canvas)]">
+                  <table className="pm-table">
+                    <thead>
+                      <tr>
+                        <th>Ấn phẩm &amp; Năm</th>
+                        <th>Trạng thái</th>
+                        {matrixCols.methodology && <th>Phương pháp</th>}
+                        {matrixCols.dataset && <th>Bộ dữ liệu</th>}
+                        {matrixCols.gap && <th>Khoảng trống (Gap)</th>}
+                        {matrixCols.findings && <th>Kết quả chính</th>}
+                        <th className="text-right">Reader</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {visibleEntries.map((entry) => (
+                        <tr key={entry.id} onClick={() => openReader(entry)}>
+                          <td className="min-w-[200px]">
+                            <div className="font-medium text-xs text-[var(--text-primary)]">{entry.title}</div>
+                            <div className="font-technical text-[10.5px] text-[var(--text-secondary)]">
+                              {entry.authors[0] || "—"} · {entry.published_year ?? "n.d."}
+                            </div>
+                          </td>
+                          <td><StatusPill value={entry.reading_status} /></td>
+                          {matrixCols.methodology && <td className="text-xs text-[var(--text-secondary)]">{entry.methodology || "—"}</td>}
+                          {matrixCols.dataset && <td className="text-xs text-[var(--text-secondary)]">{entry.dataset_used || "—"}</td>}
+                          {matrixCols.gap && <td className="text-xs text-[var(--text-secondary)]">{entry.research_gap || "—"}</td>}
+                          {matrixCols.findings && <td className="text-xs text-[var(--text-secondary)]">{entry.key_findings || "—"}</td>}
+                          <td className="text-right" onClick={(ev) => ev.stopPropagation()}>
+                            <button type="button" className="pm-row-arrow" onClick={() => openReader(entry)}>
+                              Split →
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </section>
             ) : (
               <article className="m01-reader-sheet">
                 <div className="text-xs text-[var(--text-secondary)]">
@@ -580,6 +724,9 @@ export function LibraryPage() {
               <button type="button" data-active={layoutMode === "list"} onClick={() => setLayoutMode("list")}>
                 List
               </button>
+              <button type="button" data-active={layoutMode === "matrix"} onClick={() => setLayoutMode("matrix")}>
+                Matrix
+              </button>
             </div>
 
             <button type="button" className="pm-invite-btn" onClick={() => setAddOpen(true)}>
@@ -648,6 +795,116 @@ export function LibraryPage() {
                     </div>
                   </article>
                 ))}
+              </section>
+            ) : layoutMode === "matrix" ? (
+              <section className="space-y-3" aria-label="Literature Review Matrix (LIB.10–14)">
+                <div className="flex flex-wrap items-center justify-between gap-3 p-3 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-panel)]">
+                  <div className="flex flex-wrap items-center gap-3 text-xs">
+                    <span className="font-technical text-[11px] text-[var(--text-secondary)] uppercase">Cột Matrix:</span>
+                    {(
+                      [
+                        { key: "methodology", label: "Phương pháp" },
+                        { key: "dataset", label: "Dữ liệu" },
+                        { key: "gap", label: "Khoảng trống" },
+                        { key: "findings", label: "Kết quả chính" },
+                      ] as const
+                    ).map((col) => (
+                      <label key={col.key} className="inline-flex items-center gap-1.5 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={matrixCols[col.key]}
+                          onChange={(e) => setMatrixCols((prev) => ({ ...prev, [col.key]: e.target.checked }))}
+                        />
+                        <span>{col.label}</span>
+                      </label>
+                    ))}
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    <button
+                      type="button"
+                      className="ros-btn-ghost !py-1 !px-2.5 !text-[11px]"
+                      onClick={() => downloadText("library.bib", visibleEntries.map(buildBibtex).join("\n\n"))}
+                    >
+                      Xuất BibTeX
+                    </button>
+                    <button
+                      type="button"
+                      className="ros-btn-ghost !py-1 !px-2.5 !text-[11px]"
+                      onClick={() => downloadText("library.ris", visibleEntries.map(buildRis).join("\n"))}
+                    >
+                      Xuất RIS
+                    </button>
+                    <button
+                      type="button"
+                      className="ros-btn-ghost !py-1 !px-2.5 !text-[11px]"
+                      onClick={() => downloadText("citations-apa.txt", visibleEntries.map(buildApa).join("\n\n"))}
+                    >
+                      Xuất APA
+                    </button>
+                    <button
+                      type="button"
+                      className="ros-btn-ghost !py-1 !px-2.5 !text-[11px]"
+                      onClick={() => {
+                        const header = ["Title", "Authors", "Year", "Status", "Methodology", "Dataset", "Research Gap", "Key Findings"];
+                        const rows = visibleEntries.map((e) =>
+                          [
+                            e.title,
+                            e.authors.join("; "),
+                            String(e.published_year ?? ""),
+                            e.reading_status,
+                            e.methodology ?? "",
+                            e.dataset_used ?? "",
+                            e.research_gap ?? "",
+                            e.key_findings ?? "",
+                          ]
+                            .map((v) => `"${v.replace(/"/g, '""')}"`)
+                            .join(",")
+                        );
+                        downloadText("literature-matrix.csv", `\uFEFF${header.join(",")}\n${rows.join("\n")}`, "text/csv;charset=utf-8");
+                      }}
+                    >
+                      Xuất CSV
+                    </button>
+                  </div>
+                </div>
+
+                <div className="overflow-x-auto rounded-lg border border-[var(--border-subtle)] bg-[var(--canvas)]">
+                  <table className="pm-table">
+                    <thead>
+                      <tr>
+                        <th>Ấn phẩm &amp; Năm</th>
+                        <th>Trạng thái</th>
+                        {matrixCols.methodology && <th>Phương pháp</th>}
+                        {matrixCols.dataset && <th>Bộ dữ liệu</th>}
+                        {matrixCols.gap && <th>Khoảng trống (Gap)</th>}
+                        {matrixCols.findings && <th>Kết quả chính</th>}
+                        <th className="text-right">Reader</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {visibleEntries.map((entry) => (
+                        <tr key={entry.id} onClick={() => openReader(entry)}>
+                          <td className="min-w-[200px]">
+                            <div className="font-medium text-xs text-[var(--text-primary)]">{entry.title}</div>
+                            <div className="font-technical text-[10.5px] text-[var(--text-secondary)]">
+                              {entry.authors[0] || "—"} · {entry.published_year ?? "n.d."}
+                            </div>
+                          </td>
+                          <td><StatusPill value={entry.reading_status} /></td>
+                          {matrixCols.methodology && <td className="text-xs text-[var(--text-secondary)]">{entry.methodology || "—"}</td>}
+                          {matrixCols.dataset && <td className="text-xs text-[var(--text-secondary)]">{entry.dataset_used || "—"}</td>}
+                          {matrixCols.gap && <td className="text-xs text-[var(--text-secondary)]">{entry.research_gap || "—"}</td>}
+                          {matrixCols.findings && <td className="text-xs text-[var(--text-secondary)]">{entry.key_findings || "—"}</td>}
+                          <td className="text-right" onClick={(ev) => ev.stopPropagation()}>
+                            <button type="button" className="pm-row-arrow" onClick={() => openReader(entry)}>
+                              Split →
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
               </section>
             ) : (
               <table className="pm-table">
