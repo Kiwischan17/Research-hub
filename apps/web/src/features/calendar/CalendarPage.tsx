@@ -20,6 +20,71 @@ interface OrbitItem {
   eventRef?: CalendarEventItem;
 }
 
+type EventCardVariant = "compact" | "standard" | "expanded";
+
+function CalendarEventCard({
+  item,
+  variant,
+  selected,
+  onSelect,
+}: {
+  item: OrbitItem;
+  variant: EventCardVariant;
+  selected: boolean;
+  onSelect: (it: OrbitItem) => void;
+}) {
+  const timeLabel = new Date(item.startIso).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" });
+  const endLabel = item.endIso ? new Date(item.endIso).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" }) : null;
+  const kindLabel = item.kind === "meeting" ? "Cuộc họp" : item.kind === "deadline" ? "Hạn nộp" : "Cột mốc";
+
+  return (
+    <button
+      type="button"
+      className="m04-ev-card"
+      data-variant={variant}
+      data-kind={item.kind}
+      data-selected={selected}
+      aria-pressed={selected}
+      onClick={() => onSelect(item)}
+    >
+      {variant === "compact" ? (
+        <>
+          <span className="m04-ev-dot" aria-hidden="true" />
+          <span className="m04-ev-time">{timeLabel}</span>
+          <span className="m04-ev-title">{item.title}</span>
+        </>
+      ) : variant === "standard" ? (
+        <>
+          <div className="m04-ev-meta">
+            <span className="m04-ev-kind">
+              <span className="m04-ev-dot" aria-hidden="true" />
+              {kindLabel}
+            </span>
+            <span className="m04-ev-time">{endLabel ? `${timeLabel}–${endLabel}` : timeLabel}</span>
+          </div>
+          <div className="m04-ev-title">{item.title}</div>
+        </>
+      ) : (
+        <>
+          <div className="m04-ev-time-col">
+            <span className="m04-ev-time">{timeLabel}</span>
+            {endLabel ? <span className="m04-ev-time-end">→ {endLabel}</span> : null}
+          </div>
+          <div className="m04-ev-body">
+            <div className="m04-ev-meta">
+              <span className="m04-ev-kind">
+                <span className="m04-ev-dot" aria-hidden="true" />
+                {kindLabel}
+              </span>
+            </div>
+            <div className="m04-ev-title">{item.title}</div>
+          </div>
+        </>
+      )}
+    </button>
+  );
+}
+
 const WEEKDAYS_SHORT = ["T2", "T3", "T4", "T5", "T6", "T7", "CN"];
 const HOURS = [8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19];
 
@@ -604,19 +669,13 @@ export function CalendarPage() {
                           }}
                         >
                           {cellItems.map((it) => (
-                            <button
+                            <CalendarEventCard
                               key={it.id}
-                              type="button"
-                              data-kind={it.kind}
-                              data-selected={selectedItem?.id === it.id}
-                              className="m04-cal-ev"
-                              onClick={() => setSelectedItem(it)}
-                            >
-                              <span className="font-semibold truncate">{it.title}</span>
-                              <span className="font-technical text-[10px] opacity-80">
-                                {new Date(it.startIso).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" })}
-                              </span>
-                            </button>
+                              item={it}
+                              variant="standard"
+                              selected={selectedItem?.id === it.id}
+                              onSelect={setSelectedItem}
+                            />
                           ))}
                         </div>
                       );
@@ -644,26 +703,15 @@ export function CalendarPage() {
                   onAction={() => openCreateAt(anchorDate, 9)}
                 />
               ) : (
-                <div className="ros-hairline-list">
+                <div className="space-y-2.5 pt-1">
                   {dayItems.map((it) => (
-                    <button
+                    <CalendarEventCard
                       key={it.id}
-                      type="button"
-                      data-active={selectedItem?.id === it.id}
-                      onClick={() => setSelectedItem(it)}
-                      className="ros-hairline-row w-full text-left flex items-center justify-between gap-3 cursor-pointer"
-                    >
-                      <div className="min-w-0 flex items-center gap-2">
-                        <StatusPill
-                          value={it.kind === "meeting" ? "in_progress" : it.kind === "deadline" ? "urgent" : "done"}
-                          label={it.kind === "meeting" ? "Cuộc họp" : it.kind === "deadline" ? "Hạn nộp" : "Cột mốc"}
-                        />
-                        <strong className="text-sm truncate">{it.title}</strong>
-                      </div>
-                      <span className="font-technical text-xs text-[var(--text-secondary)] shrink-0">
-                        {new Date(it.startIso).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" })}
-                      </span>
-                    </button>
+                      item={it}
+                      variant="expanded"
+                      selected={selectedItem?.id === it.id}
+                      onSelect={setSelectedItem}
+                    />
                   ))}
                 </div>
               )}
@@ -689,15 +737,13 @@ export function CalendarPage() {
                       <span className="m04-month-num" data-today={d.isToday}>{d.dayNum}</span>
                       <div className="space-y-1">
                         {list.slice(0, 3).map((it) => (
-                          <button
+                          <CalendarEventCard
                             key={it.id}
-                            type="button"
-                            data-kind={it.kind}
-                            className="m04-cal-ev w-full !py-0.5 !px-1.5 !text-[10.5px]"
-                            onClick={() => setSelectedItem(it)}
-                          >
-                            <span className="truncate">{it.title}</span>
-                          </button>
+                            item={it}
+                            variant="compact"
+                            selected={selectedItem?.id === it.id}
+                            onSelect={setSelectedItem}
+                          />
                         ))}
                         {list.length > 3 && (
                           <span className="font-technical text-[10px] text-[var(--text-secondary)]">+{list.length - 3} mục</span>
