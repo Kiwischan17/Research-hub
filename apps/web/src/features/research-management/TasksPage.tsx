@@ -1166,7 +1166,7 @@ export function TasksPage() {
             </tbody>
           </table>
 
-          {!responsibility.isReadOnly && (
+          {responsibility.hasResearchWork && (
             <form
               onSubmit={(e) => {
                 e.preventDefault();
@@ -1193,13 +1193,17 @@ export function TasksPage() {
         </section>
       )}
 
-      {/* 3A — TASK WORKSPACE DRAWER */}
+      {/* 3A — TASK WORKSPACE DRAWER (Adapted to Responsibility) */}
       <SlideDrawer
         open={Boolean(selectedTask)}
         onClose={() => setSelectedTask(null)}
-        eyebrow="Chi tiết công việc"
+        eyebrow={responsibility.canSupervise && !responsibility.hasResearchWork ? "Rà soát nhiệm vụ" : "Chi tiết công việc"}
         title={selectedTask?.title ?? ""}
-        description="Cập nhật trạng thái, các bước thực hiện và tài nguyên liên quan."
+        description={
+          responsibility.canSupervise && !responsibility.hasResearchWork
+            ? "Thông tin ngữ cảnh nhiệm vụ và tài nguyên đã chia sẻ với GVHD."
+            : "Cập nhật trạng thái, các bước thực hiện và tài nguyên liên quan."
+        }
       >
         {selectedTask && (
           <div className="space-y-4 text-xs">
@@ -1220,61 +1224,107 @@ export function TasksPage() {
               <div><span className="text-[var(--text-secondary)] block">Hạn nộp</span><strong>{selectedTask.due_at ? new Date(selectedTask.due_at).toLocaleDateString("vi-VN") : "—"}</strong></div>
               <div><span className="text-[var(--text-secondary)] block">Cột mốc</span><strong>{selectedTask.milestone_id ? milestoneMap.get(selectedTask.milestone_id) ?? "—" : "—"}</strong></div>
               <div>
-                <span className="text-[var(--text-secondary)] block">Cập nhật trạng thái</span>
-                <select
-                  value={selectedTask.status}
-                  onChange={(e) => updateStatusMut.mutate({ taskId: selectedTask.id, status: e.target.value as TaskItem["status"] })}
-                  className="ros-input !py-1 !text-xs mt-1"
-                >
-                  {BOARD_STATUSES.map((s) => <option key={s.key} value={s.key}>{s.label}</option>)}
-                  <option value="blocked">Blocked</option>
-                </select>
+                <span className="text-[var(--text-secondary)] block">Trạng thái</span>
+                {responsibility.hasResearchWork ? (
+                  <select
+                    aria-label="Cập nhật trạng thái"
+                    value={selectedTask.status}
+                    onChange={(e) => updateStatusMut.mutate({ taskId: selectedTask.id, status: e.target.value as TaskItem["status"] })}
+                    className="ros-input !py-1 !text-xs mt-1"
+                  >
+                    {BOARD_STATUSES.map((s) => <option key={s.key} value={s.key}>{s.label}</option>)}
+                    <option value="blocked">Blocked</option>
+                  </select>
+                ) : (
+                  <div className="mt-1"><StatusPill value={selectedTask.status} /></div>
+                )}
               </div>
             </div>
 
-            <div className="space-y-2 border-t border-[var(--border-subtle)] pt-3">
-              <strong className="block">Các bước thực hiện</strong>
-              <div className="space-y-1.5">
-                {(checklists.data ?? []).map((item) => (
-                  <label key={item.id} className="flex items-center gap-2 text-xs cursor-pointer">
+            {responsibility.hasResearchWork ? (
+              <>
+                <div className="space-y-2 border-t border-[var(--border-subtle)] pt-3">
+                  <strong className="block">Các bước thực hiện</strong>
+                  <div className="space-y-1.5">
+                    {(checklists.data ?? []).map((item) => (
+                      <label key={item.id} className="flex items-center gap-2 text-xs cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={item.is_done}
+                          onChange={(e) => toggleChecklistMut.mutate({ itemId: item.id, is_done: e.target.checked })}
+                        />
+                        <span className={item.is_done ? "line-through text-[var(--text-muted)]" : ""}>{item.label}</span>
+                      </label>
+                    ))}
+                  </div>
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      if (newCheckLabel.trim()) addChecklistMut.mutate();
+                    }}
+                    className="flex gap-2 pt-1"
+                  >
                     <input
-                      type="checkbox"
-                      checked={item.is_done}
-                      onChange={(e) => toggleChecklistMut.mutate({ itemId: item.id, is_done: e.target.checked })}
+                      value={newCheckLabel}
+                      onChange={(e) => setNewCheckLabel(e.target.value)}
+                      placeholder="Thêm bước kiểm tra…"
+                      className="ros-input flex-1 !py-1 !text-xs"
                     />
-                    <span className={item.is_done ? "line-through text-[var(--text-muted)]" : ""}>{item.label}</span>
-                  </label>
-                ))}
-              </div>
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  if (newCheckLabel.trim()) addChecklistMut.mutate();
-                }}
-                className="flex gap-2 pt-1"
-              >
-                <input
-                  value={newCheckLabel}
-                  onChange={(e) => setNewCheckLabel(e.target.value)}
-                  placeholder="Thêm bước kiểm tra…"
-                  className="ros-input flex-1 !py-1 !text-xs"
-                />
-                <button type="submit" disabled={addChecklistMut.isPending} className="ros-btn-ghost !py-1 !px-2.5 !text-xs">
-                  + Thêm
-                </button>
-              </form>
-            </div>
+                    <button type="submit" disabled={addChecklistMut.isPending} className="ros-btn-ghost !py-1 !px-2.5 !text-xs">
+                      + Thêm
+                    </button>
+                  </form>
+                </div>
 
-            <div className="space-y-1.5">
-              <strong className="block">Tài nguyên của đề tài</strong>
-              <p className="text-[var(--text-secondary)] m-0">
-                M01: {(library.data ?? []).length} bài báo · M02: {(resources.data ?? []).length} tài nguyên được phép truy cập.
-              </p>
-              <div className="flex gap-2 pt-1">
-                <button type="button" className="ros-btn-ghost !text-xs" onClick={() => navigate(projectId ? `/library?project=${encodeURIComponent(projectId)}` : "/library")}>Mở thư viện</button>
-                <button type="button" className="ros-btn-ghost !text-xs" onClick={() => navigate(`/workspace?project=${encodeURIComponent(projectId)}`)}>Mở tài nguyên</button>
+                <div className="space-y-1.5">
+                  <strong className="block">Tài nguyên của đề tài</strong>
+                  <p className="text-[var(--text-secondary)] m-0">
+                    M01: {(library.data ?? []).length} bài báo · M02: {(resources.data ?? []).length} tài nguyên được phép truy cập.
+                  </p>
+                  <div className="flex gap-2 pt-1">
+                    <button type="button" className="ros-btn-ghost !text-xs" onClick={() => navigate(projectId ? `/library?project=${encodeURIComponent(projectId)}` : "/library")}>Mở thư viện</button>
+                    <button type="button" className="ros-btn-ghost !text-xs" onClick={() => navigate(`/workspace?project=${encodeURIComponent(projectId)}`)}>Mở tài nguyên</button>
+                  </div>
+                </div>
+              </>
+            ) : (
+              <div className="space-y-3 border-t border-[var(--border-subtle)] pt-3">
+                <div className="p-3 rounded-lg bg-[var(--surface-panel)] border border-[var(--border-subtle)] space-y-1.5">
+                  <strong className="block text-[var(--text-primary)]">Ngữ cảnh hướng dẫn chuyên môn</strong>
+                  <p className="text-[var(--text-secondary)] m-0 leading-relaxed">
+                    Nhiệm vụ này chưa gắn trực tiếp mã yêu cầu hướng dẫn riêng. Để xem câu hỏi khoa học, phương án cân nhắc và gửi ý kiến hướng dẫn, hãy mở mục Hướng dẫn &amp; phản biện của đề tài.
+                  </p>
+                  <p className="text-[11px] text-[var(--text-secondary)] m-0">
+                    Lưu ý: Gửi ý kiến hướng dẫn không tự động đánh dấu hoàn thành nhiệm vụ của sinh viên.
+                  </p>
+                </div>
+                <div className="space-y-1.5">
+                  <strong className="block">Tài nguyên đã chia sẻ với GVHD</strong>
+                  <p className="text-[var(--text-secondary)] m-0">
+                    {(resources.data ?? []).filter((r) => r.share_scope === "shared_with_supervisor").length} tài nguyên được chia sẻ · {(library.data ?? []).length} tài liệu đề tài.
+                  </p>
+                </div>
+                <div className="flex flex-wrap gap-2 pt-1">
+                  <button
+                    type="button"
+                    className="ros-btn-primary !text-xs"
+                    onClick={() => {
+                      setSelectedTask(null);
+                      navigate(`/workspace?project=${encodeURIComponent(projectId)}&room=guidance`);
+                    }}
+                  >
+                    Mở Hướng dẫn &amp; phản biện
+                  </button>
+                  <button
+                    type="button"
+                    className="ros-btn-ghost !text-xs"
+                    onClick={() => navigate(projectId ? `/library?project=${encodeURIComponent(projectId)}` : "/library")}
+                  >
+                    Thư viện đề tài
+                  </button>
+                </div>
               </div>
-            </div>
+            )}
           </div>
         )}
       </SlideDrawer>

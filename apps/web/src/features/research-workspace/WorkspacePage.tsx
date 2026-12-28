@@ -75,6 +75,8 @@ export function WorkspacePage() {
 
   const [selectedIssue, setSelectedIssue] = useState<ResearchIssueItem | null>(null);
   const [selectedReview, setSelectedReview] = useState<ReviewRequestItem | null>(null);
+  const [guidanceTab, setGuidanceTab] = useState<"request" | "resources" | "history">("request");
+  const [guidanceOutcome, setGuidanceOutcome] = useState<"guided" | "needs_info" | "discuss">("guided");
   const [reviewNote, setReviewNote] = useState("");
   const [guidanceComment, setGuidanceComment] = useState("");
   const [guidanceNotice, setGuidanceNotice] = useState<string | null>(null);
@@ -95,7 +97,10 @@ export function WorkspacePage() {
     setSelectedIssue(null);
     setSelectedReview(null);
     setGuidanceNotice(null);
-    if (activeProject.my_role === "supervisor") {
+    const reqRoom = new URLSearchParams(window.location.search).get("room");
+    if (reqRoom === "guidance") {
+      setRoom("guidance");
+    } else if (activeProject.my_role === "supervisor") {
       setRoom("overview");
     } else {
       setRoom("studio");
@@ -225,13 +230,19 @@ export function WorkspacePage() {
   });
 
   const addIssueCommentMut = useMutation({
-    mutationFn: () =>
-      researchApi.createComment(projectId, "issue", selectedIssue!.id, {
-        body: guidanceComment.trim(),
-      }),
+    mutationFn: () => {
+      const outcomeLabel = {
+        guided: "[Đã đưa ra hướng dẫn]",
+        needs_info: "[Cần bổ sung thông tin]",
+        discuss: "[Cần trao đổi thêm]",
+      }[guidanceOutcome];
+      return researchApi.createComment(projectId, "issue", selectedIssue!.id, {
+        body: `${outcomeLabel} ${guidanceComment.trim()}`,
+      });
+    },
     onSuccess: () => {
       setGuidanceComment("");
-      setGuidanceNotice("Đã gửi phản hồi hướng dẫn.");
+      setGuidanceNotice("Đã gửi ý kiến hướng dẫn chuyên môn (nhiệm vụ sinh viên không tự động đánh dấu hoàn thành).");
       queryClient.invalidateQueries({ queryKey: ["comments", projectId, "issue", selectedIssue?.id] });
     },
   });
@@ -958,49 +969,154 @@ export function WorkspacePage() {
                   </div>
                 ) : selectedIssue ? (
                   <div className="space-y-4">
-                    <div className="space-y-1 pb-3 border-b border-[var(--border-subtle)]">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs font-medium text-[var(--action-primary)]">{selectedIssue.code}</span>
+                    <div className="space-y-2 pb-3 border-b border-[var(--border-subtle)]">
+                      <div className="flex items-center justify-between gap-2 text-xs text-[var(--text-secondary)]">
+                        <span>Hướng dẫn &amp; phản biện / Chi tiết</span>
                         <StatusPill value={selectedIssue.status} />
                       </div>
                       <h2 className="text-lg font-semibold m-0">{selectedIssue.title}</h2>
-                      {selectedIssue.research_question && (
-                        <p className="text-xs text-[var(--text-secondary)] m-0 pt-1">{selectedIssue.research_question}</p>
-                      )}
+                      <p className="text-xs text-[var(--text-secondary)] m-0">
+                        {selectedIssue.code} · {activeProject?.title}
+                      </p>
+
+                      <div className="flex items-center gap-5 pt-2 border-t border-[var(--border-subtle)]" role="tablist">
+                        {(
+                          [
+                            { id: "request", label: "Yêu cầu hướng dẫn" },
+                            { id: "resources", label: "Tài liệu liên quan" },
+                            { id: "history", label: "Lịch sử trao đổi" },
+                          ] as const
+                        ).map((t) => (
+                          <button
+                            key={t.id}
+                            type="button"
+                            role="tab"
+                            aria-selected={guidanceTab === t.id}
+                            onClick={() => setGuidanceTab(t.id)}
+                            className={`pb-2 text-xs font-medium border-0 border-b-2 bg-transparent cursor-pointer transition-colors ${
+                              guidanceTab === t.id
+                                ? "border-[var(--action-primary)] text-[var(--text-primary)] font-semibold"
+                                : "border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                            }`}
+                          >
+                            {t.label}
+                          </button>
+                        ))}
+                      </div>
                     </div>
 
-                    <div className="space-y-2.5">
-                      <div className="text-xs font-semibold text-[var(--text-secondary)]">Trao đổi hướng dẫn</div>
-                      {(issueComments.data ?? []).length === 0 ? (
-                        <p className="m02-sup-empty">Chưa có phản hồi nào trong luồng này.</p>
-                      ) : (
-                        (issueComments.data ?? []).map((c) => (
-                          <div key={c.id} className="m02-thread-item">
-                            <strong>{c.author_name}</strong>
-                            <p>{c.body}</p>
+                    {guidanceTab === "request" && (
+                      <div className="space-y-4">
+                        <div className="space-y-1">
+                          <h3 className="text-xs font-semibold text-[var(--text-primary)] m-0">Vấn đề cần hướng dẫn</h3>
+                          <p className="text-xs text-[var(--text-secondary)] m-0 leading-relaxed">
+                            {selectedIssue.context || "Nhóm chưa bổ sung mô tả bối cảnh chi tiết cho vấn đề này."}
+                          </p>
+                        </div>
+
+                        <div className="space-y-1.5">
+                          <h3 className="text-xs font-semibold text-[var(--text-primary)] m-0">Các phương án đang cân nhắc</h3>
+                          {selectedIssue.options_considered.length === 0 ? (
+                            <p className="text-xs text-[var(--text-secondary)] m-0">Chưa liệt kê phương án so sánh.</p>
+                          ) : (
+                            <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-panel)] divide-y divide-[var(--border-subtle)]">
+                              {selectedIssue.options_considered.map((opt, idx) => (
+                                <div key={idx} className="px-3.5 py-2.5 text-xs">
+                                  <strong className="block text-[var(--text-primary)]">
+                                    {String(idx + 1).padStart(2, "0")} — {opt}
+                                  </strong>
+                                </div>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+
+                        <div className="space-y-1 pb-3 border-b border-[var(--border-subtle)]">
+                          <h3 className="text-xs font-semibold text-[var(--text-primary)] m-0">Câu hỏi dành cho GVHD</h3>
+                          <p className="text-xs text-[var(--text-secondary)] m-0 leading-relaxed">
+                            {selectedIssue.research_question || "Chưa ghi nhận câu hỏi cụ thể."}
+                          </p>
+                        </div>
+
+                        <form
+                          onSubmit={(e) => {
+                            e.preventDefault();
+                            if (guidanceComment.trim()) addIssueCommentMut.mutate();
+                          }}
+                          className="space-y-3"
+                        >
+                          <h3 className="text-xs font-semibold text-[var(--text-primary)] m-0">Ý kiến hướng dẫn</h3>
+                          <textarea
+                            rows={3}
+                            placeholder="Nhập nhận xét, hướng xử lý hoặc yêu cầu bổ sung..."
+                            value={guidanceComment}
+                            onChange={(e) => setGuidanceComment(e.target.value)}
+                            className="m01-notes-textarea"
+                          />
+                          <div className="space-y-1.5 text-xs">
+                            {(
+                              [
+                                { id: "guided", label: "Đã đưa ra hướng dẫn" },
+                                { id: "needs_info", label: "Cần bổ sung thông tin" },
+                                { id: "discuss", label: "Cần trao đổi thêm" },
+                              ] as const
+                            ).map((o) => (
+                              <label key={o.id} className="flex items-center gap-2 cursor-pointer text-[var(--text-primary)]">
+                                <input
+                                  type="radio"
+                                  name="guidance-outcome"
+                                  checked={guidanceOutcome === o.id}
+                                  onChange={() => setGuidanceOutcome(o.id)}
+                                />
+                                <span>{o.label}</span>
+                              </label>
+                            ))}
                           </div>
-                        ))
-                      )}
-                    </div>
+                          <button type="submit" disabled={addIssueCommentMut.isPending} className="ros-btn-primary">
+                            {addIssueCommentMut.isPending ? "Đang gửi…" : "Gửi ý kiến hướng dẫn"}
+                          </button>
+                        </form>
+                      </div>
+                    )}
 
-                    <form
-                      onSubmit={(e) => {
-                        e.preventDefault();
-                        if (guidanceComment.trim()) addIssueCommentMut.mutate();
-                      }}
-                      className="space-y-2 pt-2 border-t border-[var(--border-subtle)]"
-                    >
-                      <textarea
-                        rows={3}
-                        placeholder="Nhập phản hồi hoặc gợi ý hướng xử lý cho nhóm..."
-                        value={guidanceComment}
-                        onChange={(e) => setGuidanceComment(e.target.value)}
-                        className="m01-notes-textarea"
-                      />
-                      <button type="submit" disabled={addIssueCommentMut.isPending} className="ros-btn-primary">
-                        {addIssueCommentMut.isPending ? "Đang gửi…" : "Gửi phản hồi"}
-                      </button>
-                    </form>
+                    {guidanceTab === "resources" && (
+                      <div className="space-y-2">
+                        {authorizedResources.length === 0 ? (
+                          <p className="m02-sup-empty">Chưa có tài liệu nào được chia sẻ trong phạm vi này.</p>
+                        ) : (
+                          authorizedResources.map((res) => (
+                            <button
+                              key={res.id}
+                              type="button"
+                              className="m02-res-row w-full text-left cursor-pointer"
+                              onClick={() => {
+                                setSelectedResource(res);
+                                setPanelOpen(true);
+                                setInspTab("inspector");
+                              }}
+                            >
+                              <span className="truncate font-medium">{res.title}</span>
+                              <span className="m02-scope-pill">{res.resource_type}</span>
+                            </button>
+                          ))
+                        )}
+                      </div>
+                    )}
+
+                    {guidanceTab === "history" && (
+                      <div className="space-y-2.5">
+                        {(issueComments.data ?? []).length === 0 ? (
+                          <p className="m02-sup-empty">Chưa có trao đổi nào trong luồng này.</p>
+                        ) : (
+                          (issueComments.data ?? []).map((c) => (
+                            <div key={c.id} className="m02-thread-item">
+                              <strong>{c.author_name}</strong>
+                              <p>{c.body}</p>
+                            </div>
+                          ))
+                        )}
+                      </div>
+                    )}
                   </div>
                 ) : (
                   <p className="m02-sup-empty">Chọn một yêu cầu phản biện hoặc vấn đề ở danh sách bên trái để xem chi tiết và phản hồi.</p>
