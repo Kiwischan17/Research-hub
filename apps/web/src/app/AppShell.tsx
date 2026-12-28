@@ -2,7 +2,14 @@ import { FormEvent, useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { SearchHit, researchApi } from "../shared/api/client";
-import { isSandboxEnabled, resetSandboxData, setSandboxEnabled } from "../shared/api/localSandbox";
+import {
+  SANDBOX_PERSONAS,
+  getSandboxPersonaId,
+  isSandboxEnabled,
+  resetSandboxData,
+  setSandboxEnabled,
+  setSandboxPersonaId,
+} from "../shared/api/localSandbox";
 import { supabase } from "../shared/api/supabase";
 import { SettingsModal, SettingsTab } from "../shared/ui/SettingsModal";
 import { MaterialIcon, MaterialIconName } from "../shared/ui/MaterialIcon";
@@ -46,6 +53,7 @@ export function AppShell() {
     setSettingsOpen(true);
   };
   const [sandbox, setSandbox] = useState<boolean>(() => isSandboxEnabled());
+  const [sandboxPersonaId, setSandboxPersonaState] = useState<string>(() => getSandboxPersonaId());
   const request=useRef(0), dialog=useRef<HTMLDialogElement>(null), input=useRef<HTMLInputElement>(null), trigger=useRef<HTMLButtonElement>(null);
   const health=useQuery({queryKey:["api-health", sandbox],queryFn:researchApi.health,retry:false});
   const me=useQuery({queryKey:["me", sandbox],queryFn:researchApi.getMe,enabled:Boolean(email) || sandbox,retry:false});
@@ -56,6 +64,11 @@ export function AppShell() {
   function toggleSandbox(next: boolean) {
     setSandboxEnabled(next);
     setSandbox(next);
+    queryClient.clear();
+  }
+  function switchSandboxPersona(nextId: string) {
+    setSandboxPersonaId(nextId);
+    setSandboxPersonaState(nextId);
     queryClient.clear();
   }
   useEffect(()=>{
@@ -247,7 +260,22 @@ export function AppShell() {
           <span>
             <strong>Chế độ dùng thử:</strong> Dữ liệu chỉ lưu trên trình duyệt, không ghi vào hệ thống thật.
           </span>
-          <span className="flex items-center gap-2">
+          <span className="flex flex-wrap items-center gap-2">
+            <label className="inline-flex items-center gap-1.5 text-[11px] font-semibold">
+              <span>Tài khoản thử:</span>
+              <select
+                aria-label="Chọn tài khoản thử nghiệm trong chế độ Lưu tạm"
+                value={sandboxPersonaId}
+                onChange={(e) => switchSandboxPersona(e.target.value)}
+                className="rounded border border-[#151525]/30 bg-white/85 px-2 py-0.5 text-[11px] font-medium text-[#151525]"
+              >
+                {SANDBOX_PERSONAS.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.label}
+                  </option>
+                ))}
+              </select>
+            </label>
             <button
               type="button"
               onClick={() => {

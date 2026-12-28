@@ -2,7 +2,31 @@
 // Strictly separated from real production API calls; clearly labeled in the UI.
 
 const SANDBOX_FLAG_KEY = "ros-local-sandbox-enabled";
-const SANDBOX_DATA_KEY = "ros-local-sandbox-data-v1";
+const SANDBOX_DATA_KEY = "ros-local-sandbox-data-v2";
+const SANDBOX_PERSONA_KEY = "ros-local-sandbox-persona-v1";
+
+export const SANDBOX_PERSONAS = [
+  { id: "user-local-01", email: "researcher@local.preview", full_name: "Minh Anh", label: "Minh Anh (Đa vai trò: Chủ nhóm · Lead · Member · GVHD)" },
+  { id: "user-local-02", email: "gvhd@local.preview", full_name: "PGS.TS Hoàng Nam", label: "PGS.TS Hoàng Nam (Giảng viên hướng dẫn)" },
+  { id: "user-local-03", email: "lanhuong@local.preview", full_name: "Lan Hương", label: "Lan Hương (Member Retail · Lead Climate/UX)" },
+  { id: "user-local-04", email: "quocbao@local.preview", full_name: "Quốc Bảo", label: "Quốc Bảo (Chỉ đọc Retail · Member/Lead Cloud)" },
+] as const;
+
+export function getSandboxPersonaId(): string {
+  try {
+    return localStorage.getItem(SANDBOX_PERSONA_KEY) || "user-local-01";
+  } catch {
+    return "user-local-01";
+  }
+}
+
+export function setSandboxPersonaId(id: string): void {
+  try {
+    localStorage.setItem(SANDBOX_PERSONA_KEY, id);
+  } catch {
+    // ignore
+  }
+}
 
 export function isSandboxEnabled(): boolean {
   try {
@@ -36,74 +60,162 @@ function nowIso(offsetDays = 0): string {
 }
 
 function seedState() {
-  const wsId = "ws-local-01";
+  const ws1 = "ws-local-01";
+  const ws2 = "ws-local-02";
+  const ws3 = "ws-local-03";
   const p1 = "proj-local-01";
   const p2 = "proj-local-02";
   const p3 = "proj-local-03";
-  const u1 = "user-local-01";
-  const u2 = "user-local-02";
-  const u3 = "user-local-03";
+  const p4 = "proj-local-04";
+  const p5 = "proj-local-05";
+  const p6 = "proj-local-06";
+  const p7 = "proj-local-07";
+  const p8 = "proj-local-08";
+  const p9 = "proj-local-09";
+  const p10 = "proj-local-10";
+
+  const u1 = "user-local-01"; // Minh Anh
+  const u2 = "user-local-02"; // PGS.TS Hoàng Nam (GVHD)
+  const u3 = "user-local-03"; // Lan Hương
+  const u4 = "user-local-04"; // Quốc Bảo
+  const u5 = "user-local-05"; // Thảo Vy
+  const u6 = "user-local-06"; // Đức Mạnh
+
+  const U = {
+    [u1]: { user_id: u1, email: "researcher@local.preview", full_name: "Minh Anh" },
+    [u2]: { user_id: u2, email: "gvhd@local.preview", full_name: "PGS.TS Hoàng Nam" },
+    [u3]: { user_id: u3, email: "lanhuong@local.preview", full_name: "Lan Hương" },
+    [u4]: { user_id: u4, email: "quocbao@local.preview", full_name: "Quốc Bảo" },
+    [u5]: { user_id: u5, email: "thaovy@local.preview", full_name: "Thảo Vy" },
+    [u6]: { user_id: u6, email: "ducmanh@local.preview", full_name: "Đức Mạnh" },
+  };
+  const m = (uid: string, role: string) => ({ ...U[uid as keyof typeof U], role });
+
   const ms1 = "ms-local-01";
+  const ms2 = "ms-local-02";
+  const ms3 = "ms-local-03";
   const t1 = "task-local-01";
   const ev1 = "ev-local-01";
+
+  const makeTasksForProject = (pid: string, leadId: string, memIds: string[], prefix: string, msId: string | null) => [
+    {
+      id: `${pid}-t1`,
+      project_id: pid,
+      milestone_id: msId,
+      title: `[${prefix}] Chuẩn hóa tập dữ liệu & pipeline thực nghiệm`,
+      description: "Kiểm tra phân phối dữ liệu đầu vào và xử lý ngoại lệ.",
+      status: "in_progress",
+      priority: "high",
+      size: "L",
+      assignee_id: memIds[0] ?? leadId,
+      start_at: nowIso(-1),
+      due_at: nowIso(2),
+      is_overdue: false,
+    },
+    {
+      id: `${pid}-t2`,
+      project_id: pid,
+      milestone_id: msId,
+      title: `[${prefix}] Tổng hợp tài liệu liên quan & baseline`,
+      description: "Cập nhật các bài báo mới nhất vào bảng tổng hợp.",
+      status: "todo",
+      priority: "medium",
+      size: "M",
+      assignee_id: memIds[1] ?? leadId,
+      due_at: nowIso(3),
+      is_overdue: false,
+    },
+    {
+      id: `${pid}-t3`,
+      project_id: pid,
+      milestone_id: msId,
+      title: `[${prefix}] Kiểm định kết quả & bảng Ablation`,
+      description: "So sánh chỉ số với mô hình đối chứng để gửi phản biện.",
+      status: "in_review",
+      priority: "urgent",
+      size: "M",
+      assignee_id: leadId,
+      due_at: nowIso(1),
+      is_overdue: false,
+    },
+    {
+      id: `${pid}-t4`,
+      project_id: pid,
+      milestone_id: null,
+      title: `[${prefix}] Viết phần phương pháp & biểu đồ minh họa`,
+      description: "Trình bày sơ đồ kiến trúc và công thức chính.",
+      status: "done",
+      priority: "low",
+      size: "S",
+      assignee_id: memIds[2] ?? leadId,
+      due_at: nowIso(-2),
+      is_overdue: false,
+    },
+  ];
 
   return {
     me: {
       id: u1,
       email: "researcher@local.preview",
-      full_name: "Minh Anh (Lưu tạm)",
+      full_name: "Minh Anh",
       avatar_url: null,
       is_system_admin: false,
     },
     workspaces: [
       {
-        id: wsId,
+        id: ws1,
         name: "AI & Quantitative Lab",
         slug: "ai-quant-lab",
-        description: "Nhóm nghiên cứu thử nghiệm cục bộ (Lưu tạm)",
+        description: "Nhóm nghiên cứu Trí tuệ nhân tạo & Định lượng",
         my_role: "owner",
       },
-    ],
-    projects: [
       {
-        id: p1,
-        workspace_id: wsId,
-        title: "Dự báo Rủi ro Chuỗi Cung ứng Retail",
-        slug: "retail-risk-2026",
-        description: "Mô hình đồ thị kết hợp chuỗi thời gian cho bán lẻ đa kênh.",
-        status: "active",
-        my_role: "lead",
+        id: ws2,
+        name: "Systems & Cloud Research",
+        slug: "systems-cloud-lab",
+        description: "Nhóm nghiên cứu Hệ thống phân tán & Tối ưu suy luận",
+        my_role: "admin",
       },
       {
-        id: p2,
-        workspace_id: null,
-        title: "Tổng quan Phương pháp RAG Học thuật",
-        slug: "rag-survey",
-        description: "Đề tài độc lập tổng hợp phương pháp trích xuất tri thức.",
-        status: "active",
-        my_role: "lead",
-      },
-      {
-        id: p3,
-        workspace_id: wsId,
-        title: "Mô hình Khí hậu & Chuỗi cung ứng (Climate)",
-        slug: "climate-supply-2026",
-        description: "Đánh giá tác động biến đổi khí hậu lên tuyến vận tải biển.",
-        status: "active",
+        id: ws3,
+        name: "Human-Centered Computing",
+        slug: "hcc-research-lab",
+        description: "Nhóm nghiên cứu Tương tác người-máy & Tiếp cận số",
         my_role: "member",
       },
     ],
+    workspaceMembers: {
+      [ws1]: [m(u1, "owner"), m(u2, "member"), m(u3, "admin"), m(u4, "member"), m(u5, "member")],
+      [ws2]: [m(u6, "owner"), m(u1, "admin"), m(u4, "member"), m(u3, "member"), m(u2, "member")],
+      [ws3]: [m(u3, "owner"), m(u5, "admin"), m(u1, "member"), m(u2, "member"), m(u6, "member")],
+    } as Record<string, Array<{ user_id: string; email: string; full_name: string; role: string }>>,
+    projects: [
+      // Nhóm 1 (3 đề tài)
+      { id: p1, workspace_id: ws1, title: "Dự báo Rủi ro Chuỗi Cung ứng Retail", slug: "retail-risk-2026", description: "Mô hình đồ thị kết hợp chuỗi thời gian cho bán lẻ đa kênh.", status: "active", my_role: "lead" },
+      { id: p3, workspace_id: ws1, title: "Mô hình Khí hậu & Chuỗi cung ứng (Climate)", slug: "climate-supply-2026", description: "Đánh giá tác động biến đổi khí hậu lên tuyến vận tải biển.", status: "active", my_role: "member" },
+      { id: p4, workspace_id: ws1, title: "Phân tích Hồ sơ Y khoa (Healthcare NLP)", slug: "healthcare-nlp-2026", description: "Trích xuất thực thể lâm sàng tiếng Việt đa tầng.", status: "active", my_role: "supervisor" },
+      // Nhóm 2 (3 đề tài)
+      { id: p5, workspace_id: ws2, title: "Tối ưu Suy luận Mô hình Biên (Edge Inference)", slug: "edge-inference-2026", description: "Lượng tử hóa 4-bit và lập lịch tác vụ trên thiết bị nhúng.", status: "active", my_role: "lead" },
+      { id: p6, workspace_id: ws2, title: "Bộ nhớ đệm Phân tán cho Vector Search", slug: "dist-vector-cache", description: "Giảm độ trễ truy vấn HNSW trên cụm nhiều node.", status: "active", my_role: "member" },
+      { id: p7, workspace_id: ws2, title: "Điều phối GPU Đa người dùng (GPU Scheduler)", slug: "gpu-scheduler-2026", description: "Chia sẻ tài nguyên GPU công bằng cho nhóm nghiên cứu.", status: "active", my_role: "viewer" },
+      // Nhóm 3 (3 đề tài)
+      { id: p8, workspace_id: ws3, title: "Trải nghiệm Nghiên cứu Học thuật (Academic UX)", slug: "academic-ux-2026", description: "Thiết kế không gian tri thức thích ứng theo trách nhiệm.", status: "active", my_role: "member" },
+      { id: p9, workspace_id: ws3, title: "Kiểm định Tiếp cận WCAG cho Hệ thống Tri thức", slug: "wcag-audit-2026", description: "Đo lường khả năng truy cập bàn phím và độ tương phản.", status: "active", my_role: "supervisor" },
+      { id: p10, workspace_id: ws3, title: "Đồ thị Trích dẫn Khoa học (Citation Graph)", slug: "citation-graph-2026", description: "Trực quan hóa mạng lưới tri thức liên ngành.", status: "active", my_role: "viewer" },
+      // Đề tài độc lập
+      { id: p2, workspace_id: null, title: "Tổng quan Phương pháp RAG Học thuật", slug: "rag-survey", description: "Đề tài độc lập tổng hợp phương pháp trích xuất tri thức.", status: "active", my_role: "lead" },
+    ],
     members: {
-      [p1]: [
-        { user_id: u1, email: "researcher@local.preview", full_name: "Minh Anh", role: "lead" },
-        { user_id: u2, email: "gvhd@local.preview", full_name: "PGS.TS Hoàng Nam", role: "supervisor" },
-      ],
-      [p2]: [{ user_id: u1, email: "researcher@local.preview", full_name: "Minh Anh", role: "lead" }],
-      [p3]: [
-        { user_id: u3, email: "lanhuong@local.preview", full_name: "Lan Hương", role: "lead" },
-        { user_id: u1, email: "researcher@local.preview", full_name: "Minh Anh", role: "member" },
-        { user_id: u2, email: "gvhd@local.preview", full_name: "PGS.TS Hoàng Nam", role: "supervisor" },
-      ],
+      [p1]: [m(u1, "lead"), m(u2, "supervisor"), m(u3, "member"), m(u5, "member"), m(u4, "viewer")],
+      [p3]: [m(u3, "lead"), m(u1, "member"), m(u2, "supervisor"), m(u6, "member"), m(u4, "viewer")],
+      [p4]: [m(u5, "lead"), m(u1, "supervisor"), m(u3, "member"), m(u6, "member"), m(u4, "viewer")],
+      [p5]: [m(u1, "lead"), m(u6, "member"), m(u4, "member"), m(u5, "member"), m(u2, "supervisor")],
+      [p6]: [m(u6, "lead"), m(u1, "member"), m(u4, "member"), m(u3, "member"), m(u5, "viewer")],
+      [p7]: [m(u4, "lead"), m(u6, "member"), m(u5, "member"), m(u3, "member"), m(u1, "viewer")],
+      [p8]: [m(u3, "lead"), m(u1, "member"), m(u5, "member"), m(u6, "member"), m(u2, "supervisor")],
+      [p9]: [m(u5, "lead"), m(u1, "supervisor"), m(u3, "member"), m(u4, "member"), m(u6, "viewer")],
+      [p10]: [m(u6, "lead"), m(u3, "member"), m(u5, "member"), m(u4, "member"), m(u1, "viewer")],
+      [p2]: [m(u1, "lead"), m(u3, "member"), m(u5, "member"), m(u4, "viewer"), m(u2, "supervisor")],
     } as Record<string, Array<{ user_id: string; email: string; full_name: string; role: string }>>,
     library: {
       [p1]: [
@@ -168,11 +280,11 @@ function seedState() {
       },
     ] as Array<Record<string, unknown>>,
     workspaceLibrary: {
-      [wsId]: [
+      [ws1]: [
         {
           id: "lib-ws-01",
           scope_type: "workspace",
-          workspace_id: wsId,
+          workspace_id: ws1,
           project_id: null,
           paper_id: "paper-local-01",
           doi: "10.1016/j.ejor.2024.01.012",
@@ -255,16 +367,18 @@ function seedState() {
     comments: {} as Record<string, unknown[]>,
     milestones: {
       [p1]: [
-        {
-          id: ms1,
-          project_id: p1,
-          title: "Chốt Baseline & Ablation",
-          description: "Hoàn thiện bảng đối chiếu trước buổi họp GVHD",
-          due_at: nowIso(5),
-          status: "active",
-        },
+        { id: ms1, project_id: p1, title: "Chốt Baseline & Ablation", description: "Hoàn thiện bảng đối chiếu trước buổi họp GVHD", due_at: nowIso(5), status: "active" },
+        { id: ms2, project_id: p1, title: "Nộp bản thảo vòng 1", description: "Gửi bản thảo hoàn chỉnh cho GVHD phản biện", due_at: nowIso(11), status: "active" },
       ],
-      [p2]: [],
+      [p2]: [{ id: ms3, project_id: p2, title: "Hoàn thành tổng hợp 15 bài báo RAG", description: "Đủ 3 nhánh GraphRAG, Hybrid, Adaptive", due_at: nowIso(7), status: "active" }],
+      [p3]: [{ id: "ms-climate-01", project_id: p3, title: "Chốt bộ dữ liệu khí hậu 2020–2025", description: "Đồng bộ trạm đo khu vực Đông Nam Á", due_at: nowIso(4), status: "active" }],
+      [p4]: [{ id: "ms-health-01", project_id: p4, title: "Đánh giá F1 thực thể lâm sàng", description: "Báo cáo lỗi nhận diện viết tắt y khoa", due_at: nowIso(6), status: "active" }],
+      [p5]: [{ id: "ms-edge-01", project_id: p5, title: "Benchmark INT4 trên Jetson Orin", description: "Đo độ trễ p95 và mức tiêu thụ điện", due_at: nowIso(5), status: "active" }],
+      [p6]: [],
+      [p7]: [],
+      [p8]: [],
+      [p9]: [],
+      [p10]: [],
     } as Record<string, unknown[]>,
     tasks: {
       [p1]: [
@@ -278,6 +392,7 @@ function seedState() {
           priority: "high",
           size: "L",
           assignee_id: u1,
+          start_at: nowIso(-1),
           due_at: nowIso(2),
           is_overdue: false,
         },
@@ -290,40 +405,87 @@ function seedState() {
           status: "todo",
           priority: "medium",
           size: "M",
-          assignee_id: u1,
+          assignee_id: u3,
           due_at: nowIso(4),
           is_overdue: false,
         },
+        {
+          id: "task-local-03",
+          project_id: p1,
+          milestone_id: ms1,
+          title: "Rà soát hàm mất mát Zero-inflated với GVHD",
+          description: "Tổng hợp 2 phương án Tweedie và Hurdle NB.",
+          status: "in_review",
+          priority: "urgent",
+          size: "M",
+          assignee_id: u5,
+          due_at: nowIso(1),
+          is_overdue: false,
+        },
+        {
+          id: "task-local-04",
+          project_id: p1,
+          milestone_id: ms2,
+          title: "Viết script trực quan hóa chuỗi đứt gãy kho",
+          description: "Xuất SVG biểu đồ cho phần thực nghiệm.",
+          status: "blocked",
+          priority: "high",
+          size: "S",
+          assignee_id: u1,
+          due_at: nowIso(3),
+          is_overdue: false,
+        },
       ],
-      [p2]: [],
+      [p2]: makeTasksForProject(p2, u1, [u3, u5, u1], "RAG", ms3),
       [p3]: [
         {
           id: "task-climate-01",
           project_id: p3,
-          milestone_id: null,
+          milestone_id: "ms-climate-01",
           title: "Thu thập dữ liệu lượng mưa & cảng biển 2020–2025",
           description: "Chuẩn hóa chuỗi thời gian theo tuần cho khu vực Đông Nam Á.",
           status: "in_progress",
           priority: "high",
           size: "M",
           assignee_id: u1,
+          start_at: nowIso(0),
           due_at: nowIso(3),
           is_overdue: false,
         },
         {
           id: "task-climate-02",
           project_id: p3,
-          milestone_id: null,
+          milestone_id: "ms-climate-01",
           title: "Tổng hợp mô hình rủi ro tuyến vận tải (Lan Hương)",
           description: "Chờ rà soát kịch bản cực đoan.",
           status: "in_review",
           priority: "medium",
           size: "L",
           assignee_id: u3,
-          due_at: nowIso(6),
+          due_at: nowIso(5),
+          is_overdue: false,
+        },
+        {
+          id: "task-climate-03",
+          project_id: p3,
+          milestone_id: null,
+          title: "Kiểm định sai số dự báo bão theo mùa",
+          description: "Đối chiếu kết quả với trạm khí tượng.",
+          status: "todo",
+          priority: "medium",
+          size: "M",
+          assignee_id: u6,
+          due_at: nowIso(2),
           is_overdue: false,
         },
       ],
+      [p4]: makeTasksForProject(p4, u5, [u3, u6, u5], "NLP", "ms-health-01"),
+      [p5]: makeTasksForProject(p5, u1, [u6, u4, u5], "EDGE", "ms-edge-01"),
+      [p6]: makeTasksForProject(p6, u6, [u1, u4, u3], "CACHE", null),
+      [p7]: makeTasksForProject(p7, u4, [u6, u5, u3], "GPU", null),
+      [p8]: makeTasksForProject(p8, u3, [u1, u5, u6], "UX", null),
+      [p9]: makeTasksForProject(p9, u5, [u3, u4, u5], "WCAG", null),
+      [p10]: makeTasksForProject(p10, u6, [u3, u5, u4], "CITE", null),
     } as Record<string, unknown[]>,
     checklists: {
       [t1]: [
@@ -693,10 +855,27 @@ export async function handleSandboxFetch<T>(path: string, init: RequestInit = {}
     }
   }
 
-  if (cleanPath === "/me") return state.me as T;
-  if (cleanPath === "/auth/sync") return state.me as T;
+  const activePersonaId = getSandboxPersonaId();
+  const personaObj = SANDBOX_PERSONAS.find((x) => x.id === activePersonaId);
+  const currentUser = personaObj
+    ? { id: personaObj.id, email: personaObj.email, full_name: personaObj.full_name, avatar_url: null, is_system_admin: false }
+    : state.me;
 
-  if (cleanPath === "/workspaces" && method === "GET") return state.workspaces as T;
+  if (cleanPath === "/me") return currentUser as T;
+  if (cleanPath === "/auth/sync") return currentUser as T;
+
+  if (cleanPath === "/workspaces" && method === "GET") {
+    const wsMembersMap = (state as unknown as { workspaceMembers?: Record<string, Array<{ user_id: string; role: string }>> }).workspaceMembers ?? {};
+    const scoped = state.workspaces
+      .map((ws) => {
+        const mems = wsMembersMap[ws.id];
+        if (!mems) return ws;
+        const found = mems.find((x) => x.user_id === currentUser.id);
+        return found ? { ...ws, my_role: found.role } : null;
+      })
+      .filter(Boolean);
+    return scoped as T;
+  }
   if (cleanPath === "/workspaces" && method === "POST") {
     const ws = {
       id: makeId("ws"),
@@ -706,6 +885,11 @@ export async function handleSandboxFetch<T>(path: string, init: RequestInit = {}
       my_role: "owner",
     };
     state.workspaces.unshift(ws);
+    if ((state as unknown as { workspaceMembers?: Record<string, Array<{ user_id: string; email: string; full_name: string; role: string }>> }).workspaceMembers) {
+      (state as unknown as { workspaceMembers: Record<string, Array<{ user_id: string; email: string; full_name: string; role: string }>> }).workspaceMembers[ws.id] = [
+        { user_id: currentUser.id, email: currentUser.email, full_name: currentUser.full_name, role: "owner" },
+      ];
+    }
     saveState(state);
     return ws as T;
   }
@@ -713,11 +897,19 @@ export async function handleSandboxFetch<T>(path: string, init: RequestInit = {}
   if (cleanPath === "/projects" && method === "GET") {
     const wsId = params.get("workspace_id");
     const standalone = params.get("standalone") === "true";
-    const list = state.projects.filter((p) => {
-      if (standalone) return !p.workspace_id;
-      if (wsId) return p.workspace_id === wsId;
-      return true;
-    });
+    const list = state.projects
+      .map((p) => {
+        const mems = state.members[p.id] ?? [];
+        const found = mems.find((x) => x.user_id === currentUser.id);
+        if (!found) return null;
+        return { ...p, my_role: found.role };
+      })
+      .filter((p): p is NonNullable<typeof p> => {
+        if (!p) return false;
+        if (standalone) return !p.workspace_id;
+        if (wsId) return p.workspace_id === wsId;
+        return true;
+      });
     return list as T;
   }
   if (cleanPath === "/projects" && method === "POST") {
