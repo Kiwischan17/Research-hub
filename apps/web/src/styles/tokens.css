@@ -2,7 +2,7 @@
 
 @theme {
   --font-sans: "Be Vietnam Pro", system-ui, sans-serif;
-  --font-serif: "Cormorant Garamond", Georgia, serif;
+  --font-serif: "Inter", "Be Vietnam Pro", system-ui, sans-serif;
   --font-mono: "Be Vietnam Pro", system-ui, sans-serif;
 }
 
@@ -19,7 +19,7 @@
   --brand-vapour: #F6FBFA;
   --brand-deep-ink: #151525;
 
-  --font-display: "Cormorant Garamond", Georgia, serif;
+  --font-display: "Inter", "Be Vietnam Pro", system-ui, sans-serif;
   --font-technical: "Be Vietnam Pro", Arial, sans-serif;
   --font-functional: "Be Vietnam Pro", Arial, sans-serif;
 
