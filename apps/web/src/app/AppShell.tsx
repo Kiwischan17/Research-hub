@@ -272,6 +272,11 @@ export function AppShell() {
       <main id="researchos-content" tabIndex={-1} className="mp-app-main" data-home={fullBleed}><Outlet context={{ openSettings }} /></main>
       {inProjectWorkspace && (
         <nav className="ros-context-dock" aria-label="Điều hướng trong đề tài">
+          {activeProjectForDock && (
+            <span className="ros-dock-ctx" title={activeProjectForDock.title}>
+              {activeProjectForDock.title}
+            </span>
+          )}
           {visibleProjectDock.map((d) => {
             const href = d.preserveProject && activeProjectId ? `${d.to}?project=${encodeURIComponent(activeProjectId)}` : d.to;
             const active = location.pathname === d.to;
