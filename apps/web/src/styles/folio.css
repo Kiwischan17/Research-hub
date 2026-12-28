@@ -1207,6 +1207,9 @@
 .m04-month-num { font-family: var(--font-technical); font-size: 11px; font-weight: 600; color: var(--text-secondary); }
 .m04-month-num[data-today="true"] { color: var(--brand-intense-hot-pink); font-weight: 700; }
 
+.m04-create-modal { width: min(94vw, 520px); max-width: none; transition: width .16s ease; }
+.m04-create-modal.is-wide { width: min(94vw, 760px); }
+
 @media (max-width: 1180px) {
   .m04-workspace, .m04-workspace.has-panel { grid-template-columns: 1fr; }
   .m04-left-rail { grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }

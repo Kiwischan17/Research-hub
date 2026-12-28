@@ -2,11 +2,11 @@ import { FormEvent, useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CalendarEventItem, researchApi } from "../../shared/api/client";
-import { EditorialEmptyState, SlideDrawer, StatusPill } from "../../shared/ui/EditorialPrimitives";
+import { EditorialEmptyState, StatusPill } from "../../shared/ui/EditorialPrimitives";
 import { MaterialIcon } from "../../shared/ui/MaterialIcon";
 
 type CalView = "day" | "week" | "month" | "agenda" | "timeline";
-type CreateMode = "event" | "poll";
+type CreateMode = "details" | "find_time" | "new_poll";
 
 interface OrbitItem {
   id: string;
@@ -39,6 +39,22 @@ function toLocalInputValue(d: Date): string {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
+function parseSlotToRange(slotLabel: string, baseDate: Date): { start: Date; end: Date } {
+  const timeMatch = slotLabel.match(/(\d{1,2})[:h](\d{2})?/i);
+  const hour = timeMatch ? Math.min(23, Math.max(0, Number(timeMatch[1]))) : 9;
+  const min = timeMatch && timeMatch[2] ? Math.min(59, Math.max(0, Number(timeMatch[2]))) : 0;
+
+  const dayMatch = slotLabel.match(/thứ\s*([2-7])|chủ\s*nhật|cn/i);
+  const target = new Date(baseDate.getFullYear(), baseDate.getMonth(), baseDate.getDate(), hour, min);
+  if (dayMatch) {
+    const desiredDow = /chủ|cn/i.test(dayMatch[0]) ? 0 : Number(dayMatch[1]) - 1; // Sun=0, Mon=1..Sat=6
+    const diff = (desiredDow - target.getDay() + 7) % 7;
+    target.setDate(target.getDate() + diff);
+  }
+  const end = new Date(target.getTime() + 60 * 60 * 1000);
+  return { start: target, end };
+}
+
 export function CalendarPage() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -58,10 +74,9 @@ export function CalendarPage() {
 
   // Contextual right panel (Event / Meeting Workspace OR Deadline/Milestone detail)
   const [selectedItem, setSelectedItem] = useState<OrbitItem | null>(null);
-  // Integrated Create Event / Scheduling drawers
+  // Integrated Create Event + Find a Time modal (Sample 02 & 03)
   const [createOpen, setCreateOpen] = useState(false);
-  const [createTab, setCreateTab] = useState<CreateMode>("event");
-  const [schedulingOpen, setSchedulingOpen] = useState(false);
+  const [createTab, setCreateTab] = useState<CreateMode>("details");
   const [notice, setNotice] = useState<string | null>(null);
 
   // Create Event form
@@ -172,8 +187,7 @@ export function CalendarPage() {
       }),
     onSuccess: () => {
       setPollTitle("");
-      setCreateOpen(false);
-      setSchedulingOpen(true);
+      setCreateTab("find_time");
       setNotice("Đã mở khảo sát thời gian rảnh.");
       queryClient.invalidateQueries({ queryKey: ["polls", projectId] });
     },
@@ -218,8 +232,17 @@ export function CalendarPage() {
     const end = new Date(date.getFullYear(), date.getMonth(), date.getDate(), hour + 1, 0);
     setEvStart(toLocalInputValue(start));
     setEvEnd(toLocalInputValue(end));
-    setCreateTab("event");
+    setCreateTab("details");
     setCreateOpen(true);
+  }
+
+  function applySlotToEvent(slotLabel: string, pollTitleHint?: string) {
+    const { start, end } = parseSlotToRange(slotLabel, anchorDate);
+    setEvStart(toLocalInputValue(start));
+    setEvEnd(toLocalInputValue(end));
+    if (!evTitle.trim() && pollTitleHint) setEvTitle(pollTitleHint);
+    setCreateTab("details");
+    setNotice(`Đã chọn khung giờ "${slotLabel}" vào biểu mẫu sự kiện — hãy kiểm tra và lưu.`);
   }
 
   function shiftAnchor(dir: -1 | 1) {
@@ -233,9 +256,9 @@ export function CalendarPage() {
   function onSubmitCreate(e: FormEvent) {
     e.preventDefault();
     if (!projectId) return;
-    if (createTab === "event") {
+    if (createTab === "details") {
       if (evTitle.trim() && evStart && evEnd) createEventMut.mutate();
-    } else if (pollTitle.trim()) {
+    } else if (createTab === "new_poll" && pollTitle.trim()) {
       createPollMut.mutate();
     }
   }
@@ -354,15 +377,6 @@ export function CalendarPage() {
 
           <button
             type="button"
-            className="ros-btn-ghost !min-h-[32px] !py-1 !px-3 !text-xs"
-            data-active={schedulingOpen}
-            onClick={() => setSchedulingOpen((x) => !x)}
-          >
-            Tìm giờ họp chung
-          </button>
-
-          <button
-            type="button"
             className="ros-btn-primary !min-h-[32px] !py-1 !px-3 !text-xs"
             onClick={() => openCreateAt(anchorDate, 9)}
           >
@@ -379,99 +393,6 @@ export function CalendarPage() {
             <MaterialIcon name="close" size={14} />
           </button>
         </div>
-      )}
-
-      {/* Integrated Scheduling Assistant (Sample 03 — Outlook Scheduling Assistant) */}
-      {schedulingOpen && (
-        <section className="ros-card p-5 space-y-4" aria-label="Tìm giờ họp chung">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] pb-3">
-            <div>
-              <strong className="text-sm block">Tìm giờ họp chung &amp; Thời gian rảnh</strong>
-              <span className="text-xs text-[var(--text-secondary)]">
-                Chọn khung giờ rảnh của bạn hoặc bấm vào một khung giờ để tạo lịch họp (người tổ chức xác nhận).
-              </span>
-            </div>
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                className="ros-btn-ghost !min-h-[30px] !py-1 !px-2.5 !text-xs"
-                onClick={() => {
-                  setCreateTab("poll");
-                  setCreateOpen(true);
-                }}
-              >
-                + Tạo khảo sát mới
-              </button>
-              <button
-                type="button"
-                className="ros-btn-ghost !min-h-[30px] !py-1 !px-2.5 !text-xs"
-                onClick={() => setSchedulingOpen(false)}
-              >
-                Thu gọn
-              </button>
-            </div>
-          </div>
-
-          {!polls.data || polls.data.length === 0 ? (
-            <p className="text-xs text-[var(--text-secondary)] m-0">
-              Chưa có khảo sát thời gian rảnh nào cho đề tài này. Bấm "+ Tạo khảo sát mới" để bắt đầu.
-            </p>
-          ) : (
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-              {polls.data.map((p) => {
-                const chosen = selectedSlotsByPoll[p.id] ?? [];
-                return (
-                  <div key={p.id} className="p-4 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-panel)] space-y-3">
-                    <div className="flex items-center justify-between gap-2">
-                      <strong className="text-xs">{p.title}</strong>
-                      <StatusPill value={p.status} label={`${p.response_count} phản hồi`} />
-                    </div>
-                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-                      {p.candidate_slots.map((slot) => {
-                        const picked = chosen.includes(slot);
-                        return (
-                          <button
-                            key={slot}
-                            type="button"
-                            onClick={() => togglePollSlot(p.id, slot)}
-                            aria-pressed={picked}
-                            className={`p-2 rounded-md border text-xs text-center cursor-pointer transition-colors ${
-                              picked
-                                ? "border-[var(--action-primary)] bg-[var(--task-fill)] text-[var(--task-text)] font-semibold"
-                                : "border-[var(--border-subtle)] bg-[var(--card-bg)] text-[var(--text-primary)]"
-                            }`}
-                          >
-                            {picked ? `✓ ${slot}` : slot}
-                          </button>
-                        );
-                      })}
-                    </div>
-                    <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                      <button
-                        type="button"
-                        className="ros-btn-ghost !min-h-[30px] !py-1 !px-2.5 !text-[11px]"
-                        onClick={() => {
-                          setEvTitle(p.title);
-                          openCreateAt(anchorDate, 14);
-                        }}
-                      >
-                        Chốt thành lịch họp →
-                      </button>
-                      <button
-                        type="button"
-                        disabled={chosen.length === 0 || respondPollMut.isPending}
-                        onClick={() => respondPollMut.mutate({ pollId: p.id, slots: chosen })}
-                        className="ros-btn-primary !min-h-[30px] !py-1 !px-3 !text-xs"
-                      >
-                        {respondPollMut.isPending ? "Đang gửi..." : "Gửi thời gian rảnh"}
-                      </button>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </section>
       )}
 
       {/* Main 3-Zone Workspace (Sample 01 — Notion Calendar) */}
@@ -571,6 +492,36 @@ export function CalendarPage() {
                 <span>Cột mốc</span>
               </label>
             </div>
+          </div>
+
+          {/* Compact shortcut to ongoing availability polls (distinct from confirmed meetings) */}
+          <div className="ros-card p-3.5 space-y-2.5">
+            <div className="flex items-center justify-between">
+              <span className="text-[11px] uppercase font-technical text-[var(--text-secondary)]">Khảo sát giờ rảnh</span>
+              <span className="font-technical text-[10.5px] text-[var(--text-secondary)]">{polls.data?.length ?? 0}</span>
+            </div>
+            {!polls.data || polls.data.length === 0 ? (
+              <p className="text-[11.5px] text-[var(--text-secondary)] m-0">Chưa có khảo sát đang mở.</p>
+            ) : (
+              <div className="space-y-1.5">
+                {polls.data.map((p) => (
+                  <button
+                    key={p.id}
+                    type="button"
+                    onClick={() => {
+                      setCreateTab("find_time");
+                      setCreateOpen(true);
+                    }}
+                    className="w-full text-left p-2 rounded-md border border-[var(--border-subtle)] bg-[var(--surface-panel)] hover:border-[var(--action-primary)] cursor-pointer space-y-1"
+                  >
+                    <strong className="text-xs block truncate">{p.title}</strong>
+                    <span className="font-technical text-[10px] text-[var(--text-secondary)] block">
+                      Khảo sát · {p.response_count} phản hồi →
+                    </span>
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
         </aside>
 
@@ -877,67 +828,180 @@ export function CalendarPage() {
         )}
       </div>
 
-      {/* Create Event / Availability Poll Modal Drawer (Sample 02 — Google Calendar) */}
-      <SlideDrawer
-        open={createOpen}
-        onClose={() => setCreateOpen(false)}
-        eyebrow="Tạo mới"
-        title={createTab === "event" ? "Tạo sự kiện" : "Tìm giờ họp chung"}
-        description="Tạo buổi họp trực tiếp hoặc mở khảo sát thời gian rảnh cho nhóm."
-      >
-        <div className="space-y-4">
-          <div className="m02-view-switch w-full" role="tablist">
-            <button type="button" className="flex-1" data-active={createTab === "event"} onClick={() => setCreateTab("event")}>
-              Sự kiện / Cuộc họp
-            </button>
-            <button type="button" className="flex-1" data-active={createTab === "poll"} onClick={() => setCreateTab("poll")}>
-              Khảo sát giờ rảnh
-            </button>
-          </div>
+      {/* Integrated Event Creation & Find a Time Modal (Sample 02 & 03) */}
+      {createOpen && (
+        <div className="pm-modal-backdrop" onClick={() => setCreateOpen(false)}>
+          <div
+            className={`pm-modal m04-create-modal ${createTab === "find_time" ? "is-wide" : ""}`}
+            role="dialog"
+            aria-label="Tạo sự kiện và Tìm giờ họp chung"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="pm-modal-head">
+              <h2>{evTitle.trim() || "Tạo sự kiện mới"}</h2>
+              <button type="button" onClick={() => setCreateOpen(false)} aria-label="Đóng">
+                <MaterialIcon name="close" size={18} />
+              </button>
+            </div>
 
-          <form onSubmit={onSubmitCreate} className="space-y-4 text-xs">
-            {createTab === "event" ? (
-              <>
+            <div className="m02-view-switch" role="tablist" aria-label="Chế độ tạo cuộc họp">
+              <button type="button" role="tab" aria-selected={createTab === "details"} data-active={createTab === "details"} onClick={() => setCreateTab("details")}>
+                Chi tiết sự kiện
+              </button>
+              <button type="button" role="tab" aria-selected={createTab === "find_time"} data-active={createTab === "find_time"} onClick={() => setCreateTab("find_time")}>
+                Tìm giờ họp chung
+              </button>
+              <button type="button" role="tab" aria-selected={createTab === "new_poll"} data-active={createTab === "new_poll"} onClick={() => setCreateTab("new_poll")}>
+                + Mở khảo sát mới
+              </button>
+            </div>
+
+            {createTab === "details" && (
+              <form onSubmit={onSubmitCreate} className="space-y-4 text-xs">
                 <label className="block space-y-1.5 font-semibold">
                   <span>Tiêu đề sự kiện</span>
                   <input required placeholder="Vd: Họp rà soát tiến độ tuần 5" value={evTitle} onChange={(e) => setEvTitle(e.target.value)} className="ros-input" />
                 </label>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <label className="block space-y-1.5 font-semibold">
-                    <span>Bắt đầu</span>
-                    <input required type="datetime-local" value={evStart} onChange={(e) => setEvStart(e.target.value)} className="ros-input font-technical" />
-                  </label>
-                  <label className="block space-y-1.5 font-semibold">
-                    <span>Kết thúc</span>
-                    <input required type="datetime-local" value={evEnd} onChange={(e) => setEvEnd(e.target.value)} className="ros-input font-technical" />
-                  </label>
+
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-semibold">Thời gian</span>
+                    <button
+                      type="button"
+                      className="text-[11.5px] font-semibold text-[var(--action-primary)] bg-transparent border-0 cursor-pointer underline"
+                      onClick={() => setCreateTab("find_time")}
+                    >
+                      Tìm giờ phù hợp với thành viên →
+                    </button>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <label className="block space-y-1 font-medium">
+                      <span className="text-[var(--text-secondary)]">Bắt đầu</span>
+                      <input required type="datetime-local" value={evStart} onChange={(e) => setEvStart(e.target.value)} className="ros-input font-technical" />
+                    </label>
+                    <label className="block space-y-1 font-medium">
+                      <span className="text-[var(--text-secondary)]">Kết thúc</span>
+                      <input required type="datetime-local" value={evEnd} onChange={(e) => setEvEnd(e.target.value)} className="ros-input font-technical" />
+                    </label>
+                  </div>
                 </div>
+
                 <label className="block space-y-1.5 font-semibold">
                   <span>Link họp trực tuyến (tùy chọn)</span>
                   <input type="url" placeholder="https://meet.google.com/..." value={evUrl} onChange={(e) => setEvUrl(e.target.value)} className="ros-input" />
                 </label>
-                <button type="submit" disabled={createEventMut.isPending} className="ros-btn-primary w-full">
-                  {createEventMut.isPending ? "Đang lưu..." : "Lưu sự kiện"}
-                </button>
-              </>
-            ) : (
-              <>
+
+                <div className="flex justify-end gap-2 pt-2 border-t border-[var(--border-subtle)]">
+                  <button type="button" className="ros-btn-ghost" onClick={() => setCreateOpen(false)}>
+                    Hủy
+                  </button>
+                  <button type="submit" disabled={createEventMut.isPending} className="ros-btn-primary">
+                    {createEventMut.isPending ? "Đang lưu..." : "Lưu sự kiện"}
+                  </button>
+                </div>
+              </form>
+            )}
+
+            {createTab === "find_time" && (
+              <div className="space-y-4 text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-lg bg-[var(--surface-panel)] border border-[var(--border-subtle)]">
+                  <div>
+                    <strong className="block">So sánh thời gian rảnh &amp; Lịch hiện tại</strong>
+                    <span className="text-[var(--text-secondary)]">
+                      Chọn khung giờ bên dưới để điền thẳng vào biểu mẫu cuộc họp đang tạo (hoặc gửi thời gian rảnh của bạn).
+                    </span>
+                  </div>
+                  <button type="button" className="ros-btn-ghost !min-h-[30px] !py-1 !px-2.5" onClick={() => setCreateTab("details")}>
+                    ← Quay lại biểu mẫu
+                  </button>
+                </div>
+
+                {!polls.data || polls.data.length === 0 ? (
+                  <div className="p-5 rounded-lg border border-[var(--border-subtle)] text-center space-y-2">
+                    <p className="text-[var(--text-secondary)] m-0">Chưa có khảo sát thời gian rảnh nào trong đề tài này.</p>
+                    <button type="button" className="ros-btn-primary" onClick={() => setCreateTab("new_poll")}>
+                      + Mở khảo sát giờ rảnh
+                    </button>
+                  </div>
+                ) : (
+                  <div className="space-y-3 max-h-[360px] overflow-y-auto pr-1">
+                    {polls.data.map((p) => {
+                      const chosen = selectedSlotsByPoll[p.id] ?? [];
+                      return (
+                        <div key={p.id} className="p-4 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-panel)] space-y-3">
+                          <div className="flex items-center justify-between gap-2">
+                            <strong>{p.title}</strong>
+                            <StatusPill value={p.status} label={`Khảo sát · ${p.response_count} phản hồi`} />
+                          </div>
+                          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                            {p.candidate_slots.map((slot) => {
+                              const picked = chosen.includes(slot);
+                              return (
+                                <div key={slot} className="p-2 rounded-md border border-[var(--border-subtle)] bg-[var(--card-bg)] space-y-1.5">
+                                  <button
+                                    type="button"
+                                    onClick={() => togglePollSlot(p.id, slot)}
+                                    aria-pressed={picked}
+                                    className={`w-full py-1 px-2 rounded text-xs font-medium cursor-pointer border ${
+                                      picked
+                                        ? "border-[var(--action-primary)] bg-[var(--task-fill)] text-[var(--task-text)]"
+                                        : "border-transparent bg-[var(--surface-panel)] text-[var(--text-primary)]"
+                                    }`}
+                                  >
+                                    {picked ? `✓ Rảnh: ${slot}` : slot}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => applySlotToEvent(slot, p.title)}
+                                    className="w-full py-1 px-2 rounded text-[11px] font-semibold bg-transparent border border-[var(--border-subtle)] text-[var(--action-primary)] cursor-pointer hover:bg-[var(--task-fill)]"
+                                  >
+                                    Dùng giờ này →
+                                  </button>
+                                </div>
+                              );
+                            })}
+                          </div>
+                          <div className="flex justify-end">
+                            <button
+                              type="button"
+                              disabled={chosen.length === 0 || respondPollMut.isPending}
+                              onClick={() => respondPollMut.mutate({ pollId: p.id, slots: chosen })}
+                              className="ros-btn-primary !min-h-[30px] !py-1 !px-3"
+                            >
+                              {respondPollMut.isPending ? "Đang gửi..." : "Gửi thời gian rảnh của tôi"}
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {createTab === "new_poll" && (
+              <form onSubmit={onSubmitCreate} className="space-y-4 text-xs">
                 <label className="block space-y-1.5 font-semibold">
-                  <span>Chủ đề cuộc họp cần tìm giờ</span>
+                  <span>Chủ đề cuộc họp cần khảo sát giờ</span>
                   <input required placeholder="Vd: Chọn lịch báo cáo tiến độ" value={pollTitle} onChange={(e) => setPollTitle(e.target.value)} className="ros-input" />
                 </label>
                 <label className="block space-y-1.5 font-semibold">
                   <span>Các khung giờ đề xuất (cách nhau dấu phẩy)</span>
                   <input required value={pollSlots} onChange={(e) => setPollSlots(e.target.value)} className="ros-input" />
                 </label>
-                <button type="submit" disabled={createPollMut.isPending} className="ros-btn-primary w-full">
-                  {createPollMut.isPending ? "Đang tạo..." : "Mở khảo sát giờ rảnh"}
-                </button>
-              </>
+                <div className="flex justify-end gap-2 pt-2 border-t border-[var(--border-subtle)]">
+                  <button type="button" className="ros-btn-ghost" onClick={() => setCreateTab("find_time")}>
+                    Quay lại
+                  </button>
+                  <button type="submit" disabled={createPollMut.isPending} className="ros-btn-primary">
+                    {createPollMut.isPending ? "Đang tạo..." : "Mở khảo sát giờ rảnh"}
+                  </button>
+                </div>
+              </form>
             )}
-          </form>
+          </div>
         </div>
-      </SlideDrawer>
+      )}
     </div>
   );
 }
