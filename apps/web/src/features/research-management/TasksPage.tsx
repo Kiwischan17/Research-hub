@@ -311,9 +311,9 @@ export function TasksPage() {
     () =>
       (members.data ?? []).map((m) => ({
         ...m,
-        openCount: filteredTasks.filter((t) => t.assignee_id === m.user_id && t.status !== "done" && t.status !== "cancelled").length,
+        openCount: (tasks.data ?? []).filter((t) => t.assignee_id === m.user_id && t.status !== "done" && t.status !== "cancelled").length,
       })),
-    [members.data, filteredTasks]
+    [members.data, tasks.data]
   );
 
   const formatShortDayMonth = (iso?: string | null) => {
