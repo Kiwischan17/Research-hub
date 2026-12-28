@@ -19,8 +19,8 @@ const CHIBI_AVATARS = [
 ];
 
 const GLOBAL_NAV: { to: string; match: string[]; label: string; shortcut: string; icon: MaterialIconName }[] = [
-  { to: "/", match: ["/"], label: "My Space", shortcut: "1", icon: "home" },
-  { to: "/projects", match: ["/projects", "/workspace", "/tasks"], label: "Quản lý dự án", shortcut: "2", icon: "folder" },
+  { to: "/", match: ["/"], label: "Cá nhân", shortcut: "1", icon: "home" },
+  { to: "/projects", match: ["/projects", "/workspace", "/tasks", "/observatory"], label: "Đề tài", shortcut: "2", icon: "folder" },
   { to: "/library", match: ["/library"], label: "Thư viện", shortcut: "3", icon: "library" },
   { to: "/calendar", match: ["/calendar"], label: "Lịch", shortcut: "4", icon: "calendar" },
   { to: "/notifications", match: ["/notifications"], label: "Hộp thư", shortcut: "5", icon: "notifications" },
@@ -79,7 +79,9 @@ export function AppShell() {
   },[queryClient]);
   useEffect(()=>{
     const listener=(e:KeyboardEvent)=>{
+      if (document.querySelector("dialog[open]") && !searchOpen) return;
       if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="k"){e.preventDefault();setSearchOpen(x=>!x);return;}
+      if (searchOpen) return;
       const tag = (e.target as HTMLElement | null)?.tagName;
       if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || (e.target as HTMLElement | null)?.isContentEditable) return;
       if (!e.ctrlKey && !e.metaKey && !e.altKey) {
@@ -88,7 +90,7 @@ export function AppShell() {
       }
     };
     window.addEventListener("keydown",listener);return()=>window.removeEventListener("keydown",listener);
-  },[navigate]);
+  },[navigate,searchOpen]);
   useEffect(()=>{
     if(searchOpen){dialog.current?.showModal();input.current?.focus()}
     else if(dialog.current?.open){dialog.current.close();trigger.current?.focus()}
@@ -114,6 +116,7 @@ export function AppShell() {
     location.pathname === "/tasks" ||
     location.pathname === "/observatory";
   return <div className="mp-app-shell">
+    <a className="ros-skip-link" href="#researchos-content">Đến nội dung chính</a>
     <aside className="ros-global-rail" aria-label="Điều hướng toàn cục">
       <div className="ros-rail-group">
         <Link className="ros-rail-brand font-display" to="/" title="ResearchOS" aria-label="ResearchOS">R</Link>
@@ -128,8 +131,11 @@ export function AppShell() {
                 data-active={active}
                 data-tooltip={`${item.label} (${item.shortcut})`}
                 aria-label={item.label}
+                aria-current={active ? "page" : undefined}
+                aria-keyshortcuts={item.shortcut}
               >
                 <MaterialIcon name={item.icon} size={19} />
+                <span className="ros-nav-label">{item.label}</span>
                 {item.to === "/notifications" && <span className="mp-bell-dot" aria-hidden="true" />}
               </Link>
             );
@@ -147,6 +153,7 @@ export function AppShell() {
           aria-label="Tìm kiếm nhanh"
         >
           <MaterialIcon name="search" size={18} />
+          <span className="ros-nav-label">Tìm kiếm</span>
         </button>
         <button
           type="button"
@@ -154,9 +161,11 @@ export function AppShell() {
           data-active={sandbox}
           onClick={() => toggleSandbox(!sandbox)}
           data-tooltip={sandbox ? "Đang bật Lưu tạm (Preview) · Bấm để tắt" : "Bật Chế độ Lưu tạm (Local Preview)"}
-          aria-label="Chế độ Lưu tạm"
+          aria-label="Chế độ lưu tạm"
+          aria-pressed={sandbox}
         >
           <span className="font-technical text-[10px] font-bold">{sandbox ? "TMP" : "API"}</span>
+          <span className="ros-nav-label">{sandbox ? "Dùng thử" : "Kết nối"}</span>
         </button>
         <button
           type="button"
@@ -164,6 +173,7 @@ export function AppShell() {
           onClick={() => setTheme((t) => (t === "soft-matte" ? "dark" : "soft-matte"))}
           data-tooltip={theme === "soft-matte" ? "Chế độ Dark Matte" : "Chế độ Soft Matte"}
           aria-label="Chuyển giao diện"
+          title="Chuyển giao diện"
         >
           {theme === "soft-matte" ? (
             <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -175,6 +185,7 @@ export function AppShell() {
               <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
             </svg>
           )}
+          <span className="ros-nav-label">Giao diện</span>
         </button>
         <span
           className="mp-status-dot"
@@ -184,30 +195,32 @@ export function AppShell() {
         />
         {email || sandbox ? (
           <button
-            className="ros-rail-btn overflow-hidden !p-0"
+            className="ros-rail-btn"
             type="button"
             onClick={() => setProfileOpen(true)}
             data-tooltip={`${me.data?.full_name || email || "Lưu tạm"} · Hồ sơ`}
-            aria-label="Hồ sơ cá nhân"
+            aria-label="Hồ sơ cá nhân" title="Hồ sơ cá nhân"
           >
             <img src={activeAvatar.src} alt={activeAvatar.label} className="w-7 h-7 object-contain" />
+            <span className="ros-nav-label">Hồ sơ</span>
           </button>
         ) : (
           <Link className="ros-rail-btn" to="/login" data-tooltip="Đăng nhập" aria-label="Đăng nhập">
             <MaterialIcon name="arrow" size={17} />
+            <span className="ros-nav-label">Đăng nhập</span>
           </Link>
         )}
       </div>
     </aside>
 
-    <div className="ros-workspace-frame">
+    <div className="ros-workspace-frame" data-project-dock={inProjectHub}>
       {sandbox && (
         <div
           role="status"
           className="px-4 py-1.5 text-[11.5px] font-technical flex flex-wrap items-center justify-between gap-2 bg-[#FBF09E] text-[#151525] border-b border-[var(--border-subtle)]"
         >
           <span>
-            <strong>LƯU TẠM (LOCAL PREVIEW):</strong> Dữ liệu &amp; thao tác up lên đang lưu tạm trong trình duyệt để xem trước, không ghi vào DB thật.
+            <strong>Chế độ dùng thử:</strong> Dữ liệu chỉ lưu trên trình duyệt, không ghi vào hệ thống thật.
           </span>
           <span className="flex items-center gap-2">
             <button
@@ -231,11 +244,11 @@ export function AppShell() {
         </div>
       )}
       {signOutError&&<p className="folio-global-error" role="alert">Chưa đăng xuất được. Hãy thử lại.</p>}
-      <main className="mp-app-main" data-home={fullBleed}><Outlet/></main>
+      <main id="researchos-content" tabIndex={-1} className="mp-app-main" data-home={fullBleed}><Outlet/></main>
       {inProjectHub && (
         <nav className="ros-context-dock" aria-label="Thanh công cụ Quản lý dự án">
           {PROJECT_DOCK.map((d) => (
-            <Link key={d.to} to={d.to} className="ros-dock-link" data-active={location.pathname === d.to}>
+            <Link key={d.to} to={d.to} className="ros-dock-link" data-active={location.pathname === d.to} aria-current={location.pathname === d.to ? "page" : undefined}>
               <MaterialIcon name={d.icon} size={15} />
               <span>{d.label}</span>
             </Link>
@@ -244,19 +257,19 @@ export function AppShell() {
       )}
     </div>
 
-    <dialog ref={dialog} className="folio-command" onCancel={e=>{e.preventDefault();setSearchOpen(false)}} onClick={e=>{if(e.target===dialog.current)setSearchOpen(false)}}>
-      <form onSubmit={submit} className="folio-command-search"><MaterialIcon name="search"/><input ref={input} aria-label="Từ khóa tìm kiếm" placeholder="Tìm tài liệu, đề tài, nhiệm vụ (M06)…" value={term} onChange={e=>setTerm(e.target.value)}/><button type="button" className="ros-btn-ghost !py-1 !px-2 !text-[11px] shrink-0" onClick={()=>{const q=term.trim();setSearchOpen(false);navigate(q?`/search?q=${encodeURIComponent(q)}`:"/search");}}>Mở M06 →</button><button type="button" onClick={()=>setSearchOpen(false)} aria-label="Đóng tìm kiếm"><MaterialIcon name="close"/></button></form>
+    <dialog ref={dialog} aria-label="Tìm kiếm nhanh" className="folio-command" onCancel={e=>{e.preventDefault();setSearchOpen(false)}} onClick={e=>{if(e.target===dialog.current)setSearchOpen(false)}}>
+      <form onSubmit={submit} className="folio-command-search"><MaterialIcon name="search"/><input ref={input} aria-label="Từ khóa tìm kiếm" placeholder="Tìm tài liệu, đề tài, nhiệm vụ…" value={term} onChange={e=>setTerm(e.target.value)}/><button type="button" className="ros-btn-ghost !py-1 !px-2 !text-[11px] shrink-0" onClick={()=>{const q=term.trim();setSearchOpen(false);navigate(q?`/search?q=${encodeURIComponent(q)}`:"/search");}}>Tìm nâng cao →</button><button type="button" onClick={()=>setSearchOpen(false)} aria-label="Đóng tìm kiếm"><MaterialIcon name="close"/></button></form>
       <div className={`folio-command-body ${previewHit && result?.length ? "m06-split-cmd" : ""}`} aria-live="polite">
         <div className="min-w-0">
-          {searching?<p>Đang tìm kiếm…</p>:searchError?<p role="alert">Chưa tìm được vì lỗi kết nối. Hãy thử lại.</p>:result!==null?(result.length?result.map(h=><button className="folio-command-result" data-selected={previewHit?.entity_id===h.entity_id} type="button" key={h.entity_type+h.entity_id} onMouseEnter={()=>setPreviewHit(h)} onClick={()=>go(ENTITY_ROUTE[h.entity_type]??"/workspace")}><strong>{h.title}</strong><small>{h.snippet||h.entity_type}</small><MaterialIcon name="arrow" size={16}/></button>):<p>Không có kết quả phù hợp.</p>):<><p className="folio-muted">Mở nhanh</p>{GLOBAL_NAV.map(i=><button className="folio-command-result" type="button" key={i.to} onClick={()=>go(i.to)}><MaterialIcon name={i.icon}/><strong>{i.label}</strong><MaterialIcon name="arrow" size={16}/></button>)}</>}
+          {searching?<p>Đang tìm kiếm…</p>:searchError?<p role="alert">Chưa tìm được vì lỗi kết nối. Hãy thử lại.</p>:result!==null?(result.length?result.map(h=><button className="folio-command-result" data-selected={previewHit?.entity_id===h.entity_id} type="button" key={h.entity_type+h.entity_id} onMouseEnter={()=>setPreviewHit(h)} onFocus={()=>setPreviewHit(h)} onClick={()=>go(ENTITY_ROUTE[h.entity_type]??"/workspace")}><strong>{h.title}</strong><small>{h.snippet||h.entity_type}</small><MaterialIcon name="arrow" size={16}/></button>):<p>Không có kết quả phù hợp.</p>):<><p className="folio-muted">Mở nhanh</p>{GLOBAL_NAV.map(i=><button className="folio-command-result" type="button" key={i.to} onClick={()=>go(i.to)}><MaterialIcon name={i.icon}/><strong>{i.label}</strong><MaterialIcon name="arrow" size={16}/></button>)}</>}
         </div>
         {previewHit && result && result.length > 0 && (
-          <aside className="m06-cmd-preview" aria-label="3A Split Preview">
+          <aside className="m06-cmd-preview" aria-label="Xem trước kết quả">
             <span className="font-technical text-[10px] uppercase text-[var(--action-primary)]">{previewHit.entity_type}</span>
             <strong className="text-sm block mt-1">{previewHit.title}</strong>
-            <p className="text-xs text-[var(--text-secondary)] mt-1.5 mb-3 leading-relaxed">{previewHit.snippet || "Bấm để mở đối tượng nguồn trong phạm vi phân quyền."}</p>
+            <p className="text-xs text-[var(--text-secondary)] mt-1.5 mb-3 leading-relaxed">{previewHit.snippet || "Mở nội dung gốc nếu bạn có quyền truy cập."}</p>
             <button type="button" className="ros-btn-primary !text-xs" onClick={() => go(ENTITY_ROUTE[previewHit.entity_type] ?? "/workspace")}>
-              Mở đối tượng nguồn →
+              Mở nội dung →
             </button>
           </aside>
         )}
@@ -267,8 +280,8 @@ export function AppShell() {
       open={profileOpen}
       onClose={() => setProfileOpen(false)}
       eyebrow="Hồ sơ cá nhân"
-      title="Hồ sơ & Linh vật Nghiên cứu"
-      description="Chọn nhân vật đại diện của bạn trong ResearchOS."
+      title="Hồ sơ cá nhân"
+      description="Đổi nhân vật đại diện hoặc giao diện."
     >
       <div className="space-y-5">
         <div className="flex items-center gap-4 p-4 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-panel)]">
@@ -281,7 +294,7 @@ export function AppShell() {
 
         <div className="space-y-2">
           <strong className="text-xs uppercase font-technical text-[var(--text-secondary)] block">
-            Chọn linh vật Chibi (Kenney Mini Characters · CC0)
+            Nhân vật đại diện (Kenney Mini Characters · CC0)
           </strong>
           <div className="grid grid-cols-4 gap-2">
             {CHIBI_AVATARS.map((av) => (

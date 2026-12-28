@@ -122,8 +122,8 @@ export function SearchPage() {
   }
 
   return (
-    <div className="space-y-6">
-      <header className="flex flex-wrap items-end justify-between gap-4 border-b border-[var(--border-subtle)] pb-5">
+    <div className="ros-work-page space-y-6">
+      <header className="ros-page-header flex flex-wrap items-start justify-between gap-4 border-b border-[var(--border-subtle)] pb-5">
         <div>
           <h1 className="font-display text-3xl sm:text-4xl font-bold m-0">
             Tìm kiếm
@@ -133,14 +133,13 @@ export function SearchPage() {
           </p>
         </div>
 
-        <div className="m02-view-switch" role="tablist" aria-label="Chế độ xem tìm kiếm">
-          <button type="button" role="tab" aria-selected={view === "split"} data-active={view === "split"} onClick={() => setView("split")}>
-            Danh sách &amp; Xem trước
+        <div className="m02-view-switch" role="group" aria-label="Chế độ xem tìm kiếm">
+          <button type="button" aria-pressed={view === "split"} data-active={view === "split"} onClick={() => setView("split")}>
+            Danh sách
           </button>
           <button
             type="button"
-            role="tab"
-            aria-selected={view === "constellation"}
+                aria-pressed={view === "constellation"}
             data-active={view === "constellation"}
             onClick={() => setView("constellation")}
           >
@@ -154,9 +153,9 @@ export function SearchPage() {
           type="search"
           value={inputQ}
           onChange={(e) => setInputQ(e.target.value)}
-          placeholder="Nhập từ khóa tiếng Việt có/không dấu, tên bài báo, nhiệm vụ, tài nguyên…"
+          placeholder="Tìm theo tên hoặc từ khóa…"
           className="ros-input flex-1 min-w-[220px]"
-          aria-label="Từ khóa tìm kiếm M06"
+          aria-label="Từ khóa tìm kiếm"
         />
         <select value={typeFilter} onChange={(e) => setTypeFilter(e.target.value)} className="ros-input !w-auto text-xs" aria-label="Lọc loại đối tượng">
           <option value="all">Mọi loại</option>
@@ -203,7 +202,7 @@ export function SearchPage() {
         <EditorialEmptyState
           variant="orbit"
           title="Nhập từ khóa để bắt đầu tìm kiếm"
-          description="Hệ thống tra cứu tài liệu, nhiệm vụ, vấn đề nghiên cứu và lịch họp trong phạm vi đề tài được cấp quyền."
+          description="Nhập từ khóa để tìm nội dung bạn có quyền xem."
         />
       ) : searchQuery.isLoading ? (
         <div className="ros-card p-6 text-xs text-[var(--text-secondary)]">Đang tìm kiếm trên chỉ mục được cấp quyền…</div>
@@ -215,7 +214,7 @@ export function SearchPage() {
         <EditorialEmptyState
           variant="orbit"
           title="Không tìm thấy kết quả phù hợp"
-          description="Thử đổi từ khóa hoặc nới lỏng bộ lọc loại đối tượng / đề tài."
+          description="Thử từ khóa khác hoặc bỏ bớt bộ lọc."
         />
       ) : view === "split" ? (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
@@ -251,7 +250,7 @@ export function SearchPage() {
             </div>
           </section>
 
-          <aside className="lg:col-span-5 ros-card p-5 space-y-4 sticky top-4" aria-label="3A Split Preview">
+          <aside className="lg:col-span-5 ros-card p-5 space-y-4 sticky top-4" aria-label="Xem trước kết quả">
             {activeHit && (
               <>
                 <div className="flex items-center justify-between gap-2 border-b border-[var(--border-subtle)] pb-2.5">
@@ -279,10 +278,10 @@ export function SearchPage() {
           </aside>
         </div>
       ) : (
-        <section className="ros-card p-5 space-y-4" aria-label="4A Knowledge Constellation">
+        <section className="ros-card p-5 space-y-4" aria-label="Sơ đồ liên kết">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <strong className="text-sm">4A · Knowledge Constellation (Liên kết trực tiếp trong cùng đề tài)</strong>
+              <strong className="text-sm">Liên kết nội dung trong cùng đề tài</strong>
               <p className="text-xs text-[var(--text-secondary)] m-0">
                 Trung tâm: <strong>{activeHit?.title}</strong> — chỉ vẽ liên kết có thật trong phạm vi đề tài, không suy diễn AI.
               </p>

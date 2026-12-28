@@ -64,12 +64,12 @@ export function LoginPage() {
                 navigate("/");
               }}
             >
-              Dùng thử Chế độ Lưu tạm (Local Preview)
+              Dùng thử bằng dữ liệu lưu tạm
             </button>
           </div>
           {status && <p role="alert" className="folio-form-error">{status}</p>}
           {!isSupabaseConfigured && !status && <p className="folio-form-error" role="status">Dịch vụ đăng nhập chưa được cấu hình trong môi trường này.</p>}
-          <p className="folio-login-note">Chưa có tài khoản? Liên hệ người phụ trách đề tài.</p>
+          <p className="folio-login-note">Cần tài khoản? Liên hệ người phụ trách đề tài.</p>
         </form>
         <div className="folio-login-foot">The Poetry of Logic</div>
       </main>

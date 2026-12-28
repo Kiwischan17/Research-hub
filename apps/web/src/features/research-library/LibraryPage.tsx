@@ -1,7 +1,7 @@
 import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { LibraryEntryItem, researchApi } from "../../shared/api/client";
-import { CopyChip, StatusPill } from "../../shared/ui/EditorialPrimitives";
+import { CenteredDialog, CopyChip, StatusPill } from "../../shared/ui/EditorialPrimitives";
 import { MaterialIcon } from "../../shared/ui/MaterialIcon";
 import { PaperCoverSvg } from "./PaperCoverSvg";
 
@@ -45,6 +45,7 @@ function downloadText(filename: string, content: string, mime = "text/plain;char
 }
 
 export function LibraryPage() {
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const queryClient = useQueryClient();
   const projects = useQuery({ queryKey: ["projects", "all"], queryFn: () => researchApi.listProjects(), retry: false });
 
@@ -199,7 +200,7 @@ export function LibraryPage() {
       }),
     onSuccess: (updated) => {
       syncForm(updated);
-      setFeedback("Đã lưu ghi chú & Literature Matrix.");
+      setFeedback("Đã lưu ghi chú và bảng tổng quan tài liệu.");
       queryClient.invalidateQueries({ queryKey: ["library", projectId] });
     },
     onError: (err: Error) => setFeedback(err.message),
@@ -413,7 +414,7 @@ export function LibraryPage() {
                 <div className="m01-reader-callout">
                   <strong>Chưa đính kèm tệp PDF</strong>
                   <span>
-                    Backend hiện lưu metadata &amp; Literature Matrix; bạn có thể bấm “Mở PDF từ máy” ở góc trên để đọc song song với ghi chú bên lề.
+                    Thông tin tài liệu và bảng tổng quan đã được lưu. Chọn “Mở PDF từ máy” để đọc cùng ghi chú.
                   </span>
                 </div>
 
@@ -536,7 +537,7 @@ export function LibraryPage() {
         <div className="m01-profile-body">
           <div className="space-y-6">
             <div>
-              <h2 className="font-display text-2xl font-semibold m-0 mb-2">Tổng hợp học thuật</h2>
+              <h2 className="font-display text-2xl font-semibold m-0 mb-2">Tổng hợp nội dung</h2>
               <div className="flex flex-wrap gap-2 mb-4">
                 <span className="m01-chip">{statusLabel(selected.reading_status)}</span>
                 {selected.tags.map((t) => (
@@ -614,7 +615,8 @@ export function LibraryPage() {
   return (
     <div className="m01-shell">
       {/* Left Category & Reading Status Sidebar (Images 01 & 02) */}
-      <aside className="m01-sidebar" aria-label="Phân loại thư viện">
+      <aside className="m01-sidebar" aria-label="Phân loại thư viện" data-mobile-expanded={mobileNavOpen}>
+        <button type="button" className="ros-mobile-nav-toggle" aria-expanded={mobileNavOpen} onClick={() => setMobileNavOpen((value) => !value)}><span>Lọc thư viện</span><span aria-hidden="true">{mobileNavOpen ? "−" : "+"}</span></button>
         <div className="m01-side-group">
           <div className="m01-side-title">Thư viện</div>
           {(
@@ -630,7 +632,7 @@ export function LibraryPage() {
               key={item.id}
               type="button"
               className="m01-side-item"
-              data-active={navFilter === item.id && !selectedTag}
+              aria-pressed={navFilter === item.id && !selectedTag} data-active={navFilter === item.id && !selectedTag}
               onClick={() => {
                 setNavFilter(item.id);
                 setSelectedTag(null);
@@ -650,7 +652,7 @@ export function LibraryPage() {
                 key={tag}
                 type="button"
                 className="m01-side-item"
-                data-active={selectedTag === tag}
+                aria-pressed={selectedTag === tag} data-active={selectedTag === tag}
                 onClick={() => setSelectedTag((prev) => (prev === tag ? null : tag))}
               >
                 <span className="m01-tag-dot" />
@@ -675,7 +677,7 @@ export function LibraryPage() {
         {/* Top Search & Action Strip (Image 02) */}
         <header className="m01-topbar">
           <div>
-            <h1 className="font-display m01-title">The Infinite Archive</h1>
+            <h1 className="font-display m01-title">Thư viện nghiên cứu</h1>
           </div>
 
           <div className="m01-top-controls">
@@ -718,13 +720,13 @@ export function LibraryPage() {
             </div>
 
             <div className="m01-view-toggle" role="group" aria-label="Chế độ hiển thị">
-              <button type="button" data-active={layoutMode === "gallery"} onClick={() => setLayoutMode("gallery")}>
+              <button type="button" aria-pressed={layoutMode === "gallery"} data-active={layoutMode === "gallery"} onClick={() => setLayoutMode("gallery")}>
                 Gallery
               </button>
-              <button type="button" data-active={layoutMode === "list"} onClick={() => setLayoutMode("list")}>
+              <button type="button" aria-pressed={layoutMode === "list"} data-active={layoutMode === "list"} onClick={() => setLayoutMode("list")}>
                 List
               </button>
-              <button type="button" data-active={layoutMode === "matrix"} onClick={() => setLayoutMode("matrix")}>
+              <button type="button" aria-pressed={layoutMode === "matrix"} data-active={layoutMode === "matrix"} onClick={() => setLayoutMode("matrix")}>
                 Matrix
               </button>
             </div>
@@ -750,7 +752,7 @@ export function LibraryPage() {
             <div className="w-12 h-12 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-panel)] text-[var(--text-secondary)] flex items-center justify-center">
               <MaterialIcon name="library" size={22} />
             </div>
-            <h2 className="font-display">Chưa có tài liệu nào trong kho lưu trữ</h2>
+            <h2 className="font-display">Chưa có tài liệu</h2>
             <p>Nhập mã DOI để tự động trích xuất thông tin học thuật từ Crossref hoặc thêm tài liệu đầu tiên.</p>
             <button type="button" className="pm-invite-btn" onClick={() => setAddOpen(true)}>
               + Thêm tài liệu
@@ -947,8 +949,7 @@ export function LibraryPage() {
 
       {/* Add Document & PDF Upload Modal (Image 04) */}
       {addOpen && (
-        <div className="pm-modal-backdrop" onClick={() => setAddOpen(false)}>
-          <div className="pm-modal" role="dialog" aria-label="Thêm tài liệu nghiên cứu" onClick={(e) => e.stopPropagation()}>
+        <CenteredDialog onClose={() => setAddOpen(false)} title="Thêm tài liệu nghiên cứu">
             <div className="pm-modal-head">
               <h2>Thêm tài liệu</h2>
               <button type="button" onClick={() => setAddOpen(false)} aria-label="Đóng">
@@ -966,8 +967,8 @@ export function LibraryPage() {
             >
               <MaterialIcon name="folder" size={20} />
               <strong>Kéo thả tệp PDF vào đây hoặc bấm để chọn</strong>
-              <span>Mở xem song song ngay trong Reading Workspace</span>
-              <input type="file" accept="application/pdf" className="hidden" onChange={(e) => attachLocalPdf(e.target.files?.[0])} />
+              <span>Mở chế độ đọc song song</span>
+              <input type="file" accept="application/pdf" className="sr-only" onChange={(e) => attachLocalPdf(e.target.files?.[0])} />
             </label>
 
             {uploadError && <div className="text-xs text-[var(--review-text)]">{uploadError}</div>}
@@ -999,7 +1000,7 @@ export function LibraryPage() {
                 />
               </label>
               <button type="submit" disabled={lookupAndAddMut.isPending} className="pm-btn-primary w-full">
-                {lookupAndAddMut.isPending ? "Đang tra cứu Crossref…" : "Tra DOI & Lưu vào thư viện"}
+                {lookupAndAddMut.isPending ? "Đang tra cứu Crossref…" : "Tra DOI và thêm tài liệu"}
               </button>
             </form>
 
@@ -1011,7 +1012,7 @@ export function LibraryPage() {
               className="pm-modal-form pt-2 border-t border-[var(--border-subtle)]"
             >
               <label className="pm-field">
-                <span>Hoặc nhập tên tài liệu thủ công</span>
+                <span>Hoặc nhập tên tài liệu</span>
                 <input
                   required
                   placeholder="Tên bài báo / Working paper…"
@@ -1028,8 +1029,7 @@ export function LibraryPage() {
                 </button>
               </div>
             </form>
-          </div>
-        </div>
+        </CenteredDialog>
       )}
     </div>
   );

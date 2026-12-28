@@ -288,7 +288,7 @@ export function SystemCorePage() {
       title: p.title,
       subtitle: p.doi ? `DOI: ${p.doi}` : `${p.published_year ?? "Thư viện DOI"}`,
       to: `/library${pq}`,
-      actionLabel: "Mở Literature Matrix",
+      actionLabel: "Mở bảng tổng quan tài liệu",
     })),
     ...feedbackIssues.slice(0, 1).map((iss) => ({
       id: `iss-${iss.id}`,
@@ -399,6 +399,7 @@ export function SystemCorePage() {
 
   return (
     <div className="mp-shell">
+      <div className="ros-home-heading"><h1 className="font-display">My Space</h1><span>Công việc và tài nguyên của bạn</span></div>
       {/* Row 2 Filter Bar (exact match to design) */}
       <div className="mp-subbar">
         <div className="mp-subbar-left">
@@ -424,9 +425,9 @@ export function SystemCorePage() {
           <div className="mp-pill-select">
             <MaterialIcon name="workspace" size={14} />
             <select aria-label="Chọn góc nhìn vai trò" value={pov} onChange={(e) => setPov(e.target.value as RolePov)}>
-              <option value="lead">Leader</option>
-              <option value="member">Member</option>
-              <option value="supervisor">Mentor</option>
+              <option value="lead">Trưởng nhóm</option>
+              <option value="member">Thành viên</option>
+              <option value="supervisor">Giảng viên hướng dẫn</option>
             </select>
           </div>
 
@@ -606,12 +607,12 @@ export function SystemCorePage() {
                   className="mp-list-row"
                   onClick={() =>
                     setInspected({
-                      kind: "Nhiệm vụ · M03",
+                      kind: "Nhiệm vụ",
                       title: t.title,
                       subtitle: `${t.is_overdue ? "Quá hạn" : t.due_at ? shortDay(t.due_at) : "Chưa đặt hạn"} · Ưu tiên ${t.priority}`,
                       detail: t.description || "Mở bảng nhiệm vụ để cập nhật tiến độ và tài nguyên liên quan.",
                       to: `/tasks${pq}`,
-                      actionLabel: "Mở bảng nhiệm vụ M03",
+                      actionLabel: "Mở công việc",
                     })
                   }
                 >
@@ -640,16 +641,16 @@ export function SystemCorePage() {
                         title={t.title}
                         data-mp-task-active={isFocused ? "true" : "false"}
                         className="mp-node-pill mp-node-task"
-                        data-active={isFocused}
+                        aria-pressed={isFocused} data-active={isFocused}
                         onClick={() => {
                           if (isFocused) {
                             setInspected({
-                              kind: "Nhiệm vụ · M03",
+                              kind: "Nhiệm vụ",
                               title: t.title,
                               subtitle: `${t.is_overdue ? "Quá hạn" : t.due_at ? shortDay(t.due_at) : "Chưa đặt hạn"} · Ưu tiên ${t.priority}`,
                               detail: t.description || "Bấm nút bên dưới để cập nhật tiến độ, checklist và phụ thuộc công việc.",
                               to: `/tasks${pq}`,
-                              actionLabel: "Mở bảng nhiệm vụ M03",
+                              actionLabel: "Mở công việc",
                             });
                           } else {
                             setFocusedTaskId(t.id);
@@ -739,7 +740,7 @@ export function SystemCorePage() {
       <SlideDrawer
         open={inspected !== null}
         onClose={() => setInspected(null)}
-        eyebrow={inspected?.kind ?? "CHI TIẾT NODE"}
+        eyebrow={inspected?.kind ?? "Chi tiết"}
         title={inspected?.title ?? ""}
         description={inspected?.subtitle}
       >
@@ -757,7 +758,7 @@ export function SystemCorePage() {
       <SlideDrawer
         open={drawer === "manage"}
         onClose={() => setDrawer(null)}
-        eyebrow="M00 · PROJECT MANAGEMENT"
+        eyebrow="Quản lý đề tài"
         title="Quản lý Nhóm & Đề tài"
         description="Xem toàn bộ nhóm nghiên cứu, ghim đề tài lên bản đồ chính và phân quyền thành viên."
       >
@@ -841,7 +842,7 @@ export function SystemCorePage() {
         </div>
       </SlideDrawer>
 
-      <SlideDrawer open={drawer === "project"} onClose={() => setDrawer(null)} eyebrow="M00 · NEW PROJECT" title="Khởi tạo đề tài nghiên cứu">
+      <SlideDrawer open={drawer === "project"} onClose={() => setDrawer(null)} eyebrow="Đề tài" title="Tạo đề tài">
         <form onSubmit={onCreateProject} className="space-y-4">
           <label className="block space-y-1.5 text-xs font-semibold">
             <span>Tên đề tài</span>
@@ -861,7 +862,7 @@ export function SystemCorePage() {
         </form>
       </SlideDrawer>
 
-      <SlideDrawer open={drawer === "workspace"} onClose={() => setDrawer(null)} eyebrow="M00 · NEW GROUP" title="Tạo nhóm / Phòng thí nghiệm">
+      <SlideDrawer open={drawer === "workspace"} onClose={() => setDrawer(null)} eyebrow="Nhóm nghiên cứu" title="Tạo nhóm / Phòng thí nghiệm">
         <form onSubmit={onCreateWorkspace} className="space-y-4">
           <label className="block space-y-1.5 text-xs font-semibold">
             <span>Tên nhóm nghiên cứu</span>
@@ -881,7 +882,7 @@ export function SystemCorePage() {
         </form>
       </SlideDrawer>
 
-      <SlideDrawer open={drawer === "member"} onClose={() => setDrawer(null)} eyebrow="M00 · ACCESS CONTROL" title="Phân quyền thành viên & GVHD">
+      <SlideDrawer open={drawer === "member"} onClose={() => setDrawer(null)} eyebrow="Phân quyền" title="Phân quyền thành viên & GVHD">
         <form onSubmit={onAddMember} className="space-y-4">
           <label className="block space-y-1.5 text-xs font-semibold">
             <span>Email thành viên</span>

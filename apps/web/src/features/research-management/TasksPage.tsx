@@ -248,21 +248,21 @@ export function TasksPage() {
   const hasError = projects.isError || tasks.isError;
 
   return (
-    <div className="space-y-6">
-      <header className="flex flex-wrap items-end justify-between gap-4 border-b border-[var(--border-subtle)] pb-5">
+    <div className="ros-work-page space-y-6">
+      <header className="ros-page-header flex flex-wrap items-start justify-between gap-4 border-b border-[var(--border-subtle)] pb-5">
         <div>
           <h1 className="font-display text-3xl sm:text-4xl font-bold m-0">
             Công việc
           </h1>
           <p className="text-xs text-[var(--text-secondary)] mt-1 mb-0">
-            Theo dõi hạn nộp, cột mốc và phân công theo từng đề tài.
+            Theo dõi và phân công nhiệm vụ theo đề tài.
           </p>
         </div>
 
         <div className="flex flex-wrap gap-2 items-center">
           <div className="m02-view-switch" role="group" aria-label="Phạm vi xem">
             {(["project", "lead", "personal"] as const).map((c) => (
-              <button key={c} type="button" data-active={contextMode === c} onClick={() => setContextMode(c)}>
+              <button key={c} type="button" aria-pressed={contextMode === c} data-active={contextMode === c} onClick={() => setContextMode(c)}>
                 {c === "project" ? "Theo đề tài" : c === "lead" ? "Điều phối" : "Việc của tôi"}
               </button>
             ))}
@@ -295,17 +295,17 @@ export function TasksPage() {
 
       {/* View Switcher (1A Overview · 2B List / Board / Table · 4B Timeline) */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="m02-view-switch" role="tablist" aria-label="Chế độ xem M03">
+        <div className="m02-view-switch" role="group" aria-label="Cách hiển thị công việc">
           {(
             [
               { id: "overview", label: "Tổng quan" },
               { id: "list", label: "Danh sách" },
-              { id: "board", label: "Bảng Kanban" },
+              { id: "board", label: "Kanban" },
               { id: "timeline", label: "Lịch trình" },
               { id: "table", label: "Bảng" },
             ] as const
           ).map((v) => (
-            <button key={v.id} type="button" role="tab" aria-selected={view === v.id} data-active={view === v.id} onClick={() => setView(v.id)}>
+            <button key={v.id} type="button" aria-pressed={view === v.id} data-active={view === v.id} onClick={() => setView(v.id)}>
               {v.label}
             </button>
           ))}
@@ -440,7 +440,7 @@ export function TasksPage() {
               {/* Deadline Landscape */}
               <section className="ros-card p-5 space-y-3">
                 <div className="m03-sec-head">
-                  <span>Deadline Landscape (Mật độ hạn nộp thật)</span>
+                  <span>Mật độ hạn nộp</span>
                   <span className="font-technical">{landscapeDates.length} mốc ngày</span>
                 </div>
                 {landscapeDates.length === 0 ? (
@@ -477,10 +477,10 @@ export function TasksPage() {
               <section className="ros-card p-5 space-y-2">
                 <div className="m03-sec-head"><span>Liên kết phân hệ</span></div>
                 <div className="flex flex-wrap gap-2">
-                  <button type="button" className="ros-btn-ghost !text-xs" onClick={() => navigate("/library")}>M01 · Thư viện</button>
-                  <button type="button" className="ros-btn-ghost !text-xs" onClick={() => navigate(`/workspace?project=${projectId}`)}>M02 · Studio</button>
-                  <button type="button" className="ros-btn-ghost !text-xs" onClick={() => navigate("/calendar")}>M04 · Lịch họp</button>
-                  <button type="button" className="ros-btn-ghost !text-xs" onClick={() => navigate("/notifications")}>M05 · Hộp thư</button>
+                  <button type="button" className="ros-btn-ghost !text-xs" onClick={() => navigate("/library")}>Thư viện</button>
+                  <button type="button" className="ros-btn-ghost !text-xs" onClick={() => navigate(`/workspace?project=${projectId}`)}>Tài nguyên</button>
+                  <button type="button" className="ros-btn-ghost !text-xs" onClick={() => navigate("/calendar")}>Lịch họp</button>
+                  <button type="button" className="ros-btn-ghost !text-xs" onClick={() => navigate("/notifications")}>Hộp thư</button>
                 </div>
               </section>
             </div>
@@ -583,7 +583,7 @@ export function TasksPage() {
         <section className="ros-card p-5 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <strong className="text-sm">Architectural Timeline</strong>
+              <strong className="text-sm">Tiến độ theo thời gian</strong>
               <p className="text-[11.5px] text-[var(--text-secondary)] m-0">
                 Hiển thị mốc hạn nộp thực tế (`due_at`) và cột mốc nghiên cứu (không tự suy diễn ngày bắt đầu hay phụ thuộc giả).
               </p>
@@ -591,7 +591,7 @@ export function TasksPage() {
             <div className="flex gap-2">
               <div className="m02-view-switch">
                 {(["day", "week", "month"] as const).map((s) => (
-                  <button key={s} type="button" data-active={tlScale === s} onClick={() => setTlScale(s)}>
+                  <button key={s} type="button" aria-pressed={tlScale === s} data-active={tlScale === s} onClick={() => setTlScale(s)}>
                     {s === "day" ? "Ngày" : s === "week" ? "Tuần" : "Tháng"}
                   </button>
                 ))}
@@ -759,13 +759,13 @@ export function TasksPage() {
             </div>
 
             <div className="space-y-1.5">
-              <strong className="block">Tài nguyên liên kết trong đề tài (M01 &amp; M02)</strong>
+              <strong className="block">Tài nguyên của đề tài</strong>
               <p className="text-[var(--text-secondary)] m-0">
                 M01: {(library.data ?? []).length} bài báo · M02: {(resources.data ?? []).length} tài nguyên được phép truy cập.
               </p>
               <div className="flex gap-2 pt-1">
-                <button type="button" className="ros-btn-ghost !text-xs" onClick={() => navigate("/library")}>Mở Thư viện M01</button>
-                <button type="button" className="ros-btn-ghost !text-xs" onClick={() => navigate(`/workspace?project=${projectId}`)}>Mở Studio M02</button>
+                <button type="button" className="ros-btn-ghost !text-xs" onClick={() => navigate("/library")}>Mở thư viện</button>
+                <button type="button" className="ros-btn-ghost !text-xs" onClick={() => navigate(`/workspace?project=${projectId}`)}>Mở tài nguyên</button>
               </div>
             </div>
           </div>
@@ -776,9 +776,9 @@ export function TasksPage() {
       <SlideDrawer
         open={drawer === "task"}
         onClose={() => setDrawer(null)}
-        eyebrow="M03 · NEW TASK"
+        eyebrow="Công việc"
         title="Giao nhiệm vụ nghiên cứu"
-        description="Gắn nhiệm vụ với cột mốc và mức ưu tiên rõ ràng để dễ nghiệm thu."
+        description="Chọn người thực hiện, hạn nộp và cột mốc (nếu có)."
       >
         <form onSubmit={onCreateTask} className="space-y-4">
           <label className="block space-y-1.5 text-xs font-semibold">
@@ -827,7 +827,7 @@ export function TasksPage() {
       <SlideDrawer
         open={drawer === "milestone"}
         onClose={() => setDrawer(null)}
-        eyebrow="M03 · NEW MILESTONE"
+        eyebrow="Cột mốc"
         title="Thiết lập cột mốc nghiên cứu"
         description="Cột mốc đánh dấu các kỳ nộp đề cương, báo cáo tiến độ hoặc gửi tạp chí."
       >

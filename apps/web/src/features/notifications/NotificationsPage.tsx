@@ -78,26 +78,26 @@ export function NotificationsPage() {
     typeof window !== "undefined" && "Notification" in window ? Notification.permission : "unsupported";
 
   return (
-    <div className="space-y-6">
-      <header className="flex flex-wrap items-end justify-between gap-4 border-b border-[var(--border-subtle)] pb-5">
+    <div className="ros-work-page space-y-6">
+      <header className="ros-page-header flex flex-wrap items-start justify-between gap-4 border-b border-[var(--border-subtle)] pb-5">
         <div>
           <h1 className="font-display text-3xl sm:text-4xl font-bold m-0">
             Hộp thư
           </h1>
           <p className="text-xs text-[var(--text-secondary)] mt-1 mb-0">
-            Thông báo cần xử lý, bản tin tóm tắt và cài đặt nhận tin.
+            Xem thông báo và quản lý cách nhận tin.
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <div className="m02-view-switch" role="tablist" aria-label="Mục Hộp thư">
-            <button type="button" role="tab" aria-selected={mode === "inbox"} data-active={mode === "inbox"} onClick={() => setMode("inbox")}>
+          <div className="m02-view-switch" role="group" aria-label="Mục Hộp thư">
+            <button type="button" aria-pressed={mode === "inbox"} data-active={mode === "inbox"} onClick={() => setMode("inbox")}>
               Thông báo
             </button>
-            <button type="button" role="tab" aria-selected={mode === "newspaper"} data-active={mode === "newspaper"} onClick={() => setMode("newspaper")}>
+            <button type="button" aria-pressed={mode === "newspaper"} data-active={mode === "newspaper"} onClick={() => setMode("newspaper")}>
               Bản tin
             </button>
-            <button type="button" role="tab" aria-selected={mode === "preferences"} data-active={mode === "preferences"} onClick={() => setMode("preferences")}>
+            <button type="button" aria-pressed={mode === "preferences"} data-active={mode === "preferences"} onClick={() => setMode("preferences")}>
               Cài đặt
             </button>
           </div>
@@ -105,7 +105,7 @@ export function NotificationsPage() {
           {mode === "inbox" && (
             <div className="m02-view-switch">
               {(["inbox_action", "update"] as const).map((cat) => (
-                <button key={cat} type="button" data-active={category === cat} onClick={() => { setCategory(cat); setSelected(null); }}>
+                <button key={cat} type="button" aria-pressed={category === cat} data-active={category === cat} onClick={() => { setCategory(cat); setSelected(null); }}>
                   {cat === "inbox_action" ? "Cần xử lý" : "Cập nhật"}
                 </button>
               ))}
@@ -223,18 +223,18 @@ export function NotificationsPage() {
         <section className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <span className="text-xs text-[var(--text-secondary)]">
-              Tổng hợp thông báo &amp; đề tài theo quyền truy cập của bạn.
+              Bản tin chỉ gồm hoạt động bạn có quyền xem.
             </span>
             <div className="m02-view-switch">
-              <button type="button" data-active={digestFreq === "day"} onClick={() => setDigestFreq("day")}>Hôm nay</button>
-              <button type="button" data-active={digestFreq === "week"} onClick={() => setDigestFreq("week")}>Tuần này</button>
+              <button type="button" aria-pressed={digestFreq === "day"} data-active={digestFreq === "day"} onClick={() => setDigestFreq("day")}>Hôm nay</button>
+              <button type="button" aria-pressed={digestFreq === "week"} data-active={digestFreq === "week"} onClick={() => setDigestFreq("week")}>Tuần này</button>
             </div>
           </div>
 
           <div className="m05-paper-grid">
             <article className="ros-card p-6 space-y-3">
               <h2 className="font-display text-2xl font-bold m-0 leading-tight">
-                Tóm tắt hoạt động ({digestFreq === "day" ? "Hôm nay" : "Tuần này"})
+                Hoạt động {digestFreq === "day" ? "hôm nay" : "tuần này"}
               </h2>
               <p className="text-xs text-[var(--text-secondary)] m-0">
                 {items.data?.length ?? 0} thông báo · {projects.data?.length ?? 0} đề tài đang tham gia.
@@ -290,13 +290,13 @@ export function NotificationsPage() {
       {mode === "preferences" && (
         <section className="grid grid-cols-1 md:grid-cols-3 gap-4">
           <div className="ros-card p-5 space-y-3">
-            <strong className="text-sm block">Delivery Channels</strong>
+            <strong className="text-sm block">Kênh nhận thông báo</strong>
             <label className="flex items-center justify-between text-xs py-1 border-b border-[var(--border-subtle)]">
               <span>In-app Inbox (Mặc định bật)</span>
               <input type="checkbox" className="ros-switch" checked disabled />
             </label>
             <label className="flex items-center justify-between text-xs py-1 border-b border-[var(--border-subtle)]">
-              <span>Email Digest</span>
+              <span>Bản tin qua email</span>
               <input
                 type="checkbox"
                 className="ros-switch"
@@ -336,17 +336,17 @@ export function NotificationsPage() {
           </div>
 
           <div className="ros-card p-5 space-y-3">
-            <strong className="text-sm block">Notification Categories</strong>
+            <strong className="text-sm block">Loại thông báo</strong>
             <div className="flex items-center justify-between text-xs py-1 border-b border-[var(--border-subtle)]">
-              <span>Nhiệm vụ &amp; Deadline (M03)</span>
+              <span>Nhiệm vụ và hạn nộp</span>
               <span className="font-technical text-[11px] text-[var(--text-secondary)]">Theo đề tài</span>
             </div>
             <div className="flex items-center justify-between text-xs py-1 border-b border-[var(--border-subtle)]">
-              <span>Cuộc họp &amp; Milestone (M04)</span>
+              <span>Cuộc họp và cột mốc</span>
               <span className="font-technical text-[11px] text-[var(--text-secondary)]">Theo đề tài</span>
             </div>
             <div className="flex items-center justify-between text-xs py-1">
-              <span>Phản hồi &amp; Đánh giá (M02 / GVHD)</span>
+              <span>Phản hồi và đánh giá</span>
               <span className="font-technical text-[11px] text-[var(--text-secondary)]">Theo đề tài</span>
             </div>
           </div>
