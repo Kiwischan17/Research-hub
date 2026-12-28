@@ -322,7 +322,7 @@ function seedState() {
         category: "inbox_action",
         event_type: "review_requested",
         title: "PGS.TS Hoàng Nam yêu cầu bổ sung bảng Ablation Study",
-        body: "Vui lòng đính kèm phiên bản mới nhất vào Review Studio.",
+        body: "Vui lòng đính kèm phiên bản mới nhất vào Không gian phản biện.",
         target_type: "issue",
         target_id: "iss-local-01",
         read_at: null,
