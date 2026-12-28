@@ -1168,7 +1168,6 @@ export function CalendarPage() {
                   </>
                 )}
               </div>
-            )}
           </div>
         </div>
       )}
