@@ -15,7 +15,23 @@ export function ProjectsPage() {
 
   const [selectedWsId, setSelectedWsId] = useState<string>("all");
   const [selectedProjectId, setSelectedProjectId] = useState<string | null>(null);
-  const [expandedWs, setExpandedWs] = useState<Record<string, boolean>>({});
+  const [expandedWs, setExpandedWs] = useState<Record<string, boolean>>(() => {
+    try {
+      const raw = localStorage.getItem("ros-pm-expanded-ws");
+      return raw ? (JSON.parse(raw) as Record<string, boolean>) : {};
+    } catch {
+      return {};
+    }
+  });
+  const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem("ros-pm-sidebar-collapsed") === "1";
+    } catch {
+      return false;
+    }
+  });
+  const [sideCreateOpen, setSideCreateOpen] = useState(false);
+  const [sideWsMenuId, setSideWsMenuId] = useState<string | null>(null);
   const [tab, setTab] = useState<ProjectTab>("projects");
   const [treeQuery, setTreeQuery] = useState("");
   const [modal, setModal] = useState<ActiveModal>(null);
@@ -201,16 +217,89 @@ export function ProjectsPage() {
   const qLower = treeQuery.trim().toLowerCase();
   const standaloneProjects = projectList.filter((p) => !p.workspace_id && (!qLower || p.title.toLowerCase().includes(qLower)));
 
+  function toggleWsExpanded(wsId: string, nextOpen: boolean) {
+    setExpandedWs((prev) => {
+      const next = { ...prev, [wsId]: nextOpen };
+      try {
+        localStorage.setItem("ros-pm-expanded-ws", JSON.stringify(next));
+      } catch {
+        // ignore
+      }
+      return next;
+    });
+  }
+
+  function toggleSidebarCollapsed() {
+    setSidebarCollapsed((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem("ros-pm-sidebar-collapsed", next ? "1" : "0");
+      } catch {
+        // ignore
+      }
+      return next;
+    });
+  }
+
   return (
-    <div className="pm-shell">
+    <div className="pm-shell" data-collapsed={sidebarCollapsed}>
       {/* Left Workspace/Project Tree Sidebar */}
       <aside className="pm-sidebar" aria-label="Cây nhóm và đề tài" data-mobile-expanded={mobileNavOpen}>
         <button type="button" className="ros-mobile-nav-toggle" aria-expanded={mobileNavOpen} onClick={() => setMobileNavOpen((value) => !value)}><span>Nhóm và đề tài</span><span aria-hidden="true">{mobileNavOpen ? "−" : "+"}</span></button>
         <div className="pm-side-head">
-          <span>Nhóm của tôi</span>
-          <button type="button" onClick={() => setModal("create-workspace")} title="Tạo nhóm mới" aria-label="Tạo nhóm mới">
-            +
-          </button>
+          <span className="truncate">Nhóm và đề tài</span>
+          <div className="relative flex items-center gap-0.5 shrink-0">
+            <button
+              type="button"
+              className="pm-side-head-btn"
+              onClick={() => setSideCreateOpen((o) => !o)}
+              title="Tạo nhóm hoặc đề tài mới"
+              aria-label="Tạo nhóm hoặc đề tài mới"
+              aria-expanded={sideCreateOpen}
+            >
+              <MaterialIcon name="add" size={16} />
+            </button>
+            <button
+              type="button"
+              className="pm-side-head-btn hidden lg:grid"
+              onClick={toggleSidebarCollapsed}
+              title="Thu gọn sidebar"
+              aria-label="Thu gọn sidebar"
+            >
+              <span className="text-xs leading-none">«</span>
+            </button>
+            {sideCreateOpen && (
+              <div
+                role="menu"
+                className="absolute right-0 top-8 z-30 min-w-[168px] rounded-lg border border-[#E5E5E5] bg-white py-1 shadow-sm"
+              >
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-[13px] text-[#303036] hover:bg-[#F0F0F0]"
+                  onClick={() => {
+                    setSideCreateOpen(false);
+                    setModal("create-workspace");
+                  }}
+                >
+                  <MaterialIcon name="folder" size={14} />
+                  <span>Tạo nhóm mới</span>
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-[13px] text-[#303036] hover:bg-[#F0F0F0]"
+                  onClick={() => {
+                    setSideCreateOpen(false);
+                    setModal("create-project");
+                  }}
+                >
+                  <MaterialIcon name="workspace" size={14} />
+                  <span>Tạo đề tài mới</span>
+                </button>
+              </div>
+            )}
+          </div>
         </div>
 
         <label className="pm-side-search">
@@ -231,33 +320,97 @@ export function ProjectsPage() {
               (p) => p.workspace_id === ws.id && (!qLower || p.title.toLowerCase().includes(qLower) || ws.name.toLowerCase().includes(qLower))
             );
             if (qLower && !ws.name.toLowerCase().includes(qLower) && wsProjs.length === 0) return null;
+            const isWsActive = ws.id === activeWsId && !selectedProjectId;
             return (
               <div key={ws.id} className="pm-tree-group">
-                <button
-                  type="button"
-                  className="pm-tree-ws"
-                  aria-pressed={ws.id === activeWsId} data-active={ws.id === activeWsId}
-                  onClick={() => {
-                    setSelectedWsId(ws.id);
-                    setExpandedWs((prev) => ({ ...prev, [ws.id]: !isOpen }));
-                  }}
-                >
-                  <span className="pm-caret">{isOpen ? "▾" : "▸"}</span>
-                  <span className="truncate">{ws.name}</span>
-                </button>
+                <div className="pm-tree-row" data-active={isWsActive}>
+                  <button
+                    type="button"
+                    className="pm-tree-caret"
+                    aria-label={isOpen ? `Thu gọn ${ws.name}` : `Mở rộng ${ws.name}`}
+                    onClick={() => toggleWsExpanded(ws.id, !isOpen)}
+                  >
+                    <span className="text-[10px]">{isOpen ? "▾" : "▸"}</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="pm-tree-ws-btn"
+                    title={ws.name}
+                    aria-pressed={ws.id === activeWsId}
+                    onClick={() => {
+                      setSelectedWsId(ws.id);
+                      setSelectedProjectId(null);
+                      toggleWsExpanded(ws.id, true);
+                    }}
+                  >
+                    <MaterialIcon name="folder" size={15} />
+                    <span className="truncate flex-1 min-w-0">{ws.name}</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="pm-tree-more"
+                    aria-label={`Tùy chọn cho ${ws.name}`}
+                    aria-expanded={sideWsMenuId === ws.id}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setSideWsMenuId((prev) => (prev === ws.id ? null : ws.id));
+                    }}
+                  >
+                    <MaterialIcon name="more_horiz" size={14} />
+                  </button>
+                  {sideWsMenuId === ws.id && (
+                    <div
+                      role="menu"
+                      className="absolute right-1 top-8 z-30 min-w-[172px] rounded-lg border border-[#E5E5E5] bg-white py-1 shadow-sm"
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-[13px] text-[#303036] hover:bg-[#F0F0F0]"
+                        onClick={() => {
+                          setSelectedWsId(ws.id);
+                          setSideWsMenuId(null);
+                          setModal("create-project");
+                        }}
+                      >
+                        <MaterialIcon name="add" size={14} />
+                        <span>Tạo đề tài trong nhóm</span>
+                      </button>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-[13px] text-[#303036] hover:bg-[#F0F0F0]"
+                        onClick={() => {
+                          setSelectedWsId(ws.id);
+                          setSideWsMenuId(null);
+                          setTab("library");
+                        }}
+                      >
+                        <MaterialIcon name="library" size={14} />
+                        <span>Xem Thư viện nhóm</span>
+                      </button>
+                    </div>
+                  )}
+                </div>
 
                 {isOpen && (
                   <div className="pm-tree-children">
-                    {wsProjs.map((p, idx) => (
+                    {wsProjs.map((p) => (
                       <button
                         key={p.id}
                         type="button"
                         className="pm-tree-proj"
-                        aria-pressed={p.id === activeId} data-active={p.id === activeId}
-                        onClick={() => setSelectedProjectId(p.id)}
+                        title={`${p.title} (${roleLabel(p.my_role)})`}
+                        aria-pressed={p.id === activeId && Boolean(selectedProjectId)}
+                        data-active={p.id === activeId && Boolean(selectedProjectId)}
+                        onClick={() => {
+                          setSelectedWsId(ws.id);
+                          setSelectedProjectId(p.id);
+                        }}
                       >
-                        <span className="pm-proj-dot" style={{ background: dotColors[idx % dotColors.length] }} />
-                        <span className="truncate">{p.title}</span>
+                        <MaterialIcon name="workspace" size={14} />
+                        <span className="truncate flex-1 min-w-0">{p.title}</span>
                       </button>
                     ))}
                   </div>
@@ -267,30 +420,52 @@ export function ProjectsPage() {
           })}
 
           {standaloneProjects.length > 0 && (
-            <div className="pm-tree-group">
-              <button
-                type="button"
-                className="pm-tree-ws"
-                aria-pressed={activeWsId === "standalone"} data-active={activeWsId === "standalone"}
-                onClick={() => setSelectedWsId("standalone")}
-              >
-                <span className="pm-caret">▾</span>
-                <span className="truncate">Đề tài độc lập</span>
-              </button>
-              <div className="pm-tree-children">
-                {standaloneProjects.map((p, idx) => (
-                  <button
-                    key={p.id}
-                    type="button"
-                    className="pm-tree-proj"
-                    aria-pressed={p.id === activeId} data-active={p.id === activeId}
-                    onClick={() => setSelectedProjectId(p.id)}
-                  >
-                    <span className="pm-proj-dot" style={{ background: dotColors[idx % dotColors.length] }} />
-                    <span className="truncate">{p.title}</span>
-                  </button>
-                ))}
+            <div className="pm-tree-group pm-tree-section-sep">
+              <div className="pm-tree-row" data-active={activeWsId === "standalone" && !selectedProjectId}>
+                <button
+                  type="button"
+                  className="pm-tree-caret"
+                  aria-label="Mở rộng Đề tài độc lập"
+                  onClick={() => toggleWsExpanded("standalone", !(expandedWs["standalone"] ?? true))}
+                >
+                  <span className="text-[10px]">{(expandedWs["standalone"] ?? true) ? "▾" : "▸"}</span>
+                </button>
+                <button
+                  type="button"
+                  className="pm-tree-ws-btn"
+                  title="Đề tài độc lập"
+                  aria-pressed={activeWsId === "standalone"}
+                  onClick={() => {
+                    setSelectedWsId("standalone");
+                    setSelectedProjectId(null);
+                    toggleWsExpanded("standalone", true);
+                  }}
+                >
+                  <MaterialIcon name="folder" size={15} />
+                  <span className="truncate flex-1 min-w-0">Đề tài độc lập</span>
+                </button>
               </div>
+              {(expandedWs["standalone"] ?? true) && (
+                <div className="pm-tree-children">
+                  {standaloneProjects.map((p) => (
+                    <button
+                      key={p.id}
+                      type="button"
+                      className="pm-tree-proj"
+                      title={`${p.title} (${roleLabel(p.my_role)})`}
+                      aria-pressed={p.id === activeId && Boolean(selectedProjectId)}
+                      data-active={p.id === activeId && Boolean(selectedProjectId)}
+                      onClick={() => {
+                        setSelectedWsId("standalone");
+                        setSelectedProjectId(p.id);
+                      }}
+                    >
+                      <MaterialIcon name="workspace" size={14} />
+                      <span className="truncate flex-1 min-w-0">{p.title}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
           )}
         </div>
@@ -298,6 +473,19 @@ export function ProjectsPage() {
 
       {/* Main Content Area */}
       <div className="pm-main">
+        {sidebarCollapsed && (
+          <div className="mb-2">
+            <button
+              type="button"
+              onClick={toggleSidebarCollapsed}
+              className="inline-flex items-center gap-1.5 rounded-md border border-[#E5E5E5] bg-[#F7F7F7] px-2.5 py-1 text-xs font-medium text-[#303036] hover:bg-[#F0F0F0] cursor-pointer"
+              title="Mở sidebar Nhóm và đề tài"
+            >
+              <span>»</span>
+              <span>Nhóm và đề tài</span>
+            </button>
+          </div>
+        )}
         {feedback && (
           <div className="folio-feedback mb-4" role="status">
             <span>{feedback}</span>
