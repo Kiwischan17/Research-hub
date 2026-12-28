@@ -81,27 +81,24 @@ export function NotificationsPage() {
     <div className="space-y-6">
       <header className="flex flex-wrap items-end justify-between gap-4 border-b border-[var(--border-subtle)] pb-5">
         <div>
-          <p className="font-technical text-[11px] uppercase tracking-widest text-[var(--action)] m-0">
-            M05 · THE SIGNALS OF DISCOVERY · QUIET INTELLIGENCE
-          </p>
-          <h1 className="font-display text-3xl sm:text-4xl font-bold mt-1 mb-0">
-            Hộp thư Nghiên cứu &amp; Bản tin Khoa học
+          <h1 className="font-display text-3xl sm:text-4xl font-bold m-0">
+            Hộp thư
           </h1>
           <p className="text-xs text-[var(--text-secondary)] mt-1 mb-0">
-            Đã đọc không đồng nghĩa với đã xử lý · Không tự động hoàn thành nhiệm vụ gốc.
+            Thông báo cần xử lý, bản tin tóm tắt và cài đặt nhận tin.
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <div className="m02-view-switch" role="tablist" aria-label="Chế độ M05">
+          <div className="m02-view-switch" role="tablist" aria-label="Mục Hộp thư">
             <button type="button" role="tab" aria-selected={mode === "inbox"} data-active={mode === "inbox"} onClick={() => setMode("inbox")}>
-              1A · Unified Inbox
+              Thông báo
             </button>
             <button type="button" role="tab" aria-selected={mode === "newspaper"} data-active={mode === "newspaper"} onClick={() => setMode("newspaper")}>
-              3A · Research Newspaper
+              Bản tin
             </button>
             <button type="button" role="tab" aria-selected={mode === "preferences"} data-active={mode === "preferences"} onClick={() => setMode("preferences")}>
-              4A · Preferences
+              Cài đặt
             </button>
           </div>
 
@@ -109,7 +106,7 @@ export function NotificationsPage() {
             <div className="m02-view-switch">
               {(["inbox_action", "update"] as const).map((cat) => (
                 <button key={cat} type="button" data-active={category === cat} onClick={() => { setCategory(cat); setSelected(null); }}>
-                  {cat === "inbox_action" ? "Actionable" : "Notification"}
+                  {cat === "inbox_action" ? "Cần xử lý" : "Cập nhật"}
                 </button>
               ))}
             </div>

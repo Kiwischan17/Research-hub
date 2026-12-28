@@ -125,20 +125,17 @@ export function SearchPage() {
     <div className="space-y-6">
       <header className="flex flex-wrap items-end justify-between gap-4 border-b border-[var(--border-subtle)] pb-5">
         <div>
-          <p className="font-technical text-[11px] uppercase tracking-widest text-[var(--action-primary)] m-0">
-            M06 · THE ART OF FINDING
-          </p>
-          <h1 className="font-display text-3xl sm:text-4xl font-bold mt-1 mb-0">
-            Tìm kiếm Hợp nhất &amp; Chòm sao Tri thức
+          <h1 className="font-display text-3xl sm:text-4xl font-bold m-0">
+            Tìm kiếm
           </h1>
           <p className="text-xs text-[var(--text-secondary)] mt-1 mb-0">
-            Chỉ hiển thị kết quả và liên kết trực tiếp thuộc phạm vi quyền truy cập của bạn.
+            Tìm bài báo, tài nguyên, công việc và lịch họp trong các đề tài bạn tham gia.
           </p>
         </div>
 
-        <div className="m02-view-switch" role="tablist" aria-label="Chế độ M06">
+        <div className="m02-view-switch" role="tablist" aria-label="Chế độ xem tìm kiếm">
           <button type="button" role="tab" aria-selected={view === "split"} data-active={view === "split"} onClick={() => setView("split")}>
-            3A · Split Preview
+            Danh sách &amp; Xem trước
           </button>
           <button
             type="button"
@@ -147,7 +144,7 @@ export function SearchPage() {
             data-active={view === "constellation"}
             onClick={() => setView("constellation")}
           >
-            4A · Knowledge Constellation
+            Sơ đồ liên kết
           </button>
         </div>
       </header>

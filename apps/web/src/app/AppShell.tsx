@@ -28,9 +28,9 @@ const GLOBAL_NAV: { to: string; match: string[]; label: string; shortcut: string
 
 const PROJECT_DOCK: { to: string; label: string; icon: MaterialIconName }[] = [
   { to: "/projects", label: "Đề tài", icon: "folder" },
-  { to: "/workspace", label: "Studio M02", icon: "workspace" },
-  { to: "/tasks", label: "Nhiệm vụ M03", icon: "tasks" },
-  { to: "/observatory", label: "Observatory GVHD", icon: "library" },
+  { to: "/workspace", label: "Tài nguyên", icon: "workspace" },
+  { to: "/tasks", label: "Công việc", icon: "tasks" },
+  { to: "/observatory", label: "Hướng dẫn", icon: "library" },
 ];
 
 const ENTITY_ROUTE: Record<string,string> = {paper:"/library",library_entry:"/library",resource:"/workspace",issue:"/workspace",task:"/tasks",event:"/calendar"};

@@ -173,14 +173,11 @@ export function ObservatoryPage() {
     <div className="space-y-6">
       <header className="flex flex-wrap items-end justify-between gap-4 border-b border-[var(--border-subtle)] pb-5">
         <div>
-          <p className="font-technical text-[11px] uppercase tracking-widest text-[var(--action-primary)] m-0">
-            THE OBSERVATORY · GVHD WORKSPACE (SUP.01–09)
-          </p>
-          <h1 className="font-display text-3xl sm:text-4xl font-bold mt-1 mb-0">
-            Không gian Quan sát, Phản biện &amp; Dẫn dắt
+          <h1 className="font-display text-3xl sm:text-4xl font-bold m-0">
+            Hướng dẫn (GVHD)
           </h1>
           <p className="text-xs text-[var(--text-secondary)] mt-1 mb-0">
-            Observe with clarity · Chỉ hiển thị tài nguyên và Briefing đã được xác nhận chia sẻ (không chấm điểm thành viên).
+            Theo dõi đề tài được chia sẻ, hỏi đáp, duyệt bài và xem báo cáo định kỳ.
           </p>
         </div>
 
@@ -206,10 +203,10 @@ export function ObservatoryPage() {
       <div className="m02-view-switch" role="tablist" aria-label="Không gian Observatory">
         {(
           [
-            { id: "portfolio", label: "1B · Research Portfolio" },
-            { id: "guidance", label: "2A · Guidance Inbox" },
-            { id: "review", label: "3A · Review & Decisions" },
-            { id: "briefing", label: "4A · Research Briefing" },
+            { id: "portfolio", label: "Đề tài hướng dẫn" },
+            { id: "guidance", label: "Hỏi đáp" },
+            { id: "review", label: "Duyệt & Quyết định" },
+            { id: "briefing", label: "Báo cáo định kỳ" },
           ] as const
         ).map((tab) => (
           <button
@@ -396,7 +393,7 @@ export function ObservatoryPage() {
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
           <section className="lg:col-span-6 ros-card p-5 space-y-4">
             <div className="flex items-center justify-between border-b border-[var(--border-subtle)] pb-2">
-              <strong className="text-sm">3A · Review Requests</strong>
+              <strong className="text-sm">Yêu cầu duyệt bài / phiên bản</strong>
               <span className="font-technical text-[11px] text-[var(--text-secondary)]">{reviews.data?.length ?? 0} yêu cầu</span>
             </div>
 
@@ -470,7 +467,7 @@ export function ObservatoryPage() {
 
           <section className="lg:col-span-6 ros-card p-5 space-y-4">
             <div className="flex items-center justify-between border-b border-[var(--border-subtle)] pb-2">
-              <strong className="text-sm">DIS.11 · Decision Archive (Kho Quyết định)</strong>
+              <strong className="text-sm">Kho Quyết định</strong>
               <span className="font-technical text-[11px] text-[var(--text-secondary)]">{decisions.data?.length ?? 0} quyết định</span>
             </div>
 
@@ -531,7 +528,7 @@ export function ObservatoryPage() {
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
           <section className="lg:col-span-5 ros-card p-5 space-y-4">
             <strong className="text-sm block border-b border-[var(--border-subtle)] pb-2">
-              4A · Lịch sử Research Briefing (Thủ công · Xác nhận trước khi chia sẻ)
+              Lịch sử Báo cáo định kỳ
             </strong>
             <div className="ros-hairline-list">
               {(briefings.data ?? []).length === 0 ? (

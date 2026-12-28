@@ -251,22 +251,19 @@ export function TasksPage() {
     <div className="space-y-6">
       <header className="flex flex-wrap items-end justify-between gap-4 border-b border-[var(--border-subtle)] pb-5">
         <div>
-          <p className="font-technical text-[11px] uppercase tracking-widest text-[var(--action)] m-0">
-            M03 · THE ARCHITECTURE OF PROGRESS
-          </p>
-          <h1 className="font-display text-3xl sm:text-4xl font-bold mt-1 mb-0">
-            Điều phối Tiến độ &amp; Nhiệm vụ
+          <h1 className="font-display text-3xl sm:text-4xl font-bold m-0">
+            Công việc
           </h1>
           <p className="text-xs text-[var(--text-secondary)] mt-1 mb-0">
-            Phối hợp nghiên cứu theo hạn nộp, cột mốc và quyền hạn — không chấm điểm nhân sự.
+            Theo dõi hạn nộp, cột mốc và phân công theo từng đề tài.
           </p>
         </div>
 
         <div className="flex flex-wrap gap-2 items-center">
-          <div className="m02-view-switch" role="group" aria-label="Bối cảnh điều phối">
+          <div className="m02-view-switch" role="group" aria-label="Phạm vi xem">
             {(["project", "lead", "personal"] as const).map((c) => (
               <button key={c} type="button" data-active={contextMode === c} onClick={() => setContextMode(c)}>
-                {c === "project" ? "Project" : c === "lead" ? "Lead" : "Personal"}
+                {c === "project" ? "Theo đề tài" : c === "lead" ? "Điều phối" : "Việc của tôi"}
               </button>
             ))}
           </div>
@@ -301,11 +298,11 @@ export function TasksPage() {
         <div className="m02-view-switch" role="tablist" aria-label="Chế độ xem M03">
           {(
             [
-              { id: "overview", label: "Tổng quan 1A" },
-              { id: "list", label: "List" },
-              { id: "board", label: "Board" },
-              { id: "timeline", label: "Timeline" },
-              { id: "table", label: "Table" },
+              { id: "overview", label: "Tổng quan" },
+              { id: "list", label: "Danh sách" },
+              { id: "board", label: "Bảng Kanban" },
+              { id: "timeline", label: "Lịch trình" },
+              { id: "table", label: "Bảng" },
             ] as const
           ).map((v) => (
             <button key={v.id} type="button" role="tab" aria-selected={view === v.id} data-active={view === v.id} onClick={() => setView(v.id)}>
@@ -693,9 +690,9 @@ export function TasksPage() {
       <SlideDrawer
         open={Boolean(selectedTask)}
         onClose={() => setSelectedTask(null)}
-        eyebrow="M03 · TASK WORKSPACE (3A)"
+        eyebrow="Chi tiết công việc"
         title={selectedTask?.title ?? ""}
-        description="Không gian chi tiết nhiệm vụ và tài nguyên liên kết theo phân quyền."
+        description="Cập nhật trạng thái, các bước thực hiện và tài nguyên liên quan."
       >
         {selectedTask && (
           <div className="space-y-4 text-xs">
@@ -729,7 +726,7 @@ export function TasksPage() {
             </div>
 
             <div className="space-y-2 border-t border-[var(--border-subtle)] pt-3">
-              <strong className="block">Checklist công việc (TASK.06)</strong>
+              <strong className="block">Các bước thực hiện</strong>
               <div className="space-y-1.5">
                 {(checklists.data ?? []).map((item) => (
                   <label key={item.id} className="flex items-center gap-2 text-xs cursor-pointer">

@@ -180,14 +180,11 @@ export function CalendarPage() {
     <div className="space-y-6">
       <header className="flex flex-wrap items-end justify-between gap-4 border-b border-[var(--border-subtle)] pb-5">
         <div>
-          <p className="font-technical text-[11px] uppercase tracking-widest text-[var(--action)] m-0">
-            M04 · THE ORBIT OF TIME
-          </p>
-          <h1 className="font-display text-3xl sm:text-4xl font-bold mt-1 mb-0">
-            Lịch Nghiên cứu &amp; Điều phối Thời gian
+          <h1 className="font-display text-3xl sm:text-4xl font-bold m-0">
+            Lịch &amp; Cuộc họp
           </h1>
           <p className="text-xs text-[var(--text-secondary)] mt-1 mb-0">
-            Phân biệt cuộc họp có thời lượng thật và mốc kết thúc (deadline/milestone) — không tự tạo thời lượng giả.
+            Xem lịch họp, hạn nộp, khảo sát giờ rảnh và ghi biên bản.
           </p>
         </div>
 
@@ -223,10 +220,10 @@ export function CalendarPage() {
         <div className="m02-view-switch" role="tablist" aria-label="Không gian M04">
           {(
             [
-              { id: "calendar", label: "1B · Lịch tối giản" },
-              { id: "heatmap", label: "2A · Khảo sát rảnh" },
-              { id: "meeting", label: "3A · Meeting Workspace" },
-              { id: "flow", label: "4B · Time Flow" },
+              { id: "calendar", label: "Lịch" },
+              { id: "heatmap", label: "Chọn giờ rảnh" },
+              { id: "meeting", label: "Biên bản họp" },
+              { id: "flow", label: "Dòng thời gian" },
             ] as const
           ).map((tab) => (
             <button key={tab.id} type="button" role="tab" aria-selected={mode === tab.id} data-active={mode === tab.id} onClick={() => setMode(tab.id)}>
@@ -545,16 +542,16 @@ export function CalendarPage() {
               </div>
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                 <label className="block space-y-1.5 text-xs font-semibold">
-                  <span>Before Meeting · Chương trình họp</span>
+                  <span>Trước họp · Nội dung cần bàn</span>
                   <textarea rows={5} value={agenda} onChange={(e) => setAgenda(e.target.value)} placeholder="1. Mục tiêu phiên họp&#10;2. Tài liệu cần đọc trước" className="ros-input resize-y" />
                 </label>
                 <label className="block space-y-1.5 text-xs font-semibold">
-                  <span>During Meeting · Ghi chú &amp; Ý kiến GVHD</span>
+                  <span>Trong họp · Ghi chú &amp; Góp ý</span>
                   <textarea rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Nội dung thảo luận chính..." className="ros-input resize-y" />
                   <textarea rows={2} value={feedback} onChange={(e) => setFeedback(e.target.value)} placeholder="Ý kiến phản biện của GVHD..." className="ros-input resize-y mt-1" />
                 </label>
                 <label className="block space-y-1.5 text-xs font-semibold">
-                  <span>After Meeting · Kết luận &amp; Quyết định (mỗi dòng 1 ý)</span>
+                  <span>Sau họp · Kết luận &amp; Quyết định</span>
                   <textarea rows={5} value={decisionsText} onChange={(e) => setDecisionsText(e.target.value)} placeholder="- Chốt bộ tham số Baseline&#10;- Giao task ablation ở M03" className="ros-input resize-y" />
                 </label>
               </div>
