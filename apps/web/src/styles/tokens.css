@@ -3,7 +3,7 @@
 @theme {
   --font-sans: "Be Vietnam Pro", system-ui, sans-serif;
   --font-serif: "Cormorant Garamond", Georgia, serif;
-  --font-mono: "IBM Plex Mono", Consolas, monospace;
+  --font-mono: "Be Vietnam Pro", system-ui, sans-serif;
 }
 
 :root,
@@ -20,7 +20,7 @@
   --brand-deep-ink: #151525;
 
   --font-display: "Cormorant Garamond", Georgia, serif;
-  --font-technical: "IBM Plex Mono", Consolas, monospace;
+  --font-technical: "Be Vietnam Pro", Arial, sans-serif;
   --font-functional: "Be Vietnam Pro", Arial, sans-serif;
 
   /* Soft Matte Semantic Tokens (Notion-inspired Warm Neutral Matte) */
