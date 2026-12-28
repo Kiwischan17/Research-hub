@@ -66,6 +66,7 @@ export function LibraryPage() {
   const [sortBy, setSortBy] = useState<SortMode>("recent");
   const [searchQuery, setSearchQuery] = useState("");
   const [shareMenuOpen, setShareMenuOpen] = useState(false);
+  const [citationOpen, setCitationOpen] = useState(false);
 
   // Add Document Modal (Image 04)
   const [addOpen, setAddOpen] = useState(false);
@@ -102,6 +103,7 @@ export function LibraryPage() {
     setSelected(null);
     setViewMode("archive");
     setShareMenuOpen(false);
+    setCitationOpen(false);
   }, [scopeType, activeTargetId]);
 
   useEffect(() => {
@@ -308,9 +310,6 @@ export function LibraryPage() {
     if (sortBy === "year") return [...filtered].sort((a, b) => (b.published_year ?? 0) - (a.published_year ?? 0));
     return filtered;
   }, [allEntries, navFilter, selectedTag, searchQuery, sortBy]);
-
-  const statusLabel = (s: LibraryEntryItem["reading_status"]) =>
-    ({ unread: "Chưa đọc", reading: "Đang đọc", synthesized: "Đã tổng hợp" }[s]);
 
   // SCREEN 3: READING WORKSPACE (Image 06 — Split Resizable Reader + Margin Notes)
   if (viewMode === "reader" && selected) {
@@ -583,52 +582,73 @@ export function LibraryPage() {
     );
   }
 
-  // SCREEN 2: ACADEMIC PAPER PROFILE (Images 05 + 07)
+  // SCREEN 2: ACADEMIC PAPER PROFILE (Compact Editorial Detail)
   if (viewMode === "profile" && selected) {
     return (
       <div className="m01-profile-page">
-        <div className="m01-profile-hero">
-          <button type="button" className="m01-hero-back" onClick={() => setViewMode("archive")}>
-            ← Quay lại Thư viện
-          </button>
+        <div className="m01-profile-container">
+          <div className="m01-profile-topbar">
+            <button type="button" className="m01-profile-back" onClick={() => setViewMode("archive")}>
+              <span>← Thư viện / Chi tiết tài liệu</span>
+            </button>
+            <button
+              type="button"
+              className="m01-profile-matrix-link"
+              onClick={() => {
+                setViewMode("archive");
+                setLayoutMode("matrix");
+              }}
+            >
+              <MaterialIcon name="library" size={15} />
+              <span>Bảng tổng hợp</span>
+            </button>
+          </div>
 
-          <div className="m01-hero-grid">
-            <PaperCoverSvg entry={selected} size="lg" />
+          <header className="m01-profile-header">
+            <PaperCoverSvg entry={selected} size="sm" />
 
-            <div className="m01-hero-meta">
-              <div className="m01-hero-kicker">
+            <div className="m01-profile-head-meta">
+              <div className="m01-profile-kicker">
                 {selected.venue || "Ấn phẩm nghiên cứu"} · {selected.published_year ?? "n.d."}
               </div>
-              <h1 className="font-display m01-hero-title">{selected.title}</h1>
-              <p className="m01-hero-authors">{selected.authors.join(", ") || "Chưa cập nhật tác giả"}</p>
+              <h1 className="m01-profile-title">{selected.title}</h1>
+              <p className="m01-profile-authors">{selected.authors.join(", ") || "Chưa cập nhật tác giả"}</p>
 
-              <div className="m01-hero-actions">
-                <button type="button" className="m01-hero-cta" onClick={() => openReader(selected)}>
-                  Mở không gian đọc
+              <div className="m01-profile-meta-row">
+                <select
+                  aria-label="Trạng thái đọc"
+                  className="m01-status-select"
+                  value={readingStatus}
+                  onChange={(e) => setReadingStatus(e.target.value as LibraryEntryItem["reading_status"])}
+                >
+                  <option value="unread">Chưa đọc</option>
+                  <option value="reading">Đang đọc</option>
+                  <option value="synthesized">Đã tổng hợp</option>
+                </select>
+                {selected.tags.map((t) => (
+                  <span key={t} className="m01-chip">
+                    {t}
+                  </span>
+                ))}
+              </div>
+
+              <div className="m01-profile-actions">
+                <button type="button" className="ros-btn-primary" onClick={() => openReader(selected)}>
+                  <MaterialIcon name="library" size={16} />
+                  <span>Đọc tài liệu</span>
                 </button>
-                {scopeType !== "personal" && (
-                  <button
-                    type="button"
-                    className="ros-btn-ghost"
-                    disabled={
-                      copyEntryMut.isPending ||
-                      Boolean(selected.linked_scopes?.some((s) => s.scope_type === "personal"))
-                    }
-                    onClick={() => copyEntryMut.mutate({ entryId: selected.id, target_scope: "personal", target_id: null })}
-                  >
-                    {selected.linked_scopes?.some((s) => s.scope_type === "personal")
-                      ? "✓ Đã lưu trong thư viện của tôi"
-                      : "+ Lưu vào thư viện của tôi"}
-                  </button>
-                )}
+
                 <div className="relative">
                   <button
                     type="button"
                     className="ros-btn-ghost"
                     aria-expanded={shareMenuOpen}
-                    onClick={() => setShareMenuOpen((v) => !v)}
+                    onClick={() => {
+                      setCitationOpen(false);
+                      setShareMenuOpen((v) => !v);
+                    }}
                   >
-                    + Thêm vào nhóm / đề tài
+                    + Thêm vào đề tài
                   </button>
                   {shareMenuOpen && (
                     <div className="m04-popover left-0 !min-w-[260px] space-y-1" role="menu">
@@ -675,102 +695,197 @@ export function LibraryPage() {
                     </div>
                   )}
                 </div>
-                <CopyChip text={buildBibtex(selected)} label="Sao chép BibTeX" />
-                {selected.doi && <CopyChip text={selected.doi} label={`DOI: ${selected.doi}`} />}
+
+                {scopeType !== "personal" && (
+                  <button
+                    type="button"
+                    className="ros-btn-ghost"
+                    disabled={
+                      copyEntryMut.isPending ||
+                      Boolean(selected.linked_scopes?.some((s) => s.scope_type === "personal"))
+                    }
+                    onClick={() => copyEntryMut.mutate({ entryId: selected.id, target_scope: "personal", target_id: null })}
+                  >
+                    {selected.linked_scopes?.some((s) => s.scope_type === "personal")
+                      ? "✓ Đã lưu cá nhân"
+                      : "+ Lưu vào thư viện của tôi"}
+                  </button>
+                )}
+
+                <div className="relative">
+                  <button
+                    type="button"
+                    className="ros-btn-ghost"
+                    aria-expanded={citationOpen}
+                    onClick={() => {
+                      setShareMenuOpen(false);
+                      setCitationOpen((v) => !v);
+                    }}
+                  >
+                    <MaterialIcon name="copy" size={14} />
+                    <span>Trích dẫn</span>
+                  </button>
+                  {citationOpen && (
+                    <div className="m04-popover left-0 !min-w-[240px] space-y-1.5 p-2" role="menu">
+                      <div className="px-1.5 py-0.5 text-[10.5px] font-semibold uppercase text-[var(--text-secondary)]">
+                        Sao chép & Xuất trích dẫn
+                      </div>
+                      <div className="flex flex-col gap-1.5">
+                        <CopyChip text={buildBibtex(selected)} label="Sao chép BibTeX" />
+                        <CopyChip text={buildApa(selected)} label="Sao chép APA" />
+                        {selected.doi && <CopyChip text={selected.doi} label={`DOI: ${selected.doi}`} />}
+                        <button
+                          type="button"
+                          className="m04-popover-item"
+                          onClick={() => downloadText(`${selected.id}.ris`, buildRis(selected))}
+                        >
+                          <span>Tải tệp .ris</span>
+                          <MaterialIcon name="external" size={14} />
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
               </div>
             </div>
-          </div>
-        </div>
+          </header>
 
-        <div className="m01-profile-body">
-          <div className="space-y-6">
-            <div>
-              <h2 className="font-display text-2xl font-semibold m-0 mb-2">Tổng hợp nội dung</h2>
-              <div className="flex flex-wrap gap-2 mb-4">
-                <span className="m01-chip">{statusLabel(selected.reading_status)}</span>
-                {selected.tags.map((t) => (
-                  <span key={t} className="m01-chip">
-                    {t}
-                  </span>
-                ))}
+          <form
+            className="m01-profile-body"
+            onSubmit={(e) => {
+              e.preventDefault();
+              updateMatrixMut.mutate();
+            }}
+          >
+            <section className="m01-profile-main" aria-label="Tổng hợp nghiên cứu">
+              <div className="m01-section-head">
+                <div>
+                  <h2 className="m01-section-title">Tổng hợp nghiên cứu</h2>
+                  <p className="m01-section-sub">Chỉnh sửa trực tiếp — đồng bộ với Bảng tổng hợp của phạm vi hiện tại.</p>
+                </div>
+                <button type="submit" disabled={updateMatrixMut.isPending} className="ros-btn-primary">
+                  {updateMatrixMut.isPending ? "Đang lưu…" : "Lưu thay đổi"}
+                </button>
               </div>
-            </div>
 
-            <div className="m01-matrix-grid">
-              <div className="m01-matrix-cell">
-                <span>Phương pháp</span>
-                <p>{selected.methodology || "Chưa ghi nhận phương pháp."}</p>
-              </div>
-              <div className="m01-matrix-cell">
-                <span>Bộ dữ liệu</span>
-                <p>{selected.dataset_used || "Chưa ghi nhận bộ dữ liệu."}</p>
-              </div>
-              <div className="m01-matrix-cell">
-                <span>Phát hiện chính</span>
-                <p>{selected.key_findings || "Chưa tổng hợp phát hiện chính."}</p>
-              </div>
-              <div className="m01-matrix-cell">
-                <span>Khoảng trống nghiên cứu</span>
-                <p>{selected.research_gap || "Chưa ghi nhận khoảng trống."}</p>
-              </div>
-            </div>
-          </div>
-
-          <aside className="m01-profile-side">
-            <h3 className="text-sm font-semibold m-0 mb-3">Cập nhật nhanh</h3>
-            {feedback && (
-              <div className="text-xs px-3 py-2 mb-3 rounded border border-[var(--border-subtle)] bg-[var(--canvas)]">
-                {feedback}
-              </div>
-            )}
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                updateMatrixMut.mutate();
-              }}
-              className="space-y-3"
-            >
-              <label className="pm-field">
-                <span>Trạng thái đọc</span>
-                <select
-                  value={readingStatus}
-                  onChange={(e) => setReadingStatus(e.target.value as LibraryEntryItem["reading_status"])}
-                >
-                  <option value="unread">Chưa đọc</option>
-                  <option value="reading">Đang đọc</option>
-                  <option value="synthesized">Đã tổng hợp</option>
-                </select>
-              </label>
-              {scopeType === "project" && (projectMembers.data ?? []).length > 0 && (
-                <label className="pm-field">
-                  <span>Phân công đọc</span>
-                  <select value={assignedTo} onChange={(e) => setAssignedTo(e.target.value)}>
-                    <option value="">Chưa phân công</option>
-                    {(projectMembers.data ?? []).map((m) => (
-                      <option key={m.user_id} value={m.user_id}>
-                        {m.full_name}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+              {feedback && (
+                <div className="m01-profile-feedback" role="status">
+                  <MaterialIcon name="check" size={15} />
+                  <span>{feedback}</span>
+                </div>
               )}
-              <label className="pm-field">
-                <span>{scopeType === "personal" ? "Ghi chú riêng tư" : "Ghi chú & thảo luận"}</span>
-                <textarea rows={2} value={privateNotes} onChange={(e) => setPrivateNotes(e.target.value)} placeholder="Nhận xét nhanh về tài liệu..." />
-              </label>
-              <label className="pm-field">
-                <span>Phương pháp</span>
-                <input value={method} onChange={(e) => setMethod(e.target.value)} />
-              </label>
-              <label className="pm-field">
-                <span>Phát hiện chính</span>
-                <textarea rows={2} value={findings} onChange={(e) => setFindings(e.target.value)} />
-              </label>
-              <button type="submit" disabled={updateMatrixMut.isPending} className="pm-btn-primary w-full">
-                {updateMatrixMut.isPending ? "Đang lưu…" : "Lưu thay đổi"}
-              </button>
-            </form>
-          </aside>
+
+              <div className="m01-synthesis-list">
+                <label className="m01-synthesis-field">
+                  <span>Phương pháp</span>
+                  <textarea
+                    rows={2}
+                    value={method}
+                    onChange={(e) => setMethod(e.target.value)}
+                    placeholder="Bấm để bổ sung phương pháp nghiên cứu..."
+                  />
+                </label>
+
+                <label className="m01-synthesis-field">
+                  <span>Bộ dữ liệu</span>
+                  <textarea
+                    rows={2}
+                    value={dataset}
+                    onChange={(e) => setDataset(e.target.value)}
+                    placeholder="Bấm để bổ sung bộ dữ liệu sử dụng..."
+                  />
+                </label>
+
+                <label className="m01-synthesis-field">
+                  <span>Phát hiện chính</span>
+                  <textarea
+                    rows={3}
+                    value={findings}
+                    onChange={(e) => setFindings(e.target.value)}
+                    placeholder="Bấm để tổng hợp phát hiện chính..."
+                  />
+                </label>
+
+                <label className="m01-synthesis-field">
+                  <span>Khoảng trống nghiên cứu</span>
+                  <textarea
+                    rows={2}
+                    value={gap}
+                    onChange={(e) => setGap(e.target.value)}
+                    placeholder="Bấm để ghi nhận khoảng trống nghiên cứu..."
+                  />
+                </label>
+              </div>
+            </section>
+
+            <aside className="m01-profile-side" aria-label="Thông tin và ghi chú">
+              <div className="m01-meta-block">
+                <h2 className="m01-section-title">Thông tin tài liệu</h2>
+                <dl className="m01-meta-dl">
+                  <div className="m01-meta-row">
+                    <dt>Tạp chí / Hội nghị</dt>
+                    <dd>{selected.venue || "Chưa cập nhật"}</dd>
+                  </div>
+                  <div className="m01-meta-row">
+                    <dt>Năm xuất bản</dt>
+                    <dd>{selected.published_year ?? "n.d."}</dd>
+                  </div>
+                  <div className="m01-meta-row">
+                    <dt>DOI</dt>
+                    <dd className="flex items-center justify-between gap-2">
+                      <span className="truncate font-mono text-[12px]">{selected.doi || "Chưa có DOI"}</span>
+                      {selected.doi && <CopyChip text={selected.doi} label="Sao chép" />}
+                    </dd>
+                  </div>
+                  {scopeType === "project" && (projectMembers.data ?? []).length > 0 && (
+                    <div className="m01-meta-row">
+                      <dt>Phân công đọc</dt>
+                      <dd>
+                        <select
+                          aria-label="Phân công đọc"
+                          className="m01-side-select"
+                          value={assignedTo}
+                          onChange={(e) => setAssignedTo(e.target.value)}
+                        >
+                          <option value="">Chưa phân công</option>
+                          {(projectMembers.data ?? []).map((m) => (
+                            <option key={m.user_id} value={m.user_id}>
+                              {m.full_name}
+                            </option>
+                          ))}
+                        </select>
+                      </dd>
+                    </div>
+                  )}
+                </dl>
+              </div>
+
+              <div className="m01-notes-block">
+                <div className="flex items-center gap-1.5 mb-2">
+                  <MaterialIcon name="info" size={15} />
+                  <h2 className="m01-section-title">
+                    {scopeType === "personal" ? "Ghi chú riêng tư" : "Ghi chú & thảo luận"}
+                  </h2>
+                </div>
+                <textarea
+                  rows={5}
+                  className="m01-notes-textarea"
+                  value={privateNotes}
+                  onChange={(e) => setPrivateNotes(e.target.value)}
+                  placeholder={
+                    scopeType === "personal"
+                      ? "Ghi lại suy nghĩ riêng tư của bạn về bài báo..."
+                      : "Nhận xét và trao đổi cùng thành viên trong phạm vi này..."
+                  }
+                />
+                <p className="m01-notes-hint">
+                  {scopeType === "personal"
+                    ? "Chỉ hiển thị trong thư viện cá nhân của bạn."
+                    : "Tách biệt với phần tổng hợp chính thức ở cột bên trái."}
+                </p>
+              </div>
+            </aside>
+          </form>
         </div>
       </div>
     );
