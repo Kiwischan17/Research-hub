@@ -27,6 +27,7 @@ export function AppShell() {
   const [searchOpen,setSearchOpen] = useState(false);
   const [term,setTerm] = useState("");
   const [result,setResult] = useState<SearchHit[]|null>(null);
+  const [previewHit,setPreviewHit] = useState<SearchHit|null>(null);
   const [searchError,setSearchError] = useState(false);
   const [searching,setSearching] = useState(false);
   const [signOutError,setSignOutError] = useState(false);
@@ -167,9 +168,21 @@ export function AppShell() {
     </div>
 
     <dialog ref={dialog} className="folio-command" onCancel={e=>{e.preventDefault();setSearchOpen(false)}} onClick={e=>{if(e.target===dialog.current)setSearchOpen(false)}}>
-      <form onSubmit={submit} className="folio-command-search"><MaterialIcon name="search"/><input ref={input} aria-label="Từ khóa tìm kiếm" placeholder="Tìm tài liệu, đề tài, nhiệm vụ…" value={term} onChange={e=>setTerm(e.target.value)}/><button type="button" onClick={()=>setSearchOpen(false)} aria-label="Đóng tìm kiếm"><MaterialIcon name="close"/></button></form>
-      <div className="folio-command-body" aria-live="polite">
-        {searching?<p>Đang tìm kiếm…</p>:searchError?<p role="alert">Chưa tìm được vì lỗi kết nối. Hãy thử lại.</p>:result!==null?(result.length?result.map(h=><button className="folio-command-result" type="button" key={h.entity_type+h.entity_id} onClick={()=>go(ENTITY_ROUTE[h.entity_type]??"/workspace")}><strong>{h.title}</strong><small>{h.snippet||h.entity_type}</small><MaterialIcon name="arrow" size={16}/></button>):<p>Không có kết quả phù hợp.</p>):<><p className="folio-muted">Mở nhanh</p>{GLOBAL_NAV.map(i=><button className="folio-command-result" type="button" key={i.to} onClick={()=>go(i.to)}><MaterialIcon name={i.icon}/><strong>{i.label}</strong><MaterialIcon name="arrow" size={16}/></button>)}</>}
+      <form onSubmit={submit} className="folio-command-search"><MaterialIcon name="search"/><input ref={input} aria-label="Từ khóa tìm kiếm" placeholder="Tìm tài liệu, đề tài, nhiệm vụ (M06)…" value={term} onChange={e=>setTerm(e.target.value)}/><button type="button" onClick={()=>setSearchOpen(false)} aria-label="Đóng tìm kiếm"><MaterialIcon name="close"/></button></form>
+      <div className={`folio-command-body ${previewHit && result?.length ? "m06-split-cmd" : ""}`} aria-live="polite">
+        <div className="min-w-0">
+          {searching?<p>Đang tìm kiếm…</p>:searchError?<p role="alert">Chưa tìm được vì lỗi kết nối. Hãy thử lại.</p>:result!==null?(result.length?result.map(h=><button className="folio-command-result" data-selected={previewHit?.entity_id===h.entity_id} type="button" key={h.entity_type+h.entity_id} onMouseEnter={()=>setPreviewHit(h)} onClick={()=>go(ENTITY_ROUTE[h.entity_type]??"/workspace")}><strong>{h.title}</strong><small>{h.snippet||h.entity_type}</small><MaterialIcon name="arrow" size={16}/></button>):<p>Không có kết quả phù hợp.</p>):<><p className="folio-muted">Mở nhanh</p>{GLOBAL_NAV.map(i=><button className="folio-command-result" type="button" key={i.to} onClick={()=>go(i.to)}><MaterialIcon name={i.icon}/><strong>{i.label}</strong><MaterialIcon name="arrow" size={16}/></button>)}</>}
+        </div>
+        {previewHit && result && result.length > 0 && (
+          <aside className="m06-cmd-preview" aria-label="3A Split Preview">
+            <span className="font-technical text-[10px] uppercase text-[var(--action-primary)]">{previewHit.entity_type}</span>
+            <strong className="text-sm block mt-1">{previewHit.title}</strong>
+            <p className="text-xs text-[var(--text-secondary)] mt-1.5 mb-3 leading-relaxed">{previewHit.snippet || "Bấm để mở đối tượng nguồn trong phạm vi phân quyền."}</p>
+            <button type="button" className="ros-btn-primary !text-xs" onClick={() => go(ENTITY_ROUTE[previewHit.entity_type] ?? "/workspace")}>
+              Mở đối tượng nguồn →
+            </button>
+          </aside>
+        )}
       </div>
     </dialog>
   </div>
