@@ -131,6 +131,15 @@ export function ProjectsPage() {
     onError: (err: Error) => setFeedback(err.message),
   });
 
+  const archiveProjMut = useMutation({
+    mutationFn: researchApi.archiveProject,
+    onSuccess: () => {
+      setFeedback("Đã chuyển đề tài sang trạng thái Lưu trữ.");
+      queryClient.invalidateQueries({ queryKey: ["projects"] });
+    },
+    onError: (err: Error) => setFeedback(err.message),
+  });
+
   function handleCreateWs(e: FormEvent) {
     e.preventDefault();
     createWsMut.mutate({ name: wsName.trim(), slug: wsSlug.trim().toLowerCase(), description: wsDesc.trim() || undefined });
@@ -396,17 +405,33 @@ export function ProjectsPage() {
                           <td>{roleLabel(p.my_role)}</td>
                           <td className="text-[var(--text-muted)]">{p.slug}</td>
                           <td className="text-right">
-                            <button
-                              type="button"
-                              className="pm-row-arrow"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                navigate(`/workspace?project=${p.id}`);
-                              }}
-                              aria-label={`Mở ${p.title}`}
-                            >
-                              →
-                            </button>
+                            <div className="inline-flex items-center gap-1.5">
+                              {p.my_role === "lead" && p.status !== "archived" && (
+                                <button
+                                  type="button"
+                                  className="ros-btn-ghost !py-1 !px-2 !text-[11px]"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    if (window.confirm(`Lưu trữ đề tài "${p.title}"? Dữ liệu vẫn được giữ nguyên.`)) {
+                                      archiveProjMut.mutate(p.id);
+                                    }
+                                  }}
+                                >
+                                  Lưu trữ
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                className="pm-row-arrow"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  navigate(`/workspace?project=${p.id}`);
+                                }}
+                                aria-label={`Mở ${p.title}`}
+                              >
+                                →
+                              </button>
+                            </div>
                           </td>
                         </tr>
                       ))

@@ -27,6 +27,7 @@ export function CalendarPage() {
   const [notes, setNotes] = useState("");
   const [feedback, setFeedback] = useState("");
   const [decisionsText, setDecisionsText] = useState("");
+  const [selectedSlotsByPoll, setSelectedSlotsByPoll] = useState<Record<string, string[]>>({});
 
   useEffect(() => {
     if (!projectId && projects.data && projects.data.length > 0) {
@@ -79,6 +80,24 @@ export function CalendarPage() {
       setDecisionsText("");
     }
   }, [minutes.data]);
+
+  const respondPollMut = useMutation({
+    mutationFn: ({ pollId, slots }: { pollId: string; slots: string[] }) =>
+      researchApi.respondPoll(projectId, pollId, slots),
+    onSuccess: () => {
+      setNotice("Đã ghi nhận khung giờ rảnh của bạn.");
+      queryClient.invalidateQueries({ queryKey: ["polls", projectId] });
+    },
+    onError: (err: Error) => setNotice(err.message),
+  });
+
+  function togglePollSlot(pollId: string, slot: string) {
+    setSelectedSlotsByPoll((prev) => {
+      const current = prev[pollId] ?? [];
+      const exists = current.includes(slot);
+      return { ...prev, [pollId]: exists ? current.filter((s) => s !== slot) : [...current, slot] };
+    });
+  }
 
   const createEventMut = useMutation({
     mutationFn: () =>
@@ -420,21 +439,50 @@ export function CalendarPage() {
             <p className="text-xs text-[var(--text-secondary)] m-0">Chưa có khảo sát lịch rảnh nào.</p>
           ) : (
             <div className="space-y-3">
-              {polls.data?.map((p) => (
-                <div key={p.id} className="p-4 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface)] space-y-3">
-                  <div className="flex items-center justify-between gap-2">
-                    <strong className="text-sm">{p.title}</strong>
-                    <StatusPill value={p.status} label={`${p.response_count} phản hồi`} />
+              {polls.data?.map((p) => {
+                const chosen = selectedSlotsByPoll[p.id] ?? [];
+                return (
+                  <div key={p.id} className="p-4 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface)] space-y-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <strong className="text-sm">{p.title}</strong>
+                      <StatusPill value={p.status} label={`${p.response_count} phản hồi`} />
+                    </div>
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                      {p.candidate_slots.map((slot) => {
+                        const picked = chosen.includes(slot);
+                        return (
+                          <button
+                            key={slot}
+                            type="button"
+                            onClick={() => togglePollSlot(p.id, slot)}
+                            aria-pressed={picked}
+                            className={`p-2.5 rounded-md border text-xs font-medium text-center cursor-pointer transition-colors ${
+                              picked
+                                ? "border-[var(--action-primary)] bg-[var(--task-fill)] text-[var(--task-text)] font-semibold"
+                                : "border-[var(--data-line)] bg-[var(--data-fill)] text-[var(--data-text)]"
+                            }`}
+                          >
+                            {picked ? `✓ ${slot}` : slot}
+                          </button>
+                        );
+                      })}
+                    </div>
+                    <div className="flex items-center justify-between gap-2 pt-1">
+                      <span className="font-technical text-[11px] text-[var(--text-secondary)]">
+                        Đã chọn {chosen.length}/{p.candidate_slots.length} khung giờ
+                      </span>
+                      <button
+                        type="button"
+                        disabled={chosen.length === 0 || respondPollMut.isPending}
+                        onClick={() => respondPollMut.mutate({ pollId: p.id, slots: chosen })}
+                        className="ros-btn-primary !py-1.5 !px-3 !text-xs"
+                      >
+                        {respondPollMut.isPending ? "Đang gửi..." : "Gửi lịch rảnh"}
+                      </button>
+                    </div>
                   </div>
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                    {p.candidate_slots.map((slot) => (
-                      <div key={slot} className="p-2.5 rounded-md border border-[var(--data-line)] bg-[var(--data-fill)] text-[var(--data-text)] text-xs font-medium text-center">
-                        {slot}
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </section>

@@ -183,6 +183,14 @@ export interface AvailabilityPollItem {
   response_count: number;
 }
 
+export interface NotificationPreferences {
+  email_enabled: boolean;
+  push_enabled: boolean;
+  digest_frequency: "realtime" | "daily" | "weekly" | "off";
+  quiet_hours_start: string | null;
+  quiet_hours_end: string | null;
+}
+
 export interface MeetingMinuteItem {
   id: string;
   event_id: string;
@@ -237,6 +245,8 @@ export const researchApi = {
     apiFetch<ProjectMember>(`/projects/${projectId}/members`, { method: "POST", body: JSON.stringify(payload) }),
   removeProjectMember: (projectId: string, userId: string) =>
     apiFetch<void>(`/projects/${projectId}/members/${userId}`, { method: "DELETE" }),
+  archiveProject: (projectId: string) =>
+    apiFetch<ProjectSummary>(`/projects/${projectId}/archive`, { method: "PATCH" }),
 
   // M01 — Research Library
   lookupDoi: (projectId: string, doi: string) =>
@@ -320,6 +330,11 @@ export const researchApi = {
   listPolls: (projectId: string) => apiFetch<AvailabilityPollItem[]>(`/projects/${projectId}/polls`),
   createPoll: (projectId: string, payload: { title: string; candidate_slots: string[] }) =>
     apiFetch<AvailabilityPollItem>(`/projects/${projectId}/polls`, { method: "POST", body: JSON.stringify(payload) }),
+  respondPoll: (projectId: string, pollId: string, available_slots: string[]) =>
+    apiFetch<{ status: string; poll_id: string }>(`/projects/${projectId}/polls/${pollId}/respond`, {
+      method: "POST",
+      body: JSON.stringify({ available_slots }),
+    }),
   getMinutes: (projectId: string, eventId: string) =>
     apiFetch<MeetingMinuteItem | null>(`/projects/${projectId}/events/${eventId}/minutes`),
   saveMinutes: (
@@ -333,6 +348,9 @@ export const researchApi = {
     apiFetch<NotificationItem[]>(`/notifications${category ? `?category=${category}` : ""}`),
   markNotificationRead: (id: string) => apiFetch<NotificationItem>(`/notifications/${id}/read`, { method: "PATCH" }),
   resolveNotification: (id: string) => apiFetch<NotificationItem>(`/notifications/${id}/resolve`, { method: "PATCH" }),
+  getNotificationPreferences: () => apiFetch<NotificationPreferences>("/notifications/preferences"),
+  updateNotificationPreferences: (payload: NotificationPreferences) =>
+    apiFetch<NotificationPreferences>("/notifications/preferences", { method: "PUT", body: JSON.stringify(payload) }),
 
   // M06 — Global Search
   globalSearch: (q: string) => apiFetch<SearchHit[]>(`/search?q=${encodeURIComponent(q)}`),

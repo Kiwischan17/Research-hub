@@ -18,7 +18,7 @@ import "./styles/folio.css";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { BrowserRouter, Route, Routes } from "react-router-dom";
+import { BrowserRouter, Link, Route, Routes } from "react-router-dom";
 import { AppShell } from "./app/AppShell";
 import { LoginPage } from "./features/auth/LoginPage";
 import { CalendarPage } from "./features/calendar/CalendarPage";
@@ -45,6 +45,21 @@ createRoot(document.getElementById("root")!).render(
             <Route path="/tasks" element={<TasksPage />} />
             <Route path="/calendar" element={<CalendarPage />} />
             <Route path="/notifications" element={<NotificationsPage />} />
+            <Route
+              path="*"
+              element={
+                <section className="ros-card p-8 max-w-xl mx-auto my-12 space-y-3 text-center">
+                  <span className="font-technical text-[11px] uppercase tracking-widest text-[var(--action-primary)]">404 · SYS.08</span>
+                  <h1 className="font-display text-3xl font-bold m-0">Không tìm thấy đường dẫn</h1>
+                  <p className="text-xs text-[var(--text-secondary)] m-0">
+                    Đường dẫn bạn truy cập không tồn tại hoặc đã được chuyển vị trí.
+                  </p>
+                  <div className="pt-2">
+                    <Link to="/" className="ros-btn-primary inline-flex">Quay về My Space</Link>
+                  </div>
+                </section>
+              }
+            />
           </Route>
         </Routes>
       </BrowserRouter>

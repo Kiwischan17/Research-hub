@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { NotificationItem, researchApi } from "../../shared/api/client";
+import { NotificationItem, NotificationPreferences, researchApi } from "../../shared/api/client";
 import { EditorialEmptyState, StatusPill } from "../../shared/ui/EditorialPrimitives";
 
 type M05Mode = "inbox" | "newspaper" | "preferences";
@@ -34,6 +34,29 @@ export function NotificationsPage() {
     enabled: mode === "newspaper",
     retry: false,
   });
+  const prefs = useQuery({
+    queryKey: ["notification-preferences"],
+    queryFn: researchApi.getNotificationPreferences,
+    enabled: mode === "preferences",
+    retry: false,
+  });
+  const updatePrefsMut = useMutation({
+    mutationFn: researchApi.updateNotificationPreferences,
+    onSuccess: (updated) => {
+      queryClient.setQueryData(["notification-preferences"], updated);
+    },
+  });
+
+  function patchPref(patch: Partial<NotificationPreferences>) {
+    const current: NotificationPreferences = prefs.data ?? {
+      email_enabled: true,
+      push_enabled: false,
+      digest_frequency: "daily",
+      quiet_hours_start: "22:00:00",
+      quiet_hours_end: "07:30:00",
+    };
+    updatePrefsMut.mutate({ ...current, ...patch });
+  }
 
   const markReadMut = useMutation({
     mutationFn: researchApi.markNotificationRead,
@@ -252,49 +275,107 @@ export function NotificationsPage() {
           <div className="ros-card p-5 space-y-3">
             <strong className="text-sm block">Delivery Channels</strong>
             <label className="flex items-center justify-between text-xs py-1 border-b border-[var(--border-subtle)]">
-              <span>In-app Inbox</span>
-              <input type="checkbox" className="ros-switch" defaultChecked />
+              <span>In-app Inbox (Mặc định bật)</span>
+              <input type="checkbox" className="ros-switch" checked disabled />
             </label>
             <label className="flex items-center justify-between text-xs py-1 border-b border-[var(--border-subtle)]">
               <span>Email Digest</span>
-              <input type="checkbox" className="ros-switch" defaultChecked />
+              <input
+                type="checkbox"
+                className="ros-switch"
+                checked={prefs.data?.email_enabled ?? true}
+                disabled={prefs.isLoading || updatePrefsMut.isPending}
+                onChange={(e) => patchPref({ email_enabled: e.target.checked })}
+              />
             </label>
-            <div className="flex items-center justify-between text-xs py-1">
+            <div className="flex items-center justify-between gap-2 text-xs py-1">
               <span>PWA Push (<strong className="font-technical">{pushPermission}</strong>)</span>
-              <span className="font-technical text-[11px] text-[var(--text-secondary)]">
-                {pushPermission === "granted" ? "Đã cấp quyền" : "Chưa cấp quyền"}
-              </span>
+              {pushPermission === "granted" ? (
+                <input
+                  type="checkbox"
+                  className="ros-switch"
+                  checked={prefs.data?.push_enabled ?? false}
+                  disabled={prefs.isLoading || updatePrefsMut.isPending}
+                  onChange={(e) => patchPref({ push_enabled: e.target.checked })}
+                />
+              ) : pushPermission === "default" ? (
+                <button
+                  type="button"
+                  className="ros-btn-ghost !py-1 !px-2 !text-[11px]"
+                  onClick={() => {
+                    if ("Notification" in window) {
+                      Notification.requestPermission().then((res) => {
+                        if (res === "granted") patchPref({ push_enabled: true });
+                      });
+                    }
+                  }}
+                >
+                  Cấp quyền Push
+                </button>
+              ) : (
+                <span className="font-technical text-[11px] text-[var(--text-secondary)]">Chưa cấp quyền</span>
+              )}
             </div>
           </div>
 
           <div className="ros-card p-5 space-y-3">
             <strong className="text-sm block">Notification Categories</strong>
-            <label className="flex items-center justify-between text-xs py-1 border-b border-[var(--border-subtle)]">
+            <div className="flex items-center justify-between text-xs py-1 border-b border-[var(--border-subtle)]">
               <span>Nhiệm vụ &amp; Deadline (M03)</span>
-              <input type="checkbox" className="ros-switch" defaultChecked />
-            </label>
-            <label className="flex items-center justify-between text-xs py-1 border-b border-[var(--border-subtle)]">
+              <span className="font-technical text-[11px] text-[var(--text-secondary)]">Theo đề tài</span>
+            </div>
+            <div className="flex items-center justify-between text-xs py-1 border-b border-[var(--border-subtle)]">
               <span>Cuộc họp &amp; Milestone (M04)</span>
-              <input type="checkbox" className="ros-switch" defaultChecked />
-            </label>
-            <label className="flex items-center justify-between text-xs py-1">
+              <span className="font-technical text-[11px] text-[var(--text-secondary)]">Theo đề tài</span>
+            </div>
+            <div className="flex items-center justify-between text-xs py-1">
               <span>Phản hồi &amp; Đánh giá (M02 / GVHD)</span>
-              <input type="checkbox" className="ros-switch" defaultChecked />
-            </label>
+              <span className="font-technical text-[11px] text-[var(--text-secondary)]">Theo đề tài</span>
+            </div>
           </div>
 
           <div className="ros-card p-5 space-y-3">
             <strong className="text-sm block">Timing &amp; Attention</strong>
-            <div className="flex items-center justify-between text-xs py-1 border-b border-[var(--border-subtle)]">
-              <span>Giờ yên tĩnh</span>
-              <span className="font-technical">22:00 – 07:30</span>
-            </div>
-            <div className="flex items-center justify-between text-xs py-1 border-b border-[var(--border-subtle)]">
+            <label className="flex items-center justify-between gap-2 text-xs py-1 border-b border-[var(--border-subtle)]">
               <span>Tần suất Digest</span>
-              <span className="font-technical">Hàng tuần</span>
+              <select
+                value={prefs.data?.digest_frequency ?? "daily"}
+                disabled={prefs.isLoading || updatePrefsMut.isPending}
+                onChange={(e) => patchPref({ digest_frequency: e.target.value as NotificationPreferences["digest_frequency"] })}
+                className="ros-input !w-auto !py-1 !text-xs font-technical"
+              >
+                <option value="realtime">Realtime</option>
+                <option value="daily">Hàng ngày</option>
+                <option value="weekly">Hàng tuần</option>
+                <option value="off">Tắt</option>
+              </select>
+            </label>
+            <div className="flex items-center justify-between gap-2 text-xs py-1 border-b border-[var(--border-subtle)]">
+              <span>Giờ yên tĩnh</span>
+              <div className="flex items-center gap-1 font-technical">
+                <input
+                  type="time"
+                  value={(prefs.data?.quiet_hours_start ?? "22:00:00").slice(0, 5)}
+                  onChange={(e) => patchPref({ quiet_hours_start: `${e.target.value}:00` })}
+                  className="ros-input !w-auto !py-0.5 !px-1.5 !text-[11px]"
+                  aria-label="Giờ yên tĩnh bắt đầu"
+                />
+                <span>–</span>
+                <input
+                  type="time"
+                  value={(prefs.data?.quiet_hours_end ?? "07:30:00").slice(0, 5)}
+                  onChange={(e) => patchPref({ quiet_hours_end: `${e.target.value}:00` })}
+                  className="ros-input !w-auto !py-0.5 !px-1.5 !text-[11px]"
+                  aria-label="Giờ yên tĩnh kết thúc"
+                />
+              </div>
             </div>
             <p className="text-[11px] text-[var(--text-secondary)] m-0">
-              Cấu hình đồng bộ theo cài đặt cá nhân M00 (chỉ kích hoạt Push khi thiết bị cấp quyền).
+              {updatePrefsMut.isPending
+                ? "Đang lưu cấu hình..."
+                : updatePrefsMut.isError
+                  ? "Không thể lưu cấu hình. Thử lại sau."
+                  : "Cấu hình được lưu trực tiếp vào hồ sơ thông báo của bạn."}
             </p>
           </div>
         </section>
