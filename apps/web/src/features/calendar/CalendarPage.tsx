@@ -77,8 +77,8 @@ export function CalendarPage() {
 
   // Contextual right panel (Event / Meeting Workspace OR Deadline/Milestone detail)
   const [selectedItem, setSelectedItem] = useState<OrbitItem | null>(null);
-  // Separate clean Create Meeting modal & Unified Availability Poll modal
-  const [createOpen, setCreateOpen] = useState(false);
+  // Separate clean Create Meeting popup, Create Event popup & Unified Availability Poll popup
+  const [createKind, setCreateKind] = useState<"meeting" | "personal" | null>(null);
   const [pollModalOpen, setPollModalOpen] = useState(false);
   const [pollGridMode, setPollGridMode] = useState<PollGridMode>("mine");
   const [activePollId, setActivePollId] = useState<string>("");
@@ -163,17 +163,18 @@ export function CalendarPage() {
     mutationFn: () =>
       researchApi.createEvent(projectId, {
         title: evTitle.trim(),
-        event_type: "meeting",
+        event_type: createKind === "personal" ? "personal" : "meeting",
         start_at: new Date(evStart).toISOString(),
         end_at: new Date(evEnd).toISOString(),
-        meeting_url: evUrl.trim() || undefined,
+        meeting_url: createKind === "meeting" ? evUrl.trim() || undefined : undefined,
       }),
     onSuccess: (created) => {
+      const wasMeeting = createKind === "meeting";
       setEvTitle("");
       setEvStart("");
       setEvEnd("");
       setEvUrl("");
-      setCreateOpen(false);
+      setCreateKind(null);
       setSelectedItem({
         id: created.id,
         kind: "meeting",
@@ -182,7 +183,7 @@ export function CalendarPage() {
         endIso: created.end_at,
         eventRef: created,
       });
-      setNotice("Đã tạo sự kiện mới.");
+      setNotice(wasMeeting ? "Đã tạo lịch họp mới." : "Đã tạo sự kiện mới.");
       queryClient.invalidateQueries({ queryKey: ["events", projectId] });
     },
     onError: (err: Error) => setNotice(err.message),
@@ -236,12 +237,12 @@ export function CalendarPage() {
     });
   }
 
-  function openCreateAt(date: Date, hour = 9) {
+  function openCreateAt(date: Date, hour = 9, kind: "meeting" | "personal" = "meeting") {
     const start = new Date(date.getFullYear(), date.getMonth(), date.getDate(), hour, 0);
     const end = new Date(date.getFullYear(), date.getMonth(), date.getDate(), hour + 1, 0);
     setEvStart(toLocalInputValue(start));
     setEvEnd(toLocalInputValue(end));
-    setCreateOpen(true);
+    setCreateKind(kind);
   }
 
   function applySlotToEvent(slotLabel: string, pollTitleHint?: string) {
@@ -250,7 +251,7 @@ export function CalendarPage() {
     setEvEnd(toLocalInputValue(end));
     if (!evTitle.trim() && pollTitleHint) setEvTitle(pollTitleHint);
     setPollModalOpen(false);
-    setCreateOpen(true);
+    setCreateKind("meeting");
     setNotice(`Đã chọn khung giờ "${slotLabel}" vào biểu mẫu tạo lịch họp.`);
   }
 
@@ -399,8 +400,17 @@ export function CalendarPage() {
 
           <button
             type="button"
+            className="ros-btn-ghost !min-h-[36px] !px-3.5 !text-xs font-semibold shrink-0"
+            onClick={() => openCreateAt(anchorDate, 9, "personal")}
+          >
+            <MaterialIcon name="add" size={14} />
+            <span>Tạo sự kiện</span>
+          </button>
+
+          <button
+            type="button"
             className="ros-btn-primary !min-h-[36px] !px-4 !text-xs font-semibold shrink-0"
-            onClick={() => openCreateAt(anchorDate, 9)}
+            onClick={() => openCreateAt(anchorDate, 9, "meeting")}
           >
             <MaterialIcon name="add" size={15} />
             <span>Tạo lịch họp</span>
@@ -856,26 +866,32 @@ export function CalendarPage() {
         )}
       </div>
 
-      {/* Clean Create Meeting / Event Modal (no poll tabs inside) */}
-      {createOpen && (
-        <div className="pm-modal-backdrop" onClick={() => setCreateOpen(false)}>
+      {/* Separate Popup 1: Tạo lịch họp | Separate Popup 2: Tạo sự kiện */}
+      {createKind && (
+        <div className="pm-modal-backdrop" onClick={() => setCreateKind(null)}>
           <div
             className="pm-modal m04-create-modal"
             role="dialog"
-            aria-label="Tạo lịch họp mới"
+            aria-label={createKind === "meeting" ? "Tạo lịch họp mới" : "Tạo sự kiện mới"}
             onClick={(e) => e.stopPropagation()}
           >
             <div className="pm-modal-head">
-              <h2>Tạo lịch họp / Sự kiện</h2>
-              <button type="button" onClick={() => setCreateOpen(false)} aria-label="Đóng">
+              <h2>{createKind === "meeting" ? "Tạo lịch họp" : "Tạo sự kiện"}</h2>
+              <button type="button" onClick={() => setCreateKind(null)} aria-label="Đóng">
                 <MaterialIcon name="close" size={18} />
               </button>
             </div>
 
             <form onSubmit={onSubmitCreate} className="space-y-4 text-xs">
               <label className="block space-y-1.5 font-semibold">
-                <span>Tiêu đề cuộc họp</span>
-                <input required placeholder="Vd: Họp rà soát tiến độ tuần 5" value={evTitle} onChange={(e) => setEvTitle(e.target.value)} className="ros-input" />
+                <span>{createKind === "meeting" ? "Tiêu đề cuộc họp" : "Tiêu đề sự kiện"}</span>
+                <input
+                  required
+                  placeholder={createKind === "meeting" ? "Vd: Họp rà soát tiến độ tuần 5" : "Vd: Hạn nộp bản nháp chương 2"}
+                  value={evTitle}
+                  onChange={(e) => setEvTitle(e.target.value)}
+                  className="ros-input"
+                />
               </label>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -889,17 +905,19 @@ export function CalendarPage() {
                 </label>
               </div>
 
-              <label className="block space-y-1.5 font-semibold">
-                <span>Link họp trực tuyến (tùy chọn)</span>
-                <input type="url" placeholder="https://meet.google.com/..." value={evUrl} onChange={(e) => setEvUrl(e.target.value)} className="ros-input" />
-              </label>
+              {createKind === "meeting" && (
+                <label className="block space-y-1.5 font-semibold">
+                  <span>Link họp trực tuyến (tùy chọn)</span>
+                  <input type="url" placeholder="https://meet.google.com/..." value={evUrl} onChange={(e) => setEvUrl(e.target.value)} className="ros-input" />
+                </label>
+              )}
 
               <div className="flex justify-end gap-2 pt-2 border-t border-[var(--border-subtle)]">
-                <button type="button" className="ros-btn-ghost" onClick={() => setCreateOpen(false)}>
+                <button type="button" className="ros-btn-ghost" onClick={() => setCreateKind(null)}>
                   Hủy
                 </button>
                 <button type="submit" disabled={createEventMut.isPending} className="ros-btn-primary">
-                  {createEventMut.isPending ? "Đang lưu..." : "Lưu lịch họp"}
+                  {createEventMut.isPending ? "Đang lưu..." : createKind === "meeting" ? "Lưu lịch họp" : "Lưu sự kiện"}
                 </button>
               </div>
             </form>
