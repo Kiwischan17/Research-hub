@@ -9,7 +9,7 @@
 :root,
 [data-theme="soft-matte"] {
   color-scheme: light;
-  /* Phase 03 v1.0 Official Brand Tokens — Electric Poetry 2.0 */
+  /* 1. Primitive Tokens — Electric Poetry 2.0 & Academic Pastel */
   --brand-electric-navy: #2A28AD;
   --brand-digital-mint: #5DEA90;
   --brand-intense-hot-pink: #E23D8B;
@@ -23,7 +23,7 @@
   --font-technical: "Inter", system-ui, -apple-system, sans-serif;
   --font-functional: "Inter", system-ui, -apple-system, sans-serif;
 
-  /* Neutral Foundation & Brand Accent — Colorful Academic Minimalism */
+  /* 2. Semantic Tokens — Light Mode (Academic Pastel / Colorful Academic Minimalism) */
   --canvas: #FFFFFF;
   --app-bg: #FFFFFF;
   --card-bg: #FFFFFF;
@@ -40,7 +40,7 @@
   --selected-bg: #E5DFF2;
   --selected-fg: #655486;
 
-  /* Categorical Pastel Palette */
+  /* 3. Component & Categorical Tokens — Light Mode */
   --pastel-lavender-bg: #E5DFF2;
   --pastel-lavender-fg: #655486;
   --pastel-blue-bg: #DCE8F3;
@@ -95,30 +95,49 @@
 
 [data-theme="dark"] {
   color-scheme: dark;
-  --canvas: #11101C;
-  --app-bg: #11101C;
-  --card-bg: #181728;
-  --surface-panel: #181728;
-  --surface-muted: #222238;
+  /* 2. Semantic Tokens — Dark Mode (Electric Poetry 2.0 / Dark Neon Academic) */
+  --canvas: #151525;
+  --app-bg: #151525;
+  --card-bg: #1B1B30;
+  --surface-panel: #19192C;
+  --surface-muted: #24243E;
   --text-primary: #F6FBFA;
-  --text-secondary: #9D9DB8;
+  --text-secondary: #A4A9BC;
   --border-subtle: rgba(246, 251, 250, 0.12);
   --border-input: rgba(246, 251, 250, 0.24);
-  --grid-dot: rgba(246, 251, 250, 0.09);
-  --action-primary: #C084FC;
-  --action-primary-hover: #A855F7;
-  --action-on-primary: #11101C;
+  --grid-dot: rgba(246, 251, 250, 0.08);
+  --action-primary: #5DEA90;
+  --action-primary-hover: #47D67C;
+  --action-on-primary: #151525;
+  --selected-bg: #222174;
+  --selected-fg: #F6FBFA;
 
-  --task-fill: #1D1B35;
-  --task-line: #A78BFA;
-  --task-text: #E9D5FF;
-  --data-fill: #132A24;
+  /* 3. Component & Categorical Tokens — Dark Mode (High-contrast Electric Poetry) */
+  --pastel-lavender-bg: #252256;
+  --pastel-lavender-fg: #D7D4FF;
+  --pastel-blue-bg: #1F2254;
+  --pastel-blue-fg: #C4CCFF;
+  --pastel-sage-bg: #132D26;
+  --pastel-sage-fg: #5DEA90;
+  --pastel-butter-bg: #2D2818;
+  --pastel-butter-fg: #FBF09E;
+  --pastel-rose-bg: #39192F;
+  --pastel-rose-fg: #F9A8D4;
+  --pastel-peach-bg: #33221C;
+  --pastel-peach-fg: #FDBA74;
+  --pastel-stone-bg: #232338;
+  --pastel-stone-fg: #C8D0CE;
+
+  --task-fill: #222174;
+  --task-line: #818CF8;
+  --task-text: #E0E7FF;
+  --data-fill: #132D26;
   --data-line: #5DEA90;
-  --data-text: #6EE7A0;
-  --review-fill: #2E1729;
+  --data-text: #5DEA90;
+  --review-fill: #45214D;
   --review-line: #E23D8B;
   --review-text: #F9A8D4;
-  --paper-fill: #292519;
+  --paper-fill: #2D2818;
   --paper-line: #FBF09E;
   --paper-text: #FBF09E;
 
@@ -131,15 +150,15 @@
   --action: var(--action-primary);
   --on-action: var(--action-on-primary);
 
-  --pill-navy-bg: rgba(129, 140, 248, 0.16);
-  --pill-navy-fg: #C7D2FE;
-  --pill-mint-bg: rgba(93, 234, 144, 0.15);
-  --pill-mint-fg: #6EE7A0;
-  --pill-pink-bg: rgba(226, 61, 139, 0.18);
-  --pill-pink-fg: #F48FB1;
-  --pill-amber-bg: rgba(251, 240, 158, 0.15);
+  --pill-navy-bg: #1F2254;
+  --pill-navy-fg: #C4CCFF;
+  --pill-mint-bg: #132D26;
+  --pill-mint-fg: #5DEA90;
+  --pill-pink-bg: #39192F;
+  --pill-pink-fg: #F9A8D4;
+  --pill-amber-bg: #2D2818;
   --pill-amber-fg: #FBF09E;
-  --pill-neutral-bg: rgba(246, 251, 250, 0.08);
+  --pill-neutral-bg: rgba(246, 251, 250, 0.1);
   --pill-neutral-fg: #C8D0CE;
 }
 

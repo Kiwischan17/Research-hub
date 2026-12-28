@@ -271,12 +271,12 @@ export function ProjectsPage() {
             {sideCreateOpen && (
               <div
                 role="menu"
-                className="absolute right-0 top-8 z-30 min-w-[168px] rounded-lg border border-[#E5E5E5] bg-white py-1 shadow-sm"
+                className="absolute right-0 top-8 z-30 min-w-[168px] rounded-lg border border-[var(--border-subtle)] bg-[var(--card-bg)] py-1 shadow-sm"
               >
                 <button
                   type="button"
                   role="menuitem"
-                  className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-[13px] text-[#303036] hover:bg-[#F0F0F0]"
+                  className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-[13px] text-[var(--text-primary)] hover:bg-[var(--surface-muted)]"
                   onClick={() => {
                     setSideCreateOpen(false);
                     setModal("create-workspace");
@@ -288,7 +288,7 @@ export function ProjectsPage() {
                 <button
                   type="button"
                   role="menuitem"
-                  className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-[13px] text-[#303036] hover:bg-[#F0F0F0]"
+                  className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-[13px] text-[var(--text-primary)] hover:bg-[var(--surface-muted)]"
                   onClick={() => {
                     setSideCreateOpen(false);
                     setModal("create-project");

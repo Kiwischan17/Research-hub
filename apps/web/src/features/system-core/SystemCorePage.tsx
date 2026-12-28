@@ -468,7 +468,7 @@ export function SystemCorePage() {
 
           {responsibility.labels.length > 0 && (
             <span
-              className="hidden sm:inline-flex items-center rounded-full bg-[#E5DFF2] text-[#655486] px-2.5 py-1 text-[11px] font-medium"
+              className="hidden sm:inline-flex items-center rounded-full bg-[var(--selected-bg)] text-[var(--selected-fg)] px-2.5 py-1 text-[11px] font-medium"
               title="Trách nhiệm được tổng hợp tự động theo quyền thực tế"
             >
               {responsibility.labels.join(" · ")}

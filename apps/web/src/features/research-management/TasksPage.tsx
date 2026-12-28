@@ -368,7 +368,7 @@ export function TasksPage() {
           <button
             type="button"
             onClick={() => setDrawer("task")}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-[#E5DFF2] text-[#655486] hover:bg-[#6C5B94] hover:text-white transition-colors px-3.5 py-2 text-xs font-semibold border-0 cursor-pointer"
+            className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--selected-bg)] text-[var(--selected-fg)] hover:bg-[var(--action-primary)] hover:text-[var(--action-on-primary)] transition-colors px-3.5 py-2 text-xs font-semibold border-0 cursor-pointer"
           >
             <MaterialIcon name="add" size={15} />
             <span>Tạo công việc</span>
@@ -423,7 +423,7 @@ export function TasksPage() {
                   onClick={() => setView(v.id)}
                   className={`px-2.5 py-1 rounded text-xs border-0 cursor-pointer transition-colors ${
                     view === v.id
-                      ? "bg-white text-[var(--text-primary)] font-semibold shadow-2xs"
+                      ? "bg-[var(--card-bg)] text-[var(--text-primary)] font-semibold shadow-2xs"
                       : "bg-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                   }`}
                 >
@@ -518,24 +518,24 @@ export function TasksPage() {
             </div>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-6">
               <div>
-                <div className="text-xl font-medium text-[#625E59] tabular-nums">{statusCounts.todo}</div>
+                <div className="text-xl font-medium text-[var(--pastel-stone-fg)] tabular-nums">{statusCounts.todo}</div>
                 <div className="text-xs text-[var(--text-muted)] mt-0.5">Chưa làm</div>
-                <div className="h-[3px] w-full rounded-full bg-[#EAE8E6] mt-2" />
+                <div className="h-[3px] w-full rounded-full bg-[var(--pastel-stone-bg)] mt-2" />
               </div>
               <div>
-                <div className="text-xl font-medium text-[#426582] tabular-nums">{statusCounts.in_progress}</div>
+                <div className="text-xl font-medium text-[var(--pastel-blue-fg)] tabular-nums">{statusCounts.in_progress}</div>
                 <div className="text-xs text-[var(--text-muted)] mt-0.5">Đang làm</div>
-                <div className="h-[3px] w-full rounded-full bg-[#DCE8F3] mt-2" />
+                <div className="h-[3px] w-full rounded-full bg-[var(--pastel-blue-bg)] mt-2" />
               </div>
               <div>
-                <div className="text-xl font-medium text-[#796124] tabular-nums">{statusCounts.in_review}</div>
+                <div className="text-xl font-medium text-[var(--pastel-butter-fg)] tabular-nums">{statusCounts.in_review}</div>
                 <div className="text-xs text-[var(--text-muted)] mt-0.5">Chờ duyệt</div>
-                <div className="h-[3px] w-full rounded-full bg-[#F4EACD] mt-2" />
+                <div className="h-[3px] w-full rounded-full bg-[var(--pastel-butter-bg)] mt-2" />
               </div>
               <div>
-                <div className="text-xl font-medium text-[#45654B] tabular-nums">{statusCounts.done}</div>
+                <div className="text-xl font-medium text-[var(--pastel-sage-fg)] tabular-nums">{statusCounts.done}</div>
                 <div className="text-xs text-[var(--text-muted)] mt-0.5">Hoàn thành</div>
-                <div className="h-[3px] w-full rounded-full bg-[#DCE8DC] mt-2" />
+                <div className="h-[3px] w-full rounded-full bg-[var(--pastel-sage-bg)] mt-2" />
               </div>
             </div>
           </section>
@@ -593,7 +593,7 @@ export function TasksPage() {
                       {isTaskOverdue(t) && <StatusPill value="urgent" label="Quá hạn" />}
                       {t.status === "blocked" && <StatusPill value="blocked" label="Bị chặn" />}
                     </span>
-                    <span className="text-xs font-medium text-[#796124] tabular-nums shrink-0">
+                    <span className="text-xs font-medium text-[var(--pastel-butter-fg)] tabular-nums shrink-0">
                       {formatShortDayMonth(t.due_at)}
                     </span>
                   </button>
@@ -612,7 +612,7 @@ export function TasksPage() {
                 {memberOpenCounts.map((m) => (
                   <div key={m.user_id} className="flex items-center justify-between gap-4 text-[13px]">
                     <span className="inline-flex items-center gap-2.5 min-w-0">
-                      <span className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-[#E5DFF2] text-[#655486] text-[11px] font-semibold shrink-0">
+                      <span className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-[var(--selected-bg)] text-[var(--selected-fg)] text-[11px] font-semibold shrink-0">
                         {initials(m.full_name)}
                       </span>
                       <span className="text-[var(--text-primary)] truncate">{m.full_name}</span>
