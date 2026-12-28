@@ -1252,6 +1252,36 @@
 .m03-tl-diamond { position: absolute; top: 5px; width: 11px; height: 11px; transform: translateX(-50%) rotate(45deg); border: none; background: var(--action-primary); cursor: pointer; }
 .m03-tl-diamond[data-overdue="true"] { background: var(--brand-intense-hot-pink); }
 
+/* M03 Professional Research Timeline (Linear / Notion-inspired, Dual Theme) */
+.m03-gtl-wrap { width: 100%; overflow-x: auto; border-top: 1px solid var(--border-subtle); border-bottom: 1px solid var(--border-subtle); background: var(--canvas); }
+.m03-gtl-table { display: flex; flex-direction: column; }
+.m03-gtl-row { display: grid; border-bottom: 1px solid color-mix(in srgb, var(--border-subtle) 65%, transparent); align-items: stretch; }
+.m03-gtl-row:last-child { border-bottom: none; }
+.m03-gtl-head-row { background: var(--canvas); border-bottom: 1px solid var(--border-subtle); }
+.m03-gtl-sticky-cell { position: sticky; left: 0; z-index: 3; background: var(--canvas); border-right: 1px solid var(--border-subtle); padding: 10px 12px 10px 4px; min-width: 0; display: flex; flex-direction: column; justify-content: center; gap: 2px; }
+.m03-gtl-head-label { font-size: 11.5px; font-weight: 600; color: var(--text-secondary); }
+.m03-gtl-task-btn { width: 100%; border: none; text-align: left; cursor: pointer; transition: background-color 120ms ease; }
+.m03-gtl-task-btn:hover { background: var(--surface-panel); }
+.m03-gtl-day-head { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; padding: 8px 4px; border-right: 1px solid color-mix(in srgb, var(--border-subtle) 55%, transparent); color: var(--text-secondary); }
+.m03-gtl-day-head:last-child { border-right: none; }
+.m03-gtl-day-head[data-today="true"] { background: color-mix(in srgb, var(--selected-bg) 50%, transparent); color: var(--selected-fg); }
+.m03-gtl-cell { position: relative; min-height: 48px; padding: 6px; border-right: 1px solid color-mix(in srgb, var(--border-subtle) 55%, transparent); display: flex; align-items: center; justify-content: flex-start; min-width: 0; }
+.m03-gtl-cell:last-child { border-right: none; }
+.m03-gtl-cell[data-today="true"] { background: color-mix(in srgb, var(--selected-bg) 28%, transparent); }
+.m03-gtl-today-line { position: absolute; top: 0; bottom: 0; left: 50%; width: 1.5px; background: var(--action-primary); opacity: 0.75; pointer-events: none; z-index: 1; }
+.m03-gtl-ms-chip { position: relative; z-index: 2; display: inline-flex; align-items: center; gap: 6px; font-size: 11.5px; font-weight: 600; color: var(--review-text); max-width: 100%; }
+.m03-gtl-diamond { width: 10px; height: 10px; transform: rotate(45deg); border-radius: 2px; background: var(--review-text); flex-shrink: 0; display: inline-block; }
+.m03-gtl-due-marker { position: relative; z-index: 2; display: inline-flex; align-items: center; gap: 5px; border: none; background: transparent; padding: 0; cursor: pointer; max-width: 100%; }
+.m03-gtl-due-dot { width: 9px; height: 9px; border-radius: 999px; flex-shrink: 0; background: var(--pastel-butter-fg); display: inline-block; }
+.m03-gtl-due-marker[data-state="done"] .m03-gtl-due-dot { background: var(--pastel-sage-fg); }
+.m03-gtl-due-marker[data-state="overdue"] .m03-gtl-due-dot { background: var(--review-text); }
+.m03-gtl-due-pill { padding: 2px 7px; border-radius: 6px; font-size: 11px; font-weight: 600; background: var(--pastel-butter-bg); color: var(--pastel-butter-fg); white-space: nowrap; }
+.m03-gtl-due-marker[data-state="done"] .m03-gtl-due-pill { background: var(--pastel-sage-bg); color: var(--pastel-sage-fg); }
+.m03-gtl-due-marker[data-state="overdue"] .m03-gtl-due-pill { background: var(--review-fill); color: var(--review-text); }
+.m03-gtl-bar { position: relative; z-index: 2; width: 100%; height: 24px; border: none; background: var(--pastel-blue-bg); color: var(--pastel-blue-fg); font-size: 11px; font-weight: 600; padding: 0 8px; text-align: left; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.m03-gtl-bar[data-start="true"] { border-top-left-radius: 6px; border-bottom-left-radius: 6px; }
+.m03-gtl-bar[data-end="true"] { border-top-right-radius: 6px; border-bottom-right-radius: 6px; }
+
 @media (max-width: 960px) {
   .m03-overview-grid { grid-template-columns: 1fr; }
   .m03-tl-row { grid-template-columns: 1fr; gap: 4px; }

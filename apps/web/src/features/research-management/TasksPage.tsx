@@ -66,6 +66,10 @@ export function TasksPage() {
   const [sortBy, setSortBy] = useState<"due" | "priority">("due");
   const [tlScale, setTlScale] = useState<TimelineScale>("week");
   const [tlGroup, setTlGroup] = useState<"all" | "member" | "milestone">("all");
+  const [tlAnchorDate, setTlAnchorDate] = useState<Date>(() => {
+    const now = new Date();
+    return new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  });
   const [selectedTask, setSelectedTask] = useState<TaskItem | null>(null);
   const [drawer, setDrawer] = useState<"task" | "milestone" | null>(null);
   const [newCheckLabel, setNewCheckLabel] = useState("");
@@ -227,21 +231,6 @@ export function TasksPage() {
     });
     return Array.from(dates).sort().slice(0, 5);
   }, [filteredTasks]);
-
-  const timelineSpan = useMemo(() => {
-    const points: number[] = [Date.now()];
-    filteredTasks.forEach((t) => { if (t.due_at) points.push(new Date(t.due_at).getTime()); });
-    (milestones.data ?? []).forEach((m) => { if (m.due_at) points.push(new Date(m.due_at).getTime()); });
-    const min = Math.min(...points) - 86400000 * (tlScale === "day" ? 1 : tlScale === "week" ? 3 : 7);
-    const max = Math.max(...points) + 86400000 * (tlScale === "day" ? 2 : tlScale === "week" ? 5 : 14);
-    return { min, max: Math.max(max, min + 86400000) };
-  }, [filteredTasks, milestones.data, tlScale]);
-
-  const toPct = (iso?: string | null) => {
-    if (!iso) return null;
-    const ms = new Date(iso).getTime();
-    return Math.min(96, Math.max(4, ((ms - timelineSpan.min) / (timelineSpan.max - timelineSpan.min)) * 100));
-  };
 
   function onCreateTask(e: FormEvent) {
     e.preventDefault();
@@ -789,81 +778,236 @@ export function TasksPage() {
         </div>
       )}
 
-      {/* 4B — ARCHITECTURAL TIMELINE */}
-      {!isLoading && !hasError && primaryTab === "tasks" && view === "timeline" && (
-        <section className="ros-card p-5 space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <strong className="text-sm">Tiến độ theo thời gian</strong>
-              <p className="text-[11.5px] text-[var(--text-secondary)] m-0">
-                Hiển thị mốc hạn nộp thực tế (`due_at`) và cột mốc nghiên cứu (không tự suy diễn ngày bắt đầu hay phụ thuộc giả).
-              </p>
-            </div>
-            <div className="flex gap-2">
-              <div className="m02-view-switch">
-                {(["day", "week", "month"] as const).map((s) => (
-                  <button key={s} type="button" aria-pressed={tlScale === s} data-active={tlScale === s} onClick={() => setTlScale(s)}>
-                    {s === "day" ? "Ngày" : s === "week" ? "Tuần" : "Tháng"}
-                  </button>
-                ))}
+      {/* 4B — PROFESSIONAL RESEARCH TIMELINE */}
+      {!isLoading && !hasError && primaryTab === "tasks" && view === "timeline" && (() => {
+        const dayNames = ["CN", "T2", "T3", "T4", "T5", "T6", "T7"];
+        const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
+        const todayMs = startOfDay(new Date()).getTime();
+        let gridStart = startOfDay(tlAnchorDate);
+        let colCount = 7;
+        if (tlScale === "day") {
+          gridStart = new Date(gridStart.getTime() - 86400000);
+          colCount = 3;
+        } else {
+          const dow = (gridStart.getDay() + 6) % 7;
+          gridStart = new Date(gridStart.getTime() - dow * 86400000);
+          colCount = tlScale === "month" ? 14 : 7;
+        }
+        const tlDays = Array.from({ length: colCount }, (_, i) => {
+          const d = new Date(gridStart.getTime() + i * 86400000);
+          const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+          return {
+            date: d,
+            key,
+            wd: dayNames[d.getDay()],
+            num: String(d.getDate()).padStart(2, "0"),
+            isToday: d.getTime() === todayMs,
+          };
+        });
+        const gridEnd = tlDays[tlDays.length - 1].date;
+        const rangeText = `${formatShortDayMonth(gridStart.toISOString())} – ${formatShortDayMonth(gridEnd.toISOString())}`;
+        const toDayKey = (iso?: string | null) => {
+          if (!iso) return null;
+          const d = new Date(iso);
+          return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+        };
+        const shiftTl = (dir: -1 | 1) => {
+          const step = tlScale === "day" ? 3 : tlScale === "week" ? 7 : 14;
+          setTlAnchorDate((prev) => new Date(prev.getTime() + dir * step * 86400000));
+        };
+        const gridCols = `240px repeat(${colCount}, minmax(84px, 1fr))`;
+
+        return (
+          <div className="space-y-3 pt-1">
+            {/* Compact Timeline Toolbar */}
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <strong className="text-[14px] font-semibold text-[var(--text-primary)]">Tiến độ nghiên cứu</strong>
+                <span className="text-xs text-[var(--text-secondary)] tabular-nums">{rangeText}</span>
               </div>
-              <select value={tlGroup} onChange={(e) => setTlGroup(e.target.value as typeof tlGroup)} className="ros-input !w-auto !py-1 !text-xs">
-                <option value="all">Tất cả</option>
-                <option value="member">Theo thành viên</option>
-                <option value="milestone">Theo cột mốc</option>
-              </select>
-            </div>
-          </div>
-
-          <div className="m03-tl-canvas">
-            <div className="m03-tl-today" style={{ left: `${toPct(new Date().toISOString())}%` }} title="Hôm nay" />
-            {(milestones.data ?? []).map((m) => {
-              const pct = toPct(m.due_at);
-              return pct !== null ? (
-                <div key={m.id} className="m03-tl-ms-line" style={{ left: `${pct}%` }} title={`Cột mốc: ${m.title}`}>
-                  <span>{m.title}</span>
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="inline-flex items-center gap-1">
+                  <button type="button" onClick={() => shiftTl(-1)} className="ros-btn-ghost !min-h-[28px] !py-0.5 !px-2 !text-xs" aria-label="Khoảng trước">‹</button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const n = new Date();
+                      setTlAnchorDate(new Date(n.getFullYear(), n.getMonth(), n.getDate()));
+                    }}
+                    className="ros-btn-ghost !min-h-[28px] !py-0.5 !px-2.5 !text-xs"
+                  >
+                    Hôm nay
+                  </button>
+                  <button type="button" onClick={() => shiftTl(1)} className="ros-btn-ghost !min-h-[28px] !py-0.5 !px-2 !text-xs" aria-label="Khoảng sau">›</button>
                 </div>
-              ) : null;
-            })}
-
-            <div className="space-y-2 relative z-[2]">
-              {filteredTasks.map((t) => {
-                const pct = toPct(t.due_at);
-                const subLabel =
-                  tlGroup === "member"
-                    ? memberMap.get(t.assignee_id ?? "") ?? "Chưa giao"
-                    : tlGroup === "milestone"
-                      ? milestoneMap.get(t.milestone_id ?? "") ?? "—"
-                      : t.due_at
-                        ? new Date(t.due_at).toLocaleDateString("vi-VN")
-                        : "Chưa có hạn";
-                return (
-                  <div key={t.id} className="m03-tl-row">
-                    <button type="button" className="m03-tl-label" onClick={() => setSelectedTask(t)}>
-                      <span className="truncate font-medium">{t.title}</span>
-                      <small className="font-technical text-[10px] text-[var(--text-secondary)]">{subLabel}</small>
+                <div className="m02-view-switch" role="group" aria-label="Đơn vị thời gian">
+                  {(["day", "week", "month"] as const).map((s) => (
+                    <button key={s} type="button" aria-pressed={tlScale === s} data-active={tlScale === s} onClick={() => setTlScale(s)}>
+                      {s === "day" ? "Ngày" : s === "week" ? "Tuần" : "Tháng"}
                     </button>
-                    <div className="m03-tl-track">
-                      {pct !== null ? (
+                  ))}
+                </div>
+                <select value={tlGroup} onChange={(e) => setTlGroup(e.target.value as typeof tlGroup)} className="ros-input !w-auto !min-h-[28px] !py-0.5 !px-2 !text-xs" aria-label="Nhóm dòng thời gian">
+                  <option value="all">Tất cả</option>
+                  <option value="member">Theo thành viên</option>
+                  <option value="milestone">Theo cột mốc</option>
+                </select>
+              </div>
+            </div>
+
+            {/* Flat Two-Column Scrollable Timeline Grid */}
+            <div className="m03-gtl-wrap">
+              <div className="m03-gtl-table" style={{ minWidth: `${240 + colCount * 84}px` }}>
+                {/* Header Row */}
+                <div className="m03-gtl-row m03-gtl-head-row" style={{ gridTemplateColumns: gridCols }}>
+                  <div className="m03-gtl-sticky-cell m03-gtl-head-label">Công việc &amp; Cột mốc</div>
+                  {tlDays.map((d) => (
+                    <div key={d.key} className="m03-gtl-day-head" data-today={d.isToday}>
+                      <span className="text-[10.5px] font-semibold uppercase tracking-wide">{d.wd}</span>
+                      <span className="text-[13px] font-semibold tabular-nums">{d.num}</span>
+                    </div>
+                  ))}
+                </div>
+
+                {/* Milestones Row */}
+                {(milestones.data ?? []).length > 0 && (
+                  <div className="m03-gtl-row" style={{ gridTemplateColumns: gridCols }}>
+                    <div className="m03-gtl-sticky-cell">
+                      <span className="text-xs font-semibold text-[var(--review-text)]">Cột mốc nghiên cứu</span>
+                    </div>
+                    {tlDays.map((d) => {
+                      const dayMilestones = (milestones.data ?? []).filter((m) => toDayKey(m.due_at) === d.key);
+                      return (
+                        <div key={`ms-${d.key}`} className="m03-gtl-cell" data-today={d.isToday}>
+                          {d.isToday && <span className="m03-gtl-today-line" aria-hidden="true" />}
+                          {dayMilestones.map((m) => (
+                            <div key={m.id} className="m03-gtl-ms-chip" title={`${m.title} (${formatShortDayMonth(m.due_at)})`}>
+                              <span className="m03-gtl-diamond" aria-hidden="true" />
+                              <span className="truncate">{m.title}</span>
+                            </div>
+                          ))}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+
+                {/* Task Rows */}
+                {filteredTasks.length === 0 ? (
+                  <div className="p-6 text-center text-xs text-[var(--text-secondary)]">
+                    Chưa có nhiệm vụ phù hợp bộ lọc hiện tại.
+                  </div>
+                ) : (
+                  filteredTasks.map((t) => {
+                    const dueKey = toDayKey(t.due_at);
+                    const startIso = (t as TaskItem & { start_at?: string | null }).start_at ?? null;
+                    const startKey = toDayKey(startIso);
+                    const startIdx = startKey ? tlDays.findIndex((d) => d.key === startKey) : -1;
+                    const dueIdx = dueKey ? tlDays.findIndex((d) => d.key === dueKey) : -1;
+                    const overdue = isTaskOverdue(t);
+                    const subLabel =
+                      tlGroup === "member"
+                        ? memberMap.get(t.assignee_id ?? "") ?? "Chưa giao"
+                        : tlGroup === "milestone"
+                          ? milestoneMap.get(t.milestone_id ?? "") ?? "Chưa gắn cột mốc"
+                          : t.due_at
+                            ? `Hạn nộp ${formatShortDayMonth(t.due_at)}`
+                            : "Chưa đặt hạn";
+
+                    return (
+                      <div key={t.id} className="m03-gtl-row" style={{ gridTemplateColumns: gridCols }}>
                         <button
                           type="button"
-                          className="m03-tl-diamond"
-                          data-overdue={isTaskOverdue(t)}
-                          style={{ left: `${pct}%` }}
-                          title={`${t.title} · Hạn ${new Date(t.due_at!).toLocaleDateString("vi-VN")}`}
                           onClick={() => setSelectedTask(t)}
-                        />
-                      ) : (
-                        <span className="text-[10.5px] text-[var(--text-secondary)] px-2">Chưa đặt hạn</span>
-                      )}
-                    </div>
-                  </div>
-                );
-              })}
+                          className="m03-gtl-sticky-cell m03-gtl-task-btn"
+                          title={t.title}
+                        >
+                          <div className="flex items-center gap-2 min-w-0">
+                            <span className="lin-status-icon shrink-0" data-status={t.status} aria-hidden="true" />
+                            <span className={`text-[13px] font-medium truncate ${t.status === "done" ? "line-through text-[var(--text-secondary)]" : "text-[var(--text-primary)]"}`}>
+                              {t.title}
+                            </span>
+                          </div>
+                          <span className={`text-[11px] truncate pl-5 ${overdue ? "text-[var(--review-text)] font-medium" : "text-[var(--text-secondary)]"}`}>
+                            {subLabel}
+                          </span>
+                        </button>
+
+                        {tlDays.map((d, idx) => {
+                          const hasDuration = startIdx >= 0 && dueIdx >= startIdx;
+                          const inBar = hasDuration && idx >= startIdx && idx <= dueIdx;
+                          const isDueCol = dueIdx === idx;
+                          return (
+                            <div key={`${t.id}-${d.key}`} className="m03-gtl-cell" data-today={d.isToday}>
+                              {d.isToday && <span className="m03-gtl-today-line" aria-hidden="true" />}
+                              {hasDuration ? (
+                                inBar && (
+                                  <button
+                                    type="button"
+                                    onClick={() => setSelectedTask(t)}
+                                    className="m03-gtl-bar"
+                                    data-start={idx === startIdx}
+                                    data-end={idx === dueIdx}
+                                    title={`${t.title} (${formatShortDayMonth(startIso)} – ${formatShortDayMonth(t.due_at)})`}
+                                  >
+                                    {idx === startIdx ? (STATUS_LABELS[t.status] ?? t.status) : ""}
+                                  </button>
+                                )
+                              ) : isDueCol ? (
+                                <button
+                                  type="button"
+                                  onClick={() => setSelectedTask(t)}
+                                  className="m03-gtl-due-marker"
+                                  data-state={t.status === "done" ? "done" : overdue ? "overdue" : "normal"}
+                                  title={`${t.title} · Hạn nộp ${formatShortDayMonth(t.due_at)}`}
+                                >
+                                  <span className="m03-gtl-due-dot" aria-hidden="true" />
+                                  <span className="m03-gtl-due-pill">{t.status === "done" ? "Hoàn thành" : overdue ? "Quá hạn" : "Hạn nộp"}</span>
+                                </button>
+                              ) : idx === 0 && !t.due_at ? (
+                                <span className="text-[11px] text-[var(--text-secondary)] opacity-70 whitespace-nowrap">Chưa đặt hạn</span>
+                              ) : idx === 0 && t.due_at && dueIdx === -1 ? (
+                                <button
+                                  type="button"
+                                  onClick={() => setSelectedTask(t)}
+                                  className="text-[11px] text-[var(--text-secondary)] bg-transparent border-0 p-0 cursor-pointer hover:underline whitespace-nowrap"
+                                  title={`Hạn nộp ngoài khung đang xem: ${new Date(t.due_at).toLocaleDateString("vi-VN")}`}
+                                >
+                                  → {formatShortDayMonth(t.due_at)}
+                                </button>
+                              ) : null}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+            </div>
+
+            {/* Clean Legend */}
+            <div className="flex flex-wrap items-center gap-5 text-[11.5px] text-[var(--text-secondary)] pt-1">
+              <span className="inline-flex items-center gap-1.5">
+                <span className="m03-gtl-due-dot" data-state="normal" aria-hidden="true" />
+                <span>Hạn nộp</span>
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="m03-gtl-diamond" aria-hidden="true" />
+                <span>Cột mốc</span>
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="inline-block w-4 h-2.5 rounded-sm bg-[var(--pastel-blue-bg)] border border-[var(--pastel-blue-fg)]/20" aria-hidden="true" />
+                <span>Thời gian thực hiện</span>
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="inline-block w-0.5 h-3.5 bg-[var(--action-primary)]" aria-hidden="true" />
+                <span>Hôm nay</span>
+              </span>
             </div>
           </div>
-        </section>
-      )}
+        );
+      })()}
 
       {/* 2B — HIGH-DENSITY NOTION TABLE VIEW */}
       {!isLoading && !hasError && primaryTab === "tasks" && view === "table" && (
