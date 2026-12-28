@@ -972,6 +972,10 @@
 /* Deterministic Mathematical SVG Covers */
 .m01-cover { position: relative; aspect-ratio: 3 / 4; border-radius: 5px; overflow: hidden; padding: 14px; display: flex; flex-direction: column; justify-content: space-between; border: 1px solid rgba(21, 21, 37, 0.14); }
 .m01-cover-lg { width: 170px; flex-shrink: 0; }
+.m01-cover-sm { width: 92px; flex-shrink: 0; padding: 8px; border-radius: 6px; }
+.m01-cover-sm .m01-cover-top { font-size: 8px; }
+.m01-cover-sm .m01-cover-bottom strong { font-size: 10px; line-height: 1.2; -webkit-line-clamp: 2; }
+.m01-cover-sm .m01-cover-bottom small { font-size: 8.5px; }
 .m01-cover-art { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .m01-cover-top { position: relative; z-index: 1; display: flex; justify-content: space-between; font-family: var(--font-technical); font-size: 10px; opacity: 0.78; }
 .m01-cover-bottom { position: relative; z-index: 1; display: grid; gap: 4px; }
