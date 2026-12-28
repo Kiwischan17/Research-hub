@@ -1167,11 +1167,17 @@
 
 /* Notion Calendar-inspired Unified M04 Workspace */
 .m04-unified-shell { display: grid; gap: 16px; }
-.m04-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding-bottom: 12px; border-bottom: 1px solid var(--border-subtle); }
-.m04-toolbar-left, .m04-toolbar-right { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.m04-toolbar { display: flex; flex-direction: column; gap: 10px; padding-bottom: 12px; border-bottom: 1px solid var(--border-subtle); }
+.m04-toolbar-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+.m04-toolbar-left, .m04-toolbar-right { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .m04-nav-group { display: inline-flex; align-items: center; gap: 6px; }
-.m04-icon-btn { width: 30px; height: 30px; border-radius: 7px; border: 1px solid var(--border-subtle); background: var(--card-bg); color: var(--text-primary); display: grid; place-items: center; cursor: pointer; font-size: 16px; line-height: 1; }
-.m04-icon-btn:hover { background: var(--surface-muted); }
+.m04-icon-btn { width: 32px; height: 32px; border-radius: 8px; border: 1px solid transparent; background: transparent; color: var(--text-secondary); display: grid; place-items: center; cursor: pointer; font-size: 16px; line-height: 1; transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease; position: relative; }
+.m04-icon-btn:hover, .m04-icon-btn[aria-expanded="true"] { background: var(--surface-muted); color: var(--text-primary); }
+.m04-create-pill { display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--border-subtle); background: var(--card-bg); color: var(--text-primary); font-size: 12.5px; font-weight: 600; cursor: pointer; box-shadow: 0 1px 2px rgba(21, 21, 37, 0.06); transition: background-color 140ms ease, border-color 140ms ease; }
+.m04-create-pill:hover { background: var(--surface-panel); border-color: var(--border-input); }
+.m04-popover { position: absolute; top: calc(100% + 6px); z-index: 40; min-width: 220px; padding: 6px; border-radius: 10px; border: 1px solid var(--border-subtle); background: var(--card-bg); box-shadow: 0 8px 24px rgba(21, 21, 37, 0.12); }
+.m04-popover-item { width: 100%; text-align: left; padding: 8px 10px; border-radius: 7px; border: none; background: transparent; color: var(--text-primary); font-size: 12.5px; font-weight: 500; display: flex; align-items: center; justify-content: space-between; gap: 8px; cursor: pointer; }
+.m04-popover-item:hover { background: var(--surface-muted); }
 
 .m04-workspace { display: grid; grid-template-columns: 226px minmax(0, 1fr); gap: 16px; align-items: start; }
 .m04-workspace.has-panel { grid-template-columns: 226px minmax(0, 1fr) 340px; }

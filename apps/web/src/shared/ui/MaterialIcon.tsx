@@ -11,6 +11,9 @@ import contentCopyIcon from "@material-design-icons/svg/outlined/content_copy.sv
 import checkIcon from "@material-design-icons/svg/outlined/check.svg?raw";
 import openInNewIcon from "@material-design-icons/svg/outlined/open_in_new.svg?raw";
 import folderIcon from "@material-design-icons/svg/outlined/folder.svg?raw";
+import filterListIcon from "@material-design-icons/svg/outlined/filter_list.svg?raw";
+import settingsIcon from "@material-design-icons/svg/outlined/settings.svg?raw";
+import expandMoreIcon from "@material-design-icons/svg/outlined/expand_more.svg?raw";
 
 import arrowRightIcon from "@material-design-icons/svg/outlined/arrow_forward.svg?raw";
 import arrowUpRightIcon from "@material-design-icons/svg/outlined/north_east.svg?raw";
@@ -31,6 +34,9 @@ const ICON_REGISTRY = {
   check: checkIcon,
   external: openInNewIcon,
   folder: folderIcon,
+  filter: filterListIcon,
+  settings: settingsIcon,
+  chevronDown: expandMoreIcon,
 } as const;
 
 export type MaterialIconName = keyof typeof ICON_REGISTRY;

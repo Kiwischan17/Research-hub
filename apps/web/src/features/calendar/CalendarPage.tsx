@@ -140,6 +140,14 @@ export function CalendarPage() {
     milestone: true,
   });
 
+  // Toolbar interactive state (2-row Google Calendar-inspired layout)
+  const [createMenuOpen, setCreateMenuOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [filterMenuOpen, setFilterMenuOpen] = useState(false);
+  const [settingsMenuOpen, setSettingsMenuOpen] = useState(false);
+  const [showWeekends, setShowWeekends] = useState(true);
+
   // Contextual right panel (Event / Meeting Workspace OR Poll History)
   const [selectedItem, setSelectedItem] = useState<OrbitItem | null>(null);
   const [pollHistoryOpen, setPollHistoryOpen] = useState(false);
@@ -401,8 +409,10 @@ export function CalendarPage() {
         if (m.due_at) items.push({ id: `ms-${m.id}`, kind: "milestone", title: m.title, startIso: m.due_at });
       });
     }
-    return items.sort((a, b) => new Date(a.startIso).getTime() - new Date(b.startIso).getTime());
-  }, [events.data, tasks.data, milestones.data, kindFilter]);
+    const q = searchQuery.trim().toLowerCase();
+    const filtered = q ? items.filter((it) => it.title.toLowerCase().includes(q)) : items;
+    return filtered.sort((a, b) => new Date(a.startIso).getTime() - new Date(b.startIso).getTime());
+  }, [events.data, tasks.data, milestones.data, kindFilter, searchQuery]);
 
   const itemsByDay = useMemo(() => {
     const map = new Map<string, OrbitItem[]>();
@@ -453,14 +463,15 @@ export function CalendarPage() {
 
   return (
     <div className="m04-unified-shell">
-      {/* Compact Notion-style Top Toolbar */}
+      {/* Fixed 2-Row Google Calendar-inspired Toolbar */}
       <header className="m04-toolbar">
-        <div className="m04-toolbar-left">
-          <h1 className="font-display text-2xl sm:text-3xl font-bold m-0">Lịch</h1>
-          <div className="m04-nav-group">
+        {/* Row 1: Hôm nay, mũi tên điều hướng, tiêu đề thời gian & bộ chọn chế độ xem */}
+        <div className="m04-toolbar-row">
+          <div className="m04-toolbar-left">
+            <h1 className="font-display text-2xl font-bold m-0 pr-1">Lịch</h1>
             <button
               type="button"
-              className="ros-btn-ghost !min-h-[32px] !py-1 !px-3 !text-xs"
+              className="ros-btn-ghost !min-h-[32px] !py-1 !px-3.5 !text-xs !rounded-full"
               onClick={() => {
                 const n = new Date();
                 setAnchorDate(new Date(n.getFullYear(), n.getMonth(), n.getDate()));
@@ -468,41 +479,221 @@ export function CalendarPage() {
             >
               Hôm nay
             </button>
-            <button type="button" className="m04-icon-btn" onClick={() => shiftAnchor(-1)} aria-label="Khoảng trước">
-              ‹
-            </button>
-            <button type="button" className="m04-icon-btn" onClick={() => shiftAnchor(1)} aria-label="Khoảng sau">
-              ›
-            </button>
-            <strong className="text-sm font-semibold capitalize px-1">{monthHeading}</strong>
+            <div className="m04-nav-group">
+              <button type="button" className="m04-icon-btn" onClick={() => shiftAnchor(-1)} aria-label="Khoảng trước">
+                ‹
+              </button>
+              <button type="button" className="m04-icon-btn" onClick={() => shiftAnchor(1)} aria-label="Khoảng sau">
+                ›
+              </button>
+            </div>
+            <strong className="text-base font-semibold capitalize px-1 text-[var(--text-primary)]">{monthHeading}</strong>
+          </div>
+
+          <div className="m04-toolbar-right">
+            <div className="m02-view-switch" role="group" aria-label="Chế độ xem lịch">
+              {(
+                [
+                  { id: "day", label: "Ngày" },
+                  { id: "week", label: "Tuần" },
+                  { id: "month", label: "Tháng" },
+                  { id: "agenda", label: "Lịch biểu" },
+                  { id: "timeline", label: "Dòng thời gian" },
+                ] as const
+              ).map((v) => (
+                <button key={v.id} type="button" aria-pressed={view === v.id} data-active={view === v.id} onClick={() => setView(v.id)}>
+                  {v.label}
+                </button>
+              ))}
+            </div>
           </div>
         </div>
 
-        <div className="m04-toolbar-right">
-          <div className="m02-view-switch" role="group" aria-label="Chế độ xem lịch">
-            {(
-              [
-                { id: "day", label: "Ngày" },
-                { id: "week", label: "Tuần" },
-                { id: "month", label: "Tháng" },
-                { id: "agenda", label: "Lịch biểu" },
-                { id: "timeline", label: "Dòng thời gian" },
-              ] as const
-            ).map((v) => (
-              <button key={v.id} type="button" aria-pressed={view === v.id} data-active={view === v.id} onClick={() => setView(v.id)}>
-                {v.label}
-              </button>
-            ))}
+        {/* Row 2: Nút + Tạo bên trái; Tìm kiếm, Bộ lọc & Cài đặt bên phải */}
+        <div className="m04-toolbar-row">
+          <div className="m04-toolbar-left relative">
+            <button
+              type="button"
+              className="m04-create-pill"
+              aria-expanded={createMenuOpen}
+              aria-haspopup="menu"
+              onClick={() => {
+                setCreateMenuOpen((v) => !v);
+                setFilterMenuOpen(false);
+                setSettingsMenuOpen(false);
+              }}
+            >
+              <MaterialIcon name="add" size={16} />
+              <span>Tạo</span>
+              <MaterialIcon name="chevronDown" size={15} />
+            </button>
+
+            {createMenuOpen && (
+              <div className="m04-popover left-0" role="menu" aria-label="Tạo mới trên lịch">
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="m04-popover-item"
+                  onClick={() => {
+                    setCreateMenuOpen(false);
+                    openCreateAt(anchorDate, 9, "meeting");
+                  }}
+                >
+                  <span>Sự kiện</span>
+                  <span className="text-[10.5px] text-[var(--text-secondary)]">Cuộc họp</span>
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="m04-popover-item"
+                  onClick={() => {
+                    setCreateMenuOpen(false);
+                    openCreateAt(anchorDate, 9, "personal");
+                  }}
+                >
+                  <span>Sự kiện cá nhân</span>
+                  <span className="text-[10.5px] text-[var(--text-secondary)]">Ghi chú</span>
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="m04-popover-item"
+                  onClick={() => {
+                    setCreateMenuOpen(false);
+                    setInlineNewPollOpen(true);
+                    setPollModalOpen(true);
+                  }}
+                >
+                  <span>Khảo sát giờ họp</span>
+                  <span className="text-[10.5px] text-[var(--text-secondary)]">Tìm giờ chung</span>
+                </button>
+              </div>
+            )}
           </div>
 
-          <button
-            type="button"
-            className="ros-btn-primary !min-h-[36px] !px-4 !text-xs font-semibold shrink-0"
-            onClick={() => openCreateAt(anchorDate, 9, "meeting")}
-          >
-            <MaterialIcon name="add" size={15} />
-            <span>Tạo sự kiện</span>
-          </button>
+          <div className="m04-toolbar-right">
+            {searchOpen && (
+              <div className="flex items-center gap-1.5">
+                <input
+                  type="search"
+                  autoFocus
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Tìm sự kiện, hạn nộp..."
+                  className="ros-input !h-8 !py-1 !px-2.5 !text-xs !w-48 sm:!w-56"
+                />
+                {searchQuery && (
+                  <button
+                    type="button"
+                    className="m04-icon-btn !w-7 !h-7"
+                    onClick={() => setSearchQuery("")}
+                    aria-label="Xóa từ khóa"
+                  >
+                    <MaterialIcon name="close" size={14} />
+                  </button>
+                )}
+              </div>
+            )}
+
+            <button
+              type="button"
+              className="m04-icon-btn"
+              aria-label="Tìm kiếm trên lịch"
+              aria-expanded={searchOpen}
+              title="Tìm kiếm"
+              onClick={() => {
+                setSearchOpen((v) => !v);
+                setCreateMenuOpen(false);
+                setFilterMenuOpen(false);
+                setSettingsMenuOpen(false);
+              }}
+            >
+              <MaterialIcon name="search" size={18} />
+            </button>
+
+            <div className="relative">
+              <button
+                type="button"
+                className="m04-icon-btn"
+                aria-label="Bộ lọc lịch"
+                aria-expanded={filterMenuOpen}
+                title="Bộ lọc"
+                onClick={() => {
+                  setFilterMenuOpen((v) => !v);
+                  setCreateMenuOpen(false);
+                  setSettingsMenuOpen(false);
+                }}
+              >
+                <MaterialIcon name="filter" size={18} />
+                {(!kindFilter.meeting || !kindFilter.deadline || !kindFilter.milestone) && (
+                  <span className="absolute top-1.5 right-1.5 w-1.5 h-1.5 rounded-full bg-[var(--brand-intense-hot-pink)]" />
+                )}
+              </button>
+
+              {filterMenuOpen && (
+                <div className="m04-popover right-0 !p-3 space-y-3" role="dialog" aria-label="Bộ lọc lịch">
+                  <label className="block space-y-1 text-xs">
+                    <span className="text-[10.5px] uppercase font-semibold text-[var(--text-secondary)]">Đề tài</span>
+                    <select
+                      value={projectId}
+                      onChange={(e) => setProjectId(e.target.value)}
+                      className="ros-input !py-1.5 !text-xs font-semibold"
+                    >
+                      {(projects.data ?? []).map((p) => (
+                        <option key={p.id} value={p.id}>{p.title}</option>
+                      ))}
+                    </select>
+                  </label>
+                  <div className="space-y-1.5 text-xs pt-1 border-t border-[var(--border-subtle)]">
+                    <span className="text-[10.5px] uppercase font-semibold text-[var(--text-secondary)] block">Loại hiển thị</span>
+                    <label className="flex items-center gap-2 cursor-pointer">
+                      <input type="checkbox" checked={kindFilter.meeting} onChange={(e) => setKindFilter((f) => ({ ...f, meeting: e.target.checked }))} />
+                      <span>Cuộc họp</span>
+                    </label>
+                    <label className="flex items-center gap-2 cursor-pointer">
+                      <input type="checkbox" checked={kindFilter.deadline} onChange={(e) => setKindFilter((f) => ({ ...f, deadline: e.target.checked }))} />
+                      <span>Hạn nộp công việc</span>
+                    </label>
+                    <label className="flex items-center gap-2 cursor-pointer">
+                      <input type="checkbox" checked={kindFilter.milestone} onChange={(e) => setKindFilter((f) => ({ ...f, milestone: e.target.checked }))} />
+                      <span>Cột mốc</span>
+                    </label>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            <div className="relative">
+              <button
+                type="button"
+                className="m04-icon-btn"
+                aria-label="Cài đặt lịch"
+                aria-expanded={settingsMenuOpen}
+                title="Cài đặt"
+                onClick={() => {
+                  setSettingsMenuOpen((v) => !v);
+                  setCreateMenuOpen(false);
+                  setFilterMenuOpen(false);
+                }}
+              >
+                <MaterialIcon name="settings" size={18} />
+              </button>
+
+              {settingsMenuOpen && (
+                <div className="m04-popover right-0 !p-3 space-y-2.5 text-xs" role="dialog" aria-label="Cài đặt hiển thị lịch">
+                  <span className="text-[10.5px] uppercase font-semibold text-[var(--text-secondary)] block">Cài đặt lịch</span>
+                  <label className="flex items-center justify-between gap-3 cursor-pointer">
+                    <span>Hiển thị cuối tuần</span>
+                    <input type="checkbox" checked={showWeekends} onChange={(e) => setShowWeekends(e.target.checked)} />
+                  </label>
+                  <label className="flex items-center justify-between gap-3 cursor-pointer">
+                    <span>Đối chiếu lịch cá nhân</span>
+                    <input type="checkbox" checked={showPersonalOverlay} onChange={(e) => setShowPersonalOverlay(e.target.checked)} />
+                  </label>
+                </div>
+              )}
+            </div>
+          </div>
         </div>
       </header>
 
