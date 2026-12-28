@@ -934,10 +934,6 @@ export function LibraryPage() {
               <MaterialIcon name="library" size={22} />
             </div>
             <h2 className="font-display">Chưa có tài liệu</h2>
-            <p>Nhập mã DOI để tự động trích xuất thông tin học thuật từ Crossref hoặc thêm tài liệu đầu tiên.</p>
-            <button type="button" className="pm-invite-btn" onClick={() => setAddOpen(true)}>
-              + Thêm tài liệu
-            </button>
           </div>
         ) : (
           <>
