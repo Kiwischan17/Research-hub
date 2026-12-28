@@ -224,15 +224,6 @@ export function TasksPage() {
     [filteredTasks]
   );
 
-  // Deadline Landscape: real concentration by due date (next 5 distinct due dates) and member
-  const landscapeDates = useMemo(() => {
-    const dates = new Set<string>();
-    filteredTasks.forEach((t) => {
-      if (t.due_at) dates.add(t.due_at.slice(0, 10));
-    });
-    return Array.from(dates).sort().slice(0, 5);
-  }, [filteredTasks]);
-
   function onCreateTask(e: FormEvent) {
     e.preventDefault();
     if (!projectId || !title.trim()) return;
@@ -325,8 +316,11 @@ export function TasksPage() {
     [members.data, filteredTasks]
   );
 
-  const formatShortDayMonth = (iso?: string | null) =>
-    iso ? new Intl.DateTimeFormat("vi-VN", { day: "2-digit", month: "2-digit" }).format(new Date(iso)) : "—";
+  const formatShortDayMonth = (iso?: string | null) => {
+    if (!iso) return "—";
+    const d = new Date(iso);
+    return `${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")}`;
+  };
 
   return (
     <div className="ros-db-page">
@@ -530,61 +524,99 @@ export function TasksPage() {
             </div>
           </section>
 
-          {/* Cột mốc sắp tới */}
-          <section className="space-y-2.5 pb-4 border-b border-[var(--border-subtle)]">
-            <div className="flex items-center justify-between gap-2">
-              <h2 className="text-[13.5px] font-semibold text-[var(--text-primary)] m-0">Cột mốc sắp tới</h2>
-              {responsibility.canCoordinate && (
-                <button
-                  type="button"
-                  onClick={() => setDrawer("milestone")}
-                  className="ros-btn-ghost !min-h-[28px] !py-0.5 !px-2.5 !text-xs"
-                >
-                  <MaterialIcon name="add" size={14} />
-                  <span>Cột mốc</span>
-                </button>
-              )}
-            </div>
-            {milestones.data && milestones.data.length > 0 ? (
-              <div className="space-y-2.5">
-                {milestones.data.map((m) => (
-                  <div key={m.id} className="flex items-center justify-between gap-4 text-[13px]">
-                    <span className="inline-flex items-center gap-2 text-[var(--text-primary)] min-w-0">
-                      <MaterialIcon name="calendar" size={15} />
-                      <span className="truncate">{m.title}</span>
-                    </span>
-                    <span className="text-xs text-[var(--text-muted)] tabular-nums shrink-0">
-                      {m.due_at ? formatShortDayMonth(m.due_at) : m.status}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <p className="text-xs text-[var(--text-muted)] m-0">Chưa thiết lập cột mốc cho đề tài này.</p>
-            )}
-          </section>
-
-          {/* Hạn nộp sắp tới */}
-          <section className="space-y-2.5 pb-4 border-b border-[var(--border-subtle)]">
-            <h2 className="text-[13.5px] font-semibold text-[var(--text-primary)] m-0">Hạn nộp sắp tới</h2>
-            {upcomingDeadlines.length === 0 ? (
-              <p className="text-xs text-[var(--text-muted)] m-0">Không có nhiệm vụ sắp đến hạn.</p>
-            ) : (
-              <div className="space-y-2.5">
-                {upcomingDeadlines.map((t) => (
+          {/* Cột mốc sắp tới & Hạn nộp sắp tới cạnh nhau trên màn hình rộng */}
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 pb-4 border-b border-[var(--border-subtle)]">
+            <section className="space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-[13.5px] font-semibold text-[var(--text-primary)] m-0">Cột mốc sắp tới</h2>
+                {responsibility.canCoordinate && (
                   <button
-                    key={t.id}
                     type="button"
-                    onClick={() => setSelectedTask(t)}
-                    className="w-full flex items-center justify-between gap-4 text-left bg-transparent border-0 p-0 cursor-pointer hover:opacity-80 text-[13px]"
+                    onClick={() => setDrawer("milestone")}
+                    className="ros-btn-ghost !min-h-[26px] !py-0.5 !px-2 !text-xs"
+                    title="Thêm cột mốc"
+                    aria-label="Thêm cột mốc"
                   >
-                    <span className="inline-flex items-center gap-2 text-[var(--text-primary)] min-w-0">
-                      <span className="truncate">{t.title}</span>
-                      {isTaskOverdue(t) && <StatusPill value="urgent" label="Quá hạn" />}
-                      {t.status === "blocked" && <StatusPill value="blocked" label="Bị chặn" />}
+                    <MaterialIcon name="add" size={14} />
+                    <span>Cột mốc</span>
+                  </button>
+                )}
+              </div>
+              {milestones.data && milestones.data.length > 0 ? (
+                <div className="space-y-2.5">
+                  {milestones.data.map((m) => (
+                    <div key={m.id} className="flex items-center justify-between gap-4 text-[13px]">
+                      <span className="inline-flex items-center gap-2 text-[var(--text-primary)] min-w-0">
+                        <MaterialIcon name="calendar" size={15} />
+                        <span className="truncate">{m.title}</span>
+                      </span>
+                      <span className="text-xs text-[var(--text-muted)] tabular-nums shrink-0">
+                        {m.due_at ? formatShortDayMonth(m.due_at) : m.status}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p className="text-xs text-[var(--text-muted)] m-0">Chưa thiết lập cột mốc cho đề tài này.</p>
+              )}
+            </section>
+
+            <section className="space-y-2.5">
+              <h2 className="text-[13.5px] font-semibold text-[var(--text-primary)] m-0">Hạn nộp sắp tới</h2>
+              {upcomingDeadlines.length === 0 ? (
+                <p className="text-xs text-[var(--text-muted)] m-0">Không có nhiệm vụ sắp đến hạn.</p>
+              ) : (
+                <div className="space-y-2.5">
+                  {upcomingDeadlines.map((t) => (
+                    <button
+                      key={t.id}
+                      type="button"
+                      onClick={() => setSelectedTask(t)}
+                      className="w-full flex items-center justify-between gap-4 text-left bg-transparent border-0 p-0 cursor-pointer hover:opacity-80 text-[13px]"
+                    >
+                      <span className="inline-flex items-center gap-2 text-[var(--text-primary)] min-w-0">
+                        <span className="truncate">{t.title}</span>
+                        {isTaskOverdue(t) && <StatusPill value="urgent" label="Quá hạn" />}
+                        {t.status === "blocked" && <StatusPill value="blocked" label="Bị chặn" />}
+                      </span>
+                      <span className="text-xs font-medium text-[var(--pastel-butter-fg)] tabular-nums shrink-0">
+                        {formatShortDayMonth(t.due_at)}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </section>
+          </div>
+
+          {/* Phân công (bấm trực tiếp để lọc công việc của thành viên) */}
+          <section className="space-y-2.5 pb-4 border-b border-[var(--border-subtle)]">
+            <h2 className="text-[13.5px] font-semibold text-[var(--text-primary)] m-0">Phân công</h2>
+            {memberOpenCounts.length === 0 ? (
+              <p className="text-xs text-[var(--text-muted)] m-0">Chưa có thành viên trong đề tài.</p>
+            ) : (
+              <div className="space-y-1.5">
+                {memberOpenCounts.map((m) => (
+                  <button
+                    key={m.user_id}
+                    type="button"
+                    onClick={() => {
+                      handleScopeChange("project");
+                      setMemberFilter(m.user_id);
+                      setPrimaryTab("tasks");
+                    }}
+                    className="w-full flex items-center justify-between gap-4 text-left bg-transparent border-0 py-1.5 px-1.5 rounded-md cursor-pointer hover:bg-[var(--surface-muted)] transition-colors text-[13px]"
+                    title={`Xem công việc của ${m.full_name}`}
+                  >
+                    <span className="inline-flex items-center gap-2.5 min-w-0">
+                      <span className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-[var(--selected-bg)] text-[var(--selected-fg)] text-[11px] font-semibold shrink-0">
+                        {initials(m.full_name)}
+                      </span>
+                      <span className="text-[var(--text-primary)] truncate">{m.full_name}</span>
                     </span>
-                    <span className="text-xs font-medium text-[var(--pastel-butter-fg)] tabular-nums shrink-0">
-                      {formatShortDayMonth(t.due_at)}
+                    <span className="inline-flex items-center gap-2 text-xs text-[var(--text-muted)] tabular-nums shrink-0">
+                      <span>{m.openCount} việc chưa hoàn thành</span>
+                      <span aria-hidden="true">›</span>
                     </span>
                   </button>
                 ))}
@@ -592,100 +624,42 @@ export function TasksPage() {
             )}
           </section>
 
-          {/* Phân công */}
-          <section className="space-y-2.5 pb-4 border-b border-[var(--border-subtle)]">
-            <h2 className="text-[13.5px] font-semibold text-[var(--text-primary)] m-0">Phân công</h2>
-            {memberOpenCounts.length === 0 ? (
-              <p className="text-xs text-[var(--text-muted)] m-0">Chưa có thành viên trong đề tài.</p>
+          {/* Nhiệm vụ cần chú ý */}
+          <section className="space-y-2.5">
+            <div className="flex items-center justify-between">
+              <h2 className="text-[13.5px] font-semibold text-[var(--text-primary)] m-0">Nhiệm vụ cần chú ý</h2>
+              <span className="text-xs text-[var(--text-muted)]">{attentionTasks.length} nhiệm vụ</span>
+            </div>
+            {attentionTasks.length === 0 ? (
+              <p className="text-xs text-[var(--text-muted)] m-0">Không có nhiệm vụ nào bị chặn, quá hạn hoặc chờ duyệt.</p>
             ) : (
-              <div className="space-y-2.5">
-                {memberOpenCounts.map((m) => (
-                  <div key={m.user_id} className="flex items-center justify-between gap-4 text-[13px]">
-                    <span className="inline-flex items-center gap-2.5 min-w-0">
-                      <span className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-[var(--selected-bg)] text-[var(--selected-fg)] text-[11px] font-semibold shrink-0">
-                        {initials(m.full_name)}
+              <div className="divide-y divide-[var(--border-subtle)]">
+                {attentionTasks.slice(0, 6).map((t) => {
+                  const overdue = isTaskOverdue(t);
+                  const assigneeName = t.assignee_id ? memberMap.get(t.assignee_id) : null;
+                  return (
+                    <button
+                      key={t.id}
+                      type="button"
+                      className="w-full py-2.5 text-left flex items-center justify-between gap-3 bg-transparent border-0 cursor-pointer hover:bg-[var(--surface-muted)] rounded px-1.5 transition-colors"
+                      onClick={() => setSelectedTask(t)}
+                    >
+                      <span className="min-w-0 flex items-center gap-2">
+                        {overdue && <StatusPill value="urgent" label="Quá hạn" />}
+                        {t.status === "blocked" && <StatusPill value="blocked" label="Bị chặn" />}
+                        {t.status === "in_review" && <StatusPill value="in_review" label="Chờ duyệt" />}
+                        <span className="text-xs font-medium truncate text-[var(--text-primary)]">{t.title}</span>
                       </span>
-                      <span className="text-[var(--text-primary)] truncate">{m.full_name}</span>
-                    </span>
-                    <span className="text-xs text-[var(--text-muted)] tabular-nums shrink-0">
-                      {m.openCount} việc chưa hoàn thành
-                    </span>
-                  </div>
-                ))}
+                      <span className="flex items-center gap-2 shrink-0 text-xs text-[var(--text-muted)]">
+                        <span className="tabular-nums">{formatShortDayMonth(t.due_at)}</span>
+                        <span className="m03-avatar" title={assigneeName ?? "Chưa giao"}>{initials(assigneeName)}</span>
+                      </span>
+                    </button>
+                  );
+                })}
               </div>
             )}
           </section>
-
-          {/* Mật độ hạn nộp & Nhiệm vụ cần chú ý (giữ nguyên dữ liệu thực tế, trình bày phẳng) */}
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            <section className="space-y-3">
-              <div className="flex items-center justify-between">
-                <h2 className="text-[13.5px] font-semibold text-[var(--text-primary)] m-0">Nhiệm vụ cần chú ý</h2>
-                <span className="text-xs text-[var(--text-muted)]">{attentionTasks.length} mục</span>
-              </div>
-              {attentionTasks.length === 0 ? (
-                <p className="text-xs text-[var(--text-muted)] m-0">Không có nhiệm vụ nào bị chặn, quá hạn hoặc chờ duyệt.</p>
-              ) : (
-                <div className="divide-y divide-[var(--border-subtle)]">
-                  {attentionTasks.slice(0, 6).map((t) => {
-                    const overdue = isTaskOverdue(t);
-                    const assigneeName = t.assignee_id ? memberMap.get(t.assignee_id) : null;
-                    return (
-                      <button
-                        key={t.id}
-                        type="button"
-                        className="w-full py-2 text-left flex items-center justify-between gap-3 bg-transparent border-0 cursor-pointer hover:bg-[var(--surface-hover)] rounded px-1"
-                        onClick={() => setSelectedTask(t)}
-                      >
-                        <span className="min-w-0 flex items-center gap-2">
-                          {overdue && <StatusPill value="urgent" label="Quá hạn" />}
-                          {t.status === "blocked" && <StatusPill value="blocked" label="Bị chặn" />}
-                          {t.status === "in_review" && <StatusPill value="in_review" label="Chờ duyệt" />}
-                          <span className="text-xs font-medium truncate text-[var(--text-primary)]">{t.title}</span>
-                        </span>
-                        <span className="flex items-center gap-2 shrink-0 text-xs text-[var(--text-muted)]">
-                          <span className="tabular-nums">{formatShortDayMonth(t.due_at)}</span>
-                          <span className="m03-avatar" title={assigneeName ?? "Chưa giao"}>{initials(assigneeName)}</span>
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
-            </section>
-
-            <section className="space-y-3">
-              <div className="flex items-center justify-between">
-                <h2 className="text-[13.5px] font-semibold text-[var(--text-primary)] m-0">Mật độ hạn nộp</h2>
-                <span className="text-xs text-[var(--text-muted)]">{landscapeDates.length} mốc ngày</span>
-              </div>
-              {landscapeDates.length === 0 ? (
-                <p className="text-xs text-[var(--text-muted)] m-0">Chưa có nhiệm vụ gắn hạn nộp để dựng ma trận.</p>
-              ) : (
-                <div className="m03-dl-matrix" style={{ gridTemplateColumns: `110px repeat(${landscapeDates.length}, 1fr)` }}>
-                  <span />
-                  {landscapeDates.map((d) => (
-                    <span key={d} className="text-[11px] text-center text-[var(--text-muted)] tabular-nums">
-                      {d.slice(5)}
-                    </span>
-                  ))}
-                  {(members.data ?? []).slice(0, 5).map((m) => (
-                    <div key={m.user_id} className="contents">
-                      <span className="text-xs font-medium truncate">{m.full_name}</span>
-                      {landscapeDates.map((d) => {
-                        const cnt = filteredTasks.filter((t) => t.assignee_id === m.user_id && t.due_at?.slice(0, 10) === d).length;
-                        return (
-                          <span key={d} className="m03-dl-cell" data-count={Math.min(cnt, 3)}>
-                            {cnt || "·"}
-                          </span>
-                        );
-                      })}
-                    </div>
-                  ))}
-                </div>
-              )}
-            </section>
-          </div>
         </div>
       )}
 
@@ -932,7 +906,12 @@ export function TasksPage() {
                             return dKey === d.key;
                           });
                           return (
-                            <div key={`${lane.id}-${d.key}`} className="m03-gtl-cell flex-col !items-stretch gap-1" data-today={d.isToday}>
+                            <div
+                              key={`${lane.id}-${d.key}`}
+                              className={`m03-gtl-cell flex-col !items-stretch gap-1 ${dayItems.length >= 2 ? "bg-[var(--pastel-butter-bg)]/40" : ""}`}
+                              data-today={d.isToday}
+                              title={dayItems.length >= 2 ? `${dayItems.length} công việc trong ngày này` : undefined}
+                            >
                               {d.isToday && <span className="m03-gtl-today-line" aria-hidden="true" />}
                               {dayItems.map((t) => {
                                 const overdue = isTaskOverdue(t);
