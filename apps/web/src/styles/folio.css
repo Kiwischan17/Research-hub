@@ -1207,6 +1207,8 @@
   --ev-kind-color: var(--brand-electric-navy);
   position: relative;
   width: 100%;
+  min-width: 0;
+  overflow: hidden;
   border: 1px solid var(--ev-border);
   border-radius: 8px;
   background: var(--ev-bg);
@@ -1254,9 +1256,10 @@
 .m04-ev-card[data-kind="milestone"] .m04-ev-dot { transform: rotate(45deg); border-radius: 1.5px; }
 .m04-ev-meta {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 6px;
+  gap: 2px 6px;
   min-width: 0;
 }
 .m04-ev-kind {
