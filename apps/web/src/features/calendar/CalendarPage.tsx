@@ -6,7 +6,6 @@ import { EditorialEmptyState, StatusPill } from "../../shared/ui/EditorialPrimit
 import { MaterialIcon } from "../../shared/ui/MaterialIcon";
 
 type CalView = "day" | "week" | "month" | "agenda" | "timeline";
-type CreateMode = "details" | "find_time";
 type PollGridMode = "mine" | "group";
 
 const POLL_DAYS = ["T2", "T3", "T4", "T5", "T6"];
@@ -78,9 +77,9 @@ export function CalendarPage() {
 
   // Contextual right panel (Event / Meeting Workspace OR Deadline/Milestone detail)
   const [selectedItem, setSelectedItem] = useState<OrbitItem | null>(null);
-  // Integrated Create Event + Find a Time modal (Sample 02 & 03)
+  // Separate clean Create Meeting modal & Unified Availability Poll modal
   const [createOpen, setCreateOpen] = useState(false);
-  const [createTab, setCreateTab] = useState<CreateMode>("details");
+  const [pollModalOpen, setPollModalOpen] = useState(false);
   const [pollGridMode, setPollGridMode] = useState<PollGridMode>("mine");
   const [activePollId, setActivePollId] = useState<string>("");
   const [showPersonalOverlay, setShowPersonalOverlay] = useState(false);
@@ -198,7 +197,6 @@ export function CalendarPage() {
     onSuccess: () => {
       setPollTitle("");
       setInlineNewPollOpen(false);
-      setCreateTab("find_time");
       setNotice("Đã mở khảo sát thời gian rảnh.");
       queryClient.invalidateQueries({ queryKey: ["polls", projectId] });
     },
@@ -243,7 +241,6 @@ export function CalendarPage() {
     const end = new Date(date.getFullYear(), date.getMonth(), date.getDate(), hour + 1, 0);
     setEvStart(toLocalInputValue(start));
     setEvEnd(toLocalInputValue(end));
-    setCreateTab("details");
     setCreateOpen(true);
   }
 
@@ -252,8 +249,9 @@ export function CalendarPage() {
     setEvStart(toLocalInputValue(start));
     setEvEnd(toLocalInputValue(end));
     if (!evTitle.trim() && pollTitleHint) setEvTitle(pollTitleHint);
-    setCreateTab("details");
-    setNotice(`Đã chọn khung giờ "${slotLabel}" vào biểu mẫu sự kiện — hãy kiểm tra và lưu.`);
+    setPollModalOpen(false);
+    setCreateOpen(true);
+    setNotice(`Đã chọn khung giờ "${slotLabel}" vào biểu mẫu tạo lịch họp.`);
   }
 
   function shiftAnchor(dir: -1 | 1) {
@@ -267,7 +265,7 @@ export function CalendarPage() {
   function onSubmitCreate(e: FormEvent) {
     e.preventDefault();
     if (!projectId) return;
-    if (createTab === "details" && evTitle.trim() && evStart && evEnd) {
+    if (evTitle.trim() && evStart && evEnd) {
       createEventMut.mutate();
     }
   }
@@ -520,9 +518,15 @@ export function CalendarPage() {
 
           {/* Compact shortcut to ongoing availability polls (distinct from confirmed meetings) */}
           <div className="ros-card p-3.5 space-y-2.5">
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between gap-2">
               <span className="text-[11px] uppercase font-technical text-[var(--text-secondary)]">Khảo sát giờ rảnh</span>
-              <span className="font-technical text-[10.5px] text-[var(--text-secondary)]">{polls.data?.length ?? 0}</span>
+              <button
+                type="button"
+                className="text-[11px] font-semibold text-[var(--action-primary)] bg-transparent border-0 cursor-pointer p-0"
+                onClick={() => setPollModalOpen(true)}
+              >
+                Mở bảng
+              </button>
             </div>
             {!polls.data || polls.data.length === 0 ? (
               <p className="text-[11.5px] text-[var(--text-secondary)] m-0">Chưa có khảo sát đang mở.</p>
@@ -534,8 +538,7 @@ export function CalendarPage() {
                     type="button"
                     onClick={() => {
                       setActivePollId(p.id);
-                      setCreateTab("find_time");
-                      setCreateOpen(true);
+                      setPollModalOpen(true);
                     }}
                     className="w-full text-left p-2 rounded-md border border-[var(--border-subtle)] bg-[var(--surface-panel)] hover:border-[var(--action-primary)] cursor-pointer space-y-1"
                   >
@@ -853,83 +856,76 @@ export function CalendarPage() {
         )}
       </div>
 
-      {/* Integrated Event Creation & Find a Time Modal (Sample 02 & 03) */}
+      {/* Clean Create Meeting / Event Modal (no poll tabs inside) */}
       {createOpen && (
         <div className="pm-modal-backdrop" onClick={() => setCreateOpen(false)}>
           <div
-            className={`pm-modal m04-create-modal ${createTab === "find_time" ? "is-wide" : ""}`}
+            className="pm-modal m04-create-modal"
             role="dialog"
-            aria-label="Tạo sự kiện và Tìm giờ họp chung"
+            aria-label="Tạo lịch họp mới"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="pm-modal-head">
-              <h2>{evTitle.trim() || "Tạo lịch họp / Sự kiện"}</h2>
+              <h2>Tạo lịch họp / Sự kiện</h2>
               <button type="button" onClick={() => setCreateOpen(false)} aria-label="Đóng">
                 <MaterialIcon name="close" size={18} />
               </button>
             </div>
 
-            <div className="m02-view-switch" role="tablist" aria-label="Chế độ tạo cuộc họp">
-              <button type="button" role="tab" aria-selected={createTab === "details"} data-active={createTab === "details"} onClick={() => setCreateTab("details")}>
-                Chi tiết sự kiện
-              </button>
-              <button type="button" role="tab" aria-selected={createTab === "find_time"} data-active={createTab === "find_time"} onClick={() => setCreateTab("find_time")}>
-                Tìm giờ họp chung
+            <form onSubmit={onSubmitCreate} className="space-y-4 text-xs">
+              <label className="block space-y-1.5 font-semibold">
+                <span>Tiêu đề cuộc họp</span>
+                <input required placeholder="Vd: Họp rà soát tiến độ tuần 5" value={evTitle} onChange={(e) => setEvTitle(e.target.value)} className="ros-input" />
+              </label>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <label className="block space-y-1 font-semibold">
+                  <span>Bắt đầu</span>
+                  <input required type="datetime-local" value={evStart} onChange={(e) => setEvStart(e.target.value)} className="ros-input font-technical" />
+                </label>
+                <label className="block space-y-1 font-semibold">
+                  <span>Kết thúc</span>
+                  <input required type="datetime-local" value={evEnd} onChange={(e) => setEvEnd(e.target.value)} className="ros-input font-technical" />
+                </label>
+              </div>
+
+              <label className="block space-y-1.5 font-semibold">
+                <span>Link họp trực tuyến (tùy chọn)</span>
+                <input type="url" placeholder="https://meet.google.com/..." value={evUrl} onChange={(e) => setEvUrl(e.target.value)} className="ros-input" />
+              </label>
+
+              <div className="flex justify-end gap-2 pt-2 border-t border-[var(--border-subtle)]">
+                <button type="button" className="ros-btn-ghost" onClick={() => setCreateOpen(false)}>
+                  Hủy
+                </button>
+                <button type="submit" disabled={createEventMut.isPending} className="ros-btn-primary">
+                  {createEventMut.isPending ? "Đang lưu..." : "Lưu lịch họp"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Unified Availability Poll Modal (When2meet Time Grid) */}
+      {pollModalOpen && (
+        <div className="pm-modal-backdrop" onClick={() => setPollModalOpen(false)}>
+          <div
+            className="pm-modal m04-create-modal is-wide"
+            role="dialog"
+            aria-label="Khảo sát thời gian rảnh"
+            onClick={(e) => e.stopPropagation()}
+            onPointerUp={() => setDragPaint((d) => ({ ...d, active: false }))}
+            onPointerLeave={() => setDragPaint((d) => ({ ...d, active: false }))}
+          >
+            <div className="pm-modal-head">
+              <h2>Tìm giờ họp chung</h2>
+              <button type="button" onClick={() => setPollModalOpen(false)} aria-label="Đóng">
+                <MaterialIcon name="close" size={18} />
               </button>
             </div>
 
-            {createTab === "details" && (
-              <form onSubmit={onSubmitCreate} className="space-y-4 text-xs">
-                <label className="block space-y-1.5 font-semibold">
-                  <span>Tiêu đề sự kiện</span>
-                  <input required placeholder="Vd: Họp rà soát tiến độ tuần 5" value={evTitle} onChange={(e) => setEvTitle(e.target.value)} className="ros-input" />
-                </label>
-
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-semibold">Thời gian</span>
-                    <button
-                      type="button"
-                      className="text-[11.5px] font-semibold text-[var(--action-primary)] bg-transparent border-0 cursor-pointer underline"
-                      onClick={() => setCreateTab("find_time")}
-                    >
-                      Tìm giờ phù hợp với thành viên →
-                    </button>
-                  </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <label className="block space-y-1 font-medium">
-                      <span className="text-[var(--text-secondary)]">Bắt đầu</span>
-                      <input required type="datetime-local" value={evStart} onChange={(e) => setEvStart(e.target.value)} className="ros-input font-technical" />
-                    </label>
-                    <label className="block space-y-1 font-medium">
-                      <span className="text-[var(--text-secondary)]">Kết thúc</span>
-                      <input required type="datetime-local" value={evEnd} onChange={(e) => setEvEnd(e.target.value)} className="ros-input font-technical" />
-                    </label>
-                  </div>
-                </div>
-
-                <label className="block space-y-1.5 font-semibold">
-                  <span>Link họp trực tuyến (tùy chọn)</span>
-                  <input type="url" placeholder="https://meet.google.com/..." value={evUrl} onChange={(e) => setEvUrl(e.target.value)} className="ros-input" />
-                </label>
-
-                <div className="flex justify-end gap-2 pt-2 border-t border-[var(--border-subtle)]">
-                  <button type="button" className="ros-btn-ghost" onClick={() => setCreateOpen(false)}>
-                    Hủy
-                  </button>
-                  <button type="submit" disabled={createEventMut.isPending} className="ros-btn-primary">
-                    {createEventMut.isPending ? "Đang lưu..." : "Lưu sự kiện"}
-                  </button>
-                </div>
-              </form>
-            )}
-
-            {createTab === "find_time" && (
-              <div
-                className="space-y-4 text-xs"
-                onPointerUp={() => setDragPaint((d) => ({ ...d, active: false }))}
-                onPointerLeave={() => setDragPaint((d) => ({ ...d, active: false }))}
-              >
+            <div className="space-y-4 text-xs">
                 {/* Unified Poll Header: Poll Selector + Response Count + + Tạo khảo sát */}
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="space-y-0.5">
