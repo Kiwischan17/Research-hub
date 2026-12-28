@@ -55,7 +55,9 @@ export function TasksPage() {
   const projects = useQuery({ queryKey: ["projects", "all"], queryFn: () => researchApi.listProjects(), retry: false });
 
   const [projectId, setProjectId] = useState("");
-  const [primaryTab, setPrimaryTab] = useState<M03PrimaryTab>("tasks");
+  const [primaryTab, setPrimaryTab] = useState<M03PrimaryTab>(() =>
+    new URLSearchParams(window.location.search).get("tab") === "progress" ? "progress" : "tasks"
+  );
   const [view, setView] = useState<M03TaskView>("table");
   const [contextMode, setContextMode] = useState<ContextMode>("project");
   const [inlineTitle, setInlineTitle] = useState("");
@@ -281,6 +283,13 @@ export function TasksPage() {
     } else {
       setContextMode("project");
     }
+    if (
+      new URLSearchParams(window.location.search).get("tab") !== "tasks" &&
+      responsibility.canSupervise &&
+      !responsibility.hasResearchWork
+    ) {
+      setPrimaryTab("progress");
+    }
   }, [activeProject?.id, responsibility.canCoordinate, responsibility.canSupervise, responsibility.hasResearchWork]);
 
   function handleScopeChange(next: ContextMode) {
@@ -348,7 +357,7 @@ export function TasksPage() {
           </h1>
         </div>
 
-        {!responsibility.isReadOnly && (
+        {responsibility.hasResearchWork && (
           <button
             type="button"
             onClick={() => setDrawer("task")}

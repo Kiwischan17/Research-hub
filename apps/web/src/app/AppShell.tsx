@@ -16,18 +16,17 @@ import { MaterialIcon, MaterialIconName } from "../shared/ui/MaterialIcon";
 
 const GLOBAL_NAV: { to: string; match: string[]; label: string; shortcut: string; icon: MaterialIconName }[] = [
   { to: "/", match: ["/"], label: "Trang cá nhân", shortcut: "1", icon: "home" },
-  { to: "/projects", match: ["/projects", "/workspace", "/tasks", "/observatory"], label: "Nhóm & Đề tài", shortcut: "2", icon: "folder" },
+  { to: "/projects", match: ["/projects", "/workspace", "/tasks"], label: "Nhóm & Đề tài", shortcut: "2", icon: "folder" },
   { to: "/library", match: ["/library"], label: "Thư viện cá nhân", shortcut: "3", icon: "library" },
   { to: "/calendar", match: ["/calendar"], label: "Lịch", shortcut: "4", icon: "calendar" },
   { to: "/notifications", match: ["/notifications"], label: "Hộp thư", shortcut: "5", icon: "notifications" },
 ];
 
-const PROJECT_DOCK: { to: string; label: string; icon: MaterialIconName; preserveProject?: boolean }[] = [
+const PROJECT_DOCK: { to: string; label: string; supervisorLabel?: string; icon: MaterialIconName; preserveProject?: boolean }[] = [
   { to: "/projects", label: "Nhóm & Đề tài", icon: "folder", preserveProject: false },
-  { to: "/workspace", label: "Không gian & Tài nguyên", icon: "workspace", preserveProject: true },
-  { to: "/tasks", label: "Công việc & Tiến độ", icon: "tasks", preserveProject: true },
+  { to: "/workspace", label: "Không gian & Tài nguyên", supervisorLabel: "Tổng quan & Hướng dẫn", icon: "workspace", preserveProject: true },
+  { to: "/tasks", label: "Công việc & Tiến độ", supervisorLabel: "Tiến độ & Cột mốc", icon: "tasks", preserveProject: true },
   { to: "/library", label: "Thư viện đề tài", icon: "library", preserveProject: true },
-  { to: "/observatory", label: "Phản biện & Hướng dẫn", icon: "info", preserveProject: true },
 ];
 
 const ENTITY_ROUTE: Record<string,string> = {paper:"/library",library_entry:"/library",resource:"/workspace",issue:"/workspace",task:"/tasks",event:"/calendar"};
@@ -139,16 +138,10 @@ export function AppShell() {
   }, [urlProjectId]);
   const activeProjectId = urlProjectId || rememberedProjectId;
   const activeProjectForDock = (projects.data ?? []).find((p) => p.id === activeProjectId) ?? null;
-  const visibleProjectDock = PROJECT_DOCK.filter((d) => {
-    if (d.to === "/observatory") {
-      return activeProjectForDock?.my_role === "supervisor";
-    }
-    return true;
-  });
+  const isSupervisorDock = activeProjectForDock?.my_role === "supervisor";
   const inProjectWorkspace =
     location.pathname === "/workspace" ||
     location.pathname === "/tasks" ||
-    location.pathname === "/observatory" ||
     (location.pathname === "/library" && Boolean(urlProjectId));
   return <div className="mp-app-shell">
     <a className="ros-skip-link" href="#researchos-content">Đến nội dung chính</a>
@@ -305,13 +298,15 @@ export function AppShell() {
               {activeProjectForDock.title}
             </span>
           )}
-          {visibleProjectDock.map((d) => {
-            const href = d.preserveProject && activeProjectId ? `${d.to}?project=${encodeURIComponent(activeProjectId)}` : d.to;
+          {PROJECT_DOCK.map((d) => {
+            const tabSuffix = isSupervisorDock && d.to === "/tasks" ? "&tab=progress" : "";
+            const href = d.preserveProject && activeProjectId ? `${d.to}?project=${encodeURIComponent(activeProjectId)}${tabSuffix}` : d.to;
+            const label = isSupervisorDock && d.supervisorLabel ? d.supervisorLabel : d.label;
             const active = location.pathname === d.to;
             return (
               <Link key={d.to} to={href} className="ros-dock-link" data-active={active} aria-current={active ? "page" : undefined}>
                 <MaterialIcon name={d.icon} size={15} />
-                <span>{d.label}</span>
+                <span>{label}</span>
               </Link>
             );
           })}

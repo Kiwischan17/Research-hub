@@ -1,7 +1,12 @@
 import { ChangeEvent, FormEvent, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ResourceItem, researchApi } from "../../shared/api/client";
+import {
+  ResearchIssueItem,
+  ResourceItem,
+  ReviewRequestItem,
+  researchApi,
+} from "../../shared/api/client";
 import { SlideDrawer, StatusPill } from "../../shared/ui/EditorialPrimitives";
 import { MaterialIcon } from "../../shared/ui/MaterialIcon";
 
@@ -27,8 +32,22 @@ const DESK_SPOTS: Array<{ x: string; y: string }> = [
   { x: "62.5%", y: "51.5%" },
 ];
 
-type RoomView = "studio" | "files" | "issues" | "supervisor";
+type RoomView = "overview" | "guidance" | "studio" | "files" | "issues";
 type InspTab = "inspector" | "output" | "thread";
+
+function formatShortDate(iso?: string | null): string {
+  if (!iso) return "—";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "—";
+  return `${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")}`;
+}
+
+function formatShortTime(iso?: string | null): string {
+  if (!iso) return "—";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "—";
+  return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+}
 
 export function WorkspacePage() {
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
@@ -54,6 +73,12 @@ export function WorkspacePage() {
   const [issueTitle, setIssueTitle] = useState("");
   const [issueQuestion, setIssueQuestion] = useState("");
 
+  const [selectedIssue, setSelectedIssue] = useState<ResearchIssueItem | null>(null);
+  const [selectedReview, setSelectedReview] = useState<ReviewRequestItem | null>(null);
+  const [reviewNote, setReviewNote] = useState("");
+  const [guidanceComment, setGuidanceComment] = useState("");
+  const [guidanceNotice, setGuidanceNotice] = useState<string | null>(null);
+
   useEffect(() => {
     if (!projectId && projects.data && projects.data.length > 0) {
       const requested = new URLSearchParams(window.location.search).get("project");
@@ -66,10 +91,16 @@ export function WorkspacePage() {
   const canAuthorInProject = activeProject?.my_role === "lead" || activeProject?.my_role === "member";
 
   useEffect(() => {
-    if (activeProject && !isSupervisorInProject && room === "supervisor") {
+    if (!activeProject) return;
+    setSelectedIssue(null);
+    setSelectedReview(null);
+    setGuidanceNotice(null);
+    if (activeProject.my_role === "supervisor") {
+      setRoom("overview");
+    } else {
       setRoom("studio");
     }
-  }, [activeProject?.id, isSupervisorInProject, room]);
+  }, [activeProject?.id, activeProject?.my_role]);
 
   const members = useQuery({
     queryKey: ["project-members", projectId],
@@ -113,10 +144,45 @@ export function WorkspacePage() {
     retry: false,
   });
 
-  const supervisorView = useQuery({
-    queryKey: ["supervisor-view", projectId],
-    queryFn: () => researchApi.getSupervisorView(projectId),
-    enabled: Boolean(projectId && room === "supervisor"),
+  const workspaces = useQuery({
+    queryKey: ["workspaces"],
+    queryFn: () => researchApi.listWorkspaces(),
+    enabled: Boolean(projectId),
+    retry: false,
+  });
+
+  const milestones = useQuery({
+    queryKey: ["milestones", projectId],
+    queryFn: () => researchApi.listMilestones(projectId),
+    enabled: Boolean(projectId && isSupervisorInProject),
+    retry: false,
+  });
+
+  const events = useQuery({
+    queryKey: ["events", projectId],
+    queryFn: () => researchApi.listEvents(projectId),
+    enabled: Boolean(projectId && isSupervisorInProject),
+    retry: false,
+  });
+
+  const reviews = useQuery({
+    queryKey: ["reviews", projectId],
+    queryFn: () => researchApi.listReviews(projectId),
+    enabled: Boolean(projectId && (isSupervisorInProject || room === "guidance")),
+    retry: false,
+  });
+
+  const decisions = useQuery({
+    queryKey: ["decisions", projectId],
+    queryFn: () => researchApi.listDecisions(projectId),
+    enabled: Boolean(projectId && room === "guidance"),
+    retry: false,
+  });
+
+  const issueComments = useQuery({
+    queryKey: ["comments", projectId, "issue", selectedIssue?.id],
+    queryFn: () => researchApi.listComments(projectId, "issue", selectedIssue!.id),
+    enabled: Boolean(projectId && selectedIssue),
     retry: false,
   });
 
@@ -143,6 +209,30 @@ export function WorkspacePage() {
     onSuccess: () => {
       setCommentBody("");
       queryClient.invalidateQueries({ queryKey: ["comments", projectId, selectedResource?.id] });
+    },
+  });
+
+  const updateReviewMut = useMutation({
+    mutationFn: (payload: { status: ReviewRequestItem["status"]; conclusion?: string }) =>
+      researchApi.updateReview(projectId, selectedReview!.id, payload),
+    onSuccess: (updated) => {
+      setSelectedReview(updated);
+      setReviewNote("");
+      setGuidanceNotice("Đã cập nhật kết quả phản biện.");
+      queryClient.invalidateQueries({ queryKey: ["reviews", projectId] });
+      queryClient.invalidateQueries({ queryKey: ["supervisor-view", projectId] });
+    },
+  });
+
+  const addIssueCommentMut = useMutation({
+    mutationFn: () =>
+      researchApi.createComment(projectId, "issue", selectedIssue!.id, {
+        body: guidanceComment.trim(),
+      }),
+    onSuccess: () => {
+      setGuidanceComment("");
+      setGuidanceNotice("Đã gửi phản hồi hướng dẫn.");
+      queryClient.invalidateQueries({ queryKey: ["comments", projectId, "issue", selectedIssue?.id] });
     },
   });
 
@@ -206,6 +296,13 @@ export function WorkspacePage() {
 
   const outputResources = authorizedResources.filter((r) => r.kind === "result" || r.is_pinned);
   const issueList = issues.data ?? [];
+  const reviewList = reviews.data ?? [];
+  const pendingReviews = reviewList.filter((r) => r.status === "pending" || r.status === "in_review");
+  const waitingIssues = issueList.filter((i) => i.status === "waiting_supervisor");
+  const pendingFeedbackCount = pendingReviews.length + waitingIssues.length;
+  const activeWorkspace = (workspaces.data ?? []).find((w) => w.id === activeProject?.workspace_id) ?? null;
+  const upcomingMilestones = (milestones.data ?? []).slice(0, 4);
+  const upcomingMeetings = (events.data ?? []).slice(0, 4);
   const currentResource = selectedResource ?? authorizedResources[0] ?? null;
   const currentVersion = versions.data?.find((v) => v.id === currentResource?.current_version_id) ?? versions.data?.[0];
 
@@ -213,7 +310,7 @@ export function WorkspacePage() {
 
   return (
     <div className="m02-shell" data-panel-open={panelOpen}>
-      {/* Left Studio Sidebar (no duplicate member list; members live at their desks) */}
+      {/* Left Sidebar adapted to user responsibility */}
       <aside className="m02-sidebar" aria-label="Điều hướng không gian tài nguyên" data-mobile-expanded={mobileNavOpen}>
         <button type="button" className="ros-mobile-nav-toggle" aria-expanded={mobileNavOpen} onClick={() => setMobileNavOpen((value) => !value)}><span>Chọn đề tài và khu vực</span><span aria-hidden="true">{mobileNavOpen ? "−" : "+"}</span></button>
         <div className="m02-side-group">
@@ -241,55 +338,294 @@ export function WorkspacePage() {
           </div>
         </div>
 
-        <div className="m02-side-group">
-          <div className="m02-side-label">Không gian</div>
-          {(
-            [
-              { id: "studio", label: "Research Studio", sub: `${memberList.length} thành viên`, dot: "#2A28AD" },
-              { id: "files", label: "Tệp & Thư mục", sub: `${authorizedResources.length} tài nguyên`, dot: "#5DEA90" },
-              { id: "issues", label: "Vấn đề phản biện", sub: `${issueList.length} luồng thảo luận`, dot: "#E23D8B" },
-              ...(isSupervisorInProject
-                ? [{ id: "supervisor" as const, label: "Góc nhìn GVHD", sub: "Nội dung đã chia sẻ", dot: "#45214D" }]
-                : []),
-            ] as const
-          ).map((item) => (
+        {isSupervisorInProject ? (
+          <nav className="m02-side-group" aria-label="Không gian giảng viên hướng dẫn">
+            {(
+              [
+                { id: "overview", label: "Tổng quan", icon: "home" },
+                { id: "guidance", label: "Hướng dẫn & phản biện", icon: "info", count: pendingFeedbackCount },
+                { id: "files", label: "Tài nguyên", icon: "folder" },
+              ] as const
+            ).map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                className="m02-sup-nav-btn"
+                aria-pressed={room === item.id}
+                data-active={room === item.id}
+                onClick={() => setRoom(item.id)}
+              >
+                <MaterialIcon name={item.icon} size={16} />
+                <span className="flex-1 truncate">{item.label}</span>
+                {"count" in item && typeof item.count === "number" && item.count > 0 && (
+                  <span className="m02-sup-nav-badge">{item.count}</span>
+                )}
+              </button>
+            ))}
+
             <button
-              key={item.id}
               type="button"
-              className="m02-room-btn"
-              aria-pressed={room === item.id} data-active={room === item.id}
-              onClick={() => setRoom(item.id)}
+              className="m02-sup-nav-btn"
+              onClick={() => navigate(projectId ? `/tasks?project=${projectId}&tab=progress` : "/tasks")}
             >
-              <span className="m02-room-dot" style={{ background: item.dot }} />
-              <span className="min-w-0">
-                <strong className="block text-[13px] font-semibold truncate">{item.label}</strong>
-                <small className="block text-[11px] text-[var(--text-secondary)] truncate">{item.sub}</small>
-              </span>
+              <MaterialIcon name="tasks" size={16} />
+              <span className="flex-1 truncate">Tiến độ</span>
             </button>
-          ))}
-        </div>
+            <button
+              type="button"
+              className="m02-sup-nav-btn"
+              onClick={() => navigate(projectId ? `/library?project=${projectId}` : "/library")}
+            >
+              <MaterialIcon name="library" size={16} />
+              <span className="flex-1 truncate">Thư viện</span>
+            </button>
+            <button
+              type="button"
+              className="m02-sup-nav-btn"
+              onClick={() => navigate(projectId ? `/calendar?project=${projectId}` : "/calendar")}
+            >
+              <MaterialIcon name="calendar" size={16} />
+              <span className="flex-1 truncate">Lịch họp</span>
+            </button>
+
+            <div className="pt-2 mt-1 border-t border-[var(--border-subtle)]">
+              <button
+                type="button"
+                className="m02-sup-nav-btn"
+                aria-pressed={room === "studio"}
+                data-active={room === "studio"}
+                onClick={() => setRoom("studio")}
+              >
+                <MaterialIcon name="workspace" size={16} />
+                <span className="flex-1 truncate">Research Studio</span>
+              </button>
+            </div>
+          </nav>
+        ) : (
+          <div className="m02-side-group">
+            <div className="m02-side-label">Không gian</div>
+            {(
+              [
+                { id: "studio", label: "Research Studio", sub: `${memberList.length} thành viên`, dot: "#2A28AD" },
+                { id: "files", label: "Tệp & Thư mục", sub: `${authorizedResources.length} tài nguyên`, dot: "#5DEA90" },
+                { id: "issues", label: "Vấn đề phản biện", sub: `${issueList.length} luồng thảo luận`, dot: "#E23D8B" },
+              ] as const
+            ).map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                className="m02-room-btn"
+                aria-pressed={room === item.id}
+                data-active={room === item.id}
+                onClick={() => setRoom(item.id)}
+              >
+                <span className="m02-room-dot" style={{ background: item.dot }} />
+                <span className="min-w-0">
+                  <strong className="block text-[13px] font-semibold truncate">{item.label}</strong>
+                  <small className="block text-[11px] text-[var(--text-secondary)] truncate">{item.sub}</small>
+                </span>
+              </button>
+            ))}
+          </div>
+        )}
       </aside>
 
       {/* Center Stage */}
       <section className="m02-stage" aria-label="Không gian nghiên cứu M02">
-        <header className="m02-stage-head">
-          <div className="min-w-0">
-            <h1 className="font-display text-xl sm:text-2xl font-bold m-0 text-[var(--text-primary)] truncate">
-              {activeProject ? activeProject.title : "Research Studio"}
-            </h1>
-          </div>
-
-          {canAuthorInProject && (
-            <div className="flex items-center gap-2">
-              <button type="button" className="pm-invite-ghost" onClick={() => setDrawer("issue")}>
-                + Nêu vấn đề
-              </button>
-              <button type="button" className="pm-invite-btn" onClick={() => setDrawer("resource")}>
-                + Thêm tài nguyên
-              </button>
+        {room !== "overview" && (
+          <header className="m02-stage-head">
+            <div className="min-w-0">
+              <h1 className="font-display text-xl sm:text-2xl font-bold m-0 text-[var(--text-primary)] truncate">
+                {activeProject ? activeProject.title : "Research Studio"}
+              </h1>
             </div>
-          )}
-        </header>
+
+            {canAuthorInProject && (
+              <div className="flex items-center gap-2">
+                <button type="button" className="pm-invite-ghost" onClick={() => setDrawer("issue")}>
+                  + Nêu vấn đề
+                </button>
+                <button type="button" className="pm-invite-btn" onClick={() => setDrawer("resource")}>
+                  + Thêm tài nguyên
+                </button>
+              </div>
+            )}
+          </header>
+        )}
+
+        {room === "overview" && isSupervisorInProject && (
+          <div className="m02-stage-scroll">
+            <div className="m02-sup-overview">
+              <header className="m02-sup-header">
+                <div className="m02-sup-crumb">
+                  {activeWorkspace?.name || "Nhóm nghiên cứu"} / Đề tài
+                </div>
+                <h1 className="m02-sup-title">{activeProject?.title ?? "Đề tài nghiên cứu"}</h1>
+                <p className="m02-sup-role">Giảng viên hướng dẫn</p>
+              </header>
+
+              <section className="m02-sup-section" aria-label="Cần phản hồi">
+                <div className="m02-sup-section-head">
+                  <h2>Cần phản hồi</h2>
+                  <button type="button" className="m02-sup-link" onClick={() => setRoom("guidance")}>
+                    Xem tất cả
+                  </button>
+                </div>
+                {pendingFeedbackCount === 0 ? (
+                  <p className="m02-sup-empty">Không có yêu cầu phản biện hay câu hỏi chờ góp ý.</p>
+                ) : (
+                  <div className="m02-sup-list">
+                    {pendingReviews.map((rev) => (
+                      <button
+                        key={rev.id}
+                        type="button"
+                        className="m02-sup-row"
+                        onClick={() => {
+                          setSelectedIssue(null);
+                          setSelectedReview(rev);
+                          setRoom("guidance");
+                        }}
+                      >
+                        <span className="m02-sup-row-icon" data-tone="butter">
+                          <MaterialIcon name="tasks" size={16} />
+                        </span>
+                        <span className="m02-sup-row-body">
+                          <strong>{rev.title}</strong>
+                          <small>Yêu cầu phản biện · {formatShortDate(rev.created_at)}</small>
+                        </span>
+                        <span className="m02-sup-row-trail" aria-hidden="true">›</span>
+                      </button>
+                    ))}
+                    {waitingIssues.map((iss) => (
+                      <button
+                        key={iss.id}
+                        type="button"
+                        className="m02-sup-row"
+                        onClick={() => {
+                          setSelectedReview(null);
+                          setSelectedIssue(iss);
+                          setRoom("guidance");
+                        }}
+                      >
+                        <span className="m02-sup-row-icon" data-tone="lavender">
+                          <MaterialIcon name="info" size={16} />
+                        </span>
+                        <span className="m02-sup-row-body">
+                          <strong>{iss.title}</strong>
+                          <small>{iss.code} · Vấn đề chờ hướng dẫn</small>
+                        </span>
+                        <span className="m02-sup-row-trail" aria-hidden="true">›</span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </section>
+
+              <section className="m02-sup-section" aria-label="Kết quả mới được chia sẻ">
+                <div className="m02-sup-section-head">
+                  <h2>Kết quả mới được chia sẻ</h2>
+                </div>
+                {authorizedResources.length === 0 ? (
+                  <p className="m02-sup-empty">Chưa có tài nguyên nào được chia sẻ với GVHD.</p>
+                ) : (
+                  <div className="m02-sup-list">
+                    {authorizedResources.slice(0, 5).map((res) => (
+                      <button
+                        key={res.id}
+                        type="button"
+                        className="m02-sup-row"
+                        onClick={() => {
+                          setSelectedResource(res);
+                          setPanelOpen(true);
+                          setInspTab("inspector");
+                        }}
+                      >
+                        <span className="m02-sup-row-icon" data-tone="sage">
+                          <MaterialIcon name="folder" size={16} />
+                        </span>
+                        <span className="m02-sup-row-body">
+                          <strong>{res.title}</strong>
+                          <small>
+                            {res.resource_type} · {SCOPE_LABELS[res.share_scope]}
+                          </small>
+                        </span>
+                        <span className="m02-sup-row-trail" aria-hidden="true">›</span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </section>
+
+              <section className="m02-sup-section" aria-label="Cột mốc sắp tới">
+                <div className="m02-sup-section-head">
+                  <h2>Cột mốc sắp tới</h2>
+                  <button
+                    type="button"
+                    className="m02-sup-link"
+                    onClick={() => navigate(projectId ? `/tasks?project=${projectId}&tab=progress` : "/tasks")}
+                  >
+                    Xem tiến độ
+                  </button>
+                </div>
+                {upcomingMilestones.length === 0 ? (
+                  <p className="m02-sup-empty">Chưa có cột mốc nào được thiết lập.</p>
+                ) : (
+                  <div className="m02-sup-list">
+                    {upcomingMilestones.map((ms) => (
+                      <button
+                        key={ms.id}
+                        type="button"
+                        className="m02-sup-row"
+                        onClick={() => navigate(projectId ? `/tasks?project=${projectId}&tab=progress` : "/tasks")}
+                      >
+                        <MaterialIcon name="tasks" size={15} />
+                        <span className="m02-sup-row-body">
+                          <strong>{ms.title}</strong>
+                        </span>
+                        <span className="m02-sup-row-date">{formatShortDate(ms.due_at)}</span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </section>
+
+              <section className="m02-sup-section" aria-label="Lịch hướng dẫn">
+                <div className="m02-sup-section-head">
+                  <h2>Lịch hướng dẫn</h2>
+                  <button
+                    type="button"
+                    className="m02-sup-link"
+                    onClick={() => navigate(projectId ? `/calendar?project=${projectId}` : "/calendar")}
+                  >
+                    Mở lịch
+                  </button>
+                </div>
+                {upcomingMeetings.length === 0 ? (
+                  <p className="m02-sup-empty">Chưa có lịch họp hướng dẫn sắp tới.</p>
+                ) : (
+                  <div className="m02-sup-list">
+                    {upcomingMeetings.map((ev) => (
+                      <button
+                        key={ev.id}
+                        type="button"
+                        className="m02-sup-row"
+                        onClick={() => navigate(projectId ? `/calendar?project=${projectId}` : "/calendar")}
+                      >
+                        <MaterialIcon name="calendar" size={15} />
+                        <span className="m02-sup-row-body">
+                          <strong>{ev.title}</strong>
+                        </span>
+                        <span className="m02-sup-row-date">
+                          {formatShortTime(ev.start_at)} · {formatShortDate(ev.start_at)}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </section>
+            </div>
+          </div>
+        )}
 
         {room === "studio" && (
           <div className="m02-office-canvas">
@@ -479,34 +815,197 @@ export function WorkspacePage() {
           </div>
         )}
 
-        {room === "supervisor" && (
-          <div className="m02-stage-scroll space-y-5">
-            <div className="m02-insp-box">
-              <strong className="text-sm">Tài nguyên đã chia sẻ với GVHD</strong>
-              {(supervisorView.data?.shared_resources ?? []).length === 0 ? (
-                <p className="text-xs text-[var(--text-secondary)] m-0">Chưa có tài nguyên nào ở phạm vi shared_with_supervisor.</p>
-              ) : (
-                supervisorView.data?.shared_resources.map((r) => (
-                  <div key={r.id} className="m02-res-row">
-                    <span>{r.title}</span>
-                    <span className="m02-scope-pill">{r.resource_type}</span>
+        {room === "guidance" && (
+          <div className="m02-stage-scroll">
+            <div className="m02-guidance-grid">
+              <div className="m02-guidance-list">
+                <div className="m02-guidance-group-title">Yêu cầu phản biện ({reviewList.length})</div>
+                {reviewList.length === 0 ? (
+                  <p className="m02-sup-empty">Chưa có yêu cầu phản biện nào.</p>
+                ) : (
+                  reviewList.map((rev) => (
+                    <button
+                      key={rev.id}
+                      type="button"
+                      className="m02-guidance-item"
+                      data-active={selectedReview?.id === rev.id}
+                      onClick={() => {
+                        setSelectedIssue(null);
+                        setSelectedReview(rev);
+                        setGuidanceNotice(null);
+                      }}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <strong className="text-[13px] truncate">{rev.title}</strong>
+                        <StatusPill value={rev.status} />
+                      </div>
+                      <small className="text-[11.5px] text-[var(--text-secondary)]">
+                        Yêu cầu phản biện · {formatShortDate(rev.created_at)}
+                      </small>
+                    </button>
+                  ))
+                )}
+
+                <div className="m02-guidance-group-title pt-3">Vấn đề cần hướng dẫn ({issueList.length})</div>
+                {issueList.length === 0 ? (
+                  <p className="m02-sup-empty">Chưa có vấn đề nào cần trao đổi.</p>
+                ) : (
+                  issueList.map((iss) => (
+                    <button
+                      key={iss.id}
+                      type="button"
+                      className="m02-guidance-item"
+                      data-active={selectedIssue?.id === iss.id}
+                      onClick={() => {
+                        setSelectedReview(null);
+                        setSelectedIssue(iss);
+                        setGuidanceNotice(null);
+                      }}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <strong className="text-[13px] truncate">
+                          {iss.code} · {iss.title}
+                        </strong>
+                        <StatusPill value={iss.status} />
+                      </div>
+                      <small className="text-[11.5px] text-[var(--text-secondary)] truncate">
+                        {iss.research_question || "Chưa có câu hỏi cụ thể"}
+                      </small>
+                    </button>
+                  ))
+                )}
+              </div>
+
+              <div className="m02-guidance-detail">
+                {guidanceNotice && (
+                  <div className="m01-profile-feedback mb-3" role="status">
+                    <MaterialIcon name="check" size={14} />
+                    <span>{guidanceNotice}</span>
                   </div>
-                ))
-              )}
-            </div>
-            <div className="m02-insp-box">
-              <strong className="text-sm">Vấn đề đang chờ GVHD góp ý</strong>
-              {(supervisorView.data?.waiting_issues ?? []).length === 0 ? (
-                <p className="text-xs text-[var(--text-secondary)] m-0">Không có vấn đề chờ duyệt.</p>
-              ) : (
-                supervisorView.data?.waiting_issues.map((i) => (
-                  <div key={i.id} className="m02-res-row">
-                    <span>
-                      <strong>{i.code}</strong> · {i.title}
-                    </span>
+                )}
+
+                {selectedReview ? (
+                  <div className="space-y-4">
+                    <div className="space-y-1 pb-3 border-b border-[var(--border-subtle)]">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-medium text-[var(--text-secondary)]">Yêu cầu phản biện</span>
+                        <StatusPill value={selectedReview.status} />
+                      </div>
+                      <h2 className="text-lg font-semibold m-0">{selectedReview.title}</h2>
+                      <p className="text-xs text-[var(--text-secondary)] m-0">
+                        Ngày gửi: {formatShortDate(selectedReview.created_at)}
+                      </p>
+                    </div>
+
+                    {selectedReview.conclusion && (
+                      <div className="p-3 rounded-md bg-[var(--surface-panel)] border border-[var(--border-subtle)] text-xs">
+                        <strong>Kết luận trước đó:</strong> {selectedReview.conclusion}
+                      </div>
+                    )}
+
+                    {isSupervisorInProject && (
+                      <div className="space-y-3">
+                        <label className="pm-field">
+                          <span>Nhận xét / Kết luận phản biện</span>
+                          <textarea
+                            rows={3}
+                            value={reviewNote}
+                            onChange={(e) => setReviewNote(e.target.value)}
+                            placeholder="Ghi rõ điểm đạt, điểm cần hiệu chỉnh hoặc tiêu chí nghiệm thu..."
+                          />
+                        </label>
+                        <div className="flex flex-wrap gap-2">
+                          <button
+                            type="button"
+                            className="ros-btn-primary"
+                            disabled={updateReviewMut.isPending}
+                            onClick={() =>
+                              updateReviewMut.mutate({
+                                status: "approved",
+                                conclusion: reviewNote.trim() || "Đạt yêu cầu, tiếp tục triển khai.",
+                              })
+                            }
+                          >
+                            Phê duyệt
+                          </button>
+                          <button
+                            type="button"
+                            className="ros-btn-ghost"
+                            disabled={updateReviewMut.isPending}
+                            onClick={() =>
+                              updateReviewMut.mutate({
+                                status: "changes_requested",
+                                conclusion: reviewNote.trim() || "Cần chỉnh sửa và bổ sung minh chứng.",
+                              })
+                            }
+                          >
+                            Yêu cầu chỉnh sửa
+                          </button>
+                        </div>
+                      </div>
+                    )}
+
+                    {(decisions.data ?? []).length > 0 && (
+                      <div className="pt-3 border-t border-[var(--border-subtle)] space-y-2">
+                        <div className="text-xs font-semibold text-[var(--text-secondary)]">Quyết định nghiên cứu liên quan</div>
+                        {(decisions.data ?? []).slice(0, 4).map((d) => (
+                          <div key={d.id} className="text-xs py-1.5 border-b border-[var(--border-subtle)]">
+                            <strong>{d.title}</strong> — {d.decision}
+                          </div>
+                        ))}
+                      </div>
+                    )}
                   </div>
-                ))
-              )}
+                ) : selectedIssue ? (
+                  <div className="space-y-4">
+                    <div className="space-y-1 pb-3 border-b border-[var(--border-subtle)]">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-medium text-[var(--action-primary)]">{selectedIssue.code}</span>
+                        <StatusPill value={selectedIssue.status} />
+                      </div>
+                      <h2 className="text-lg font-semibold m-0">{selectedIssue.title}</h2>
+                      {selectedIssue.research_question && (
+                        <p className="text-xs text-[var(--text-secondary)] m-0 pt-1">{selectedIssue.research_question}</p>
+                      )}
+                    </div>
+
+                    <div className="space-y-2.5">
+                      <div className="text-xs font-semibold text-[var(--text-secondary)]">Trao đổi hướng dẫn</div>
+                      {(issueComments.data ?? []).length === 0 ? (
+                        <p className="m02-sup-empty">Chưa có phản hồi nào trong luồng này.</p>
+                      ) : (
+                        (issueComments.data ?? []).map((c) => (
+                          <div key={c.id} className="m02-thread-item">
+                            <strong>{c.author_name}</strong>
+                            <p>{c.body}</p>
+                          </div>
+                        ))
+                      )}
+                    </div>
+
+                    <form
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        if (guidanceComment.trim()) addIssueCommentMut.mutate();
+                      }}
+                      className="space-y-2 pt-2 border-t border-[var(--border-subtle)]"
+                    >
+                      <textarea
+                        rows={3}
+                        placeholder="Nhập phản hồi hoặc gợi ý hướng xử lý cho nhóm..."
+                        value={guidanceComment}
+                        onChange={(e) => setGuidanceComment(e.target.value)}
+                        className="m01-notes-textarea"
+                      />
+                      <button type="submit" disabled={addIssueCommentMut.isPending} className="ros-btn-primary">
+                        {addIssueCommentMut.isPending ? "Đang gửi…" : "Gửi phản hồi"}
+                      </button>
+                    </form>
+                  </div>
+                ) : (
+                  <p className="m02-sup-empty">Chọn một yêu cầu phản biện hoặc vấn đề ở danh sách bên trái để xem chi tiết và phản hồi.</p>
+                )}
+              </div>
             </div>
           </div>
         )}
