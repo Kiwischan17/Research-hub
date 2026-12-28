@@ -1210,6 +1210,20 @@
 .m04-create-modal { width: min(94vw, 520px); max-width: none; transition: width .16s ease; }
 .m04-create-modal.is-wide { width: min(94vw, 760px); }
 
+/* When2meet-inspired Unified Poll Time Grid */
+.m04-w2m-grid { display: grid; grid-template-columns: 52px repeat(5, minmax(0, 1fr)); gap: 6px; align-items: center; }
+.m04-w2m-head { text-align: center; font-size: 11.5px; font-weight: 600; color: var(--text-secondary); padding-bottom: 2px; }
+.m04-w2m-hour { font-family: var(--font-technical); font-size: 11px; color: var(--text-secondary); text-align: right; padding-right: 6px; }
+.m04-w2m-cell { height: 34px; border-radius: 7px; border: 1px solid var(--border-subtle); background: var(--card-bg); color: var(--text-primary); font-size: 11.5px; font-weight: 600; display: grid; place-items: center; cursor: pointer; transition: background .1s, border-color .1s; }
+.m04-w2m-cell:hover { border-color: var(--action-primary); }
+.m04-w2m-cell[data-picked="true"] { background: #5DEA90; border-color: #34D399; color: #151525; }
+.m04-w2m-cell[data-busy="true"]:not([data-picked="true"]) { background: repeating-linear-gradient(135deg, var(--surface-panel), var(--surface-panel) 5px, var(--review-fill) 5px, var(--review-fill) 10px); color: var(--review-text); font-size: 10px; }
+.m04-w2m-cell.is-heatmap[data-level="0"] { background: var(--surface-panel); color: var(--text-secondary); }
+.m04-w2m-cell.is-heatmap[data-level="1"] { background: #D1FAE5; border-color: #A7F3D0; color: #065F46; }
+.m04-w2m-cell.is-heatmap[data-level="2"] { background: #6EE7B7; border-color: #34D399; color: #064E3B; }
+.m04-w2m-cell.is-heatmap[data-level="3"] { background: #15803D; border-color: #166534; color: #FFFFFF; }
+.m04-w2m-cell.is-heatmap[data-selected="true"] { box-shadow: 0 0 0 2px var(--action-primary); }
+
 @media (max-width: 1180px) {
   .m04-workspace, .m04-workspace.has-panel { grid-template-columns: 1fr; }
   .m04-left-rail { grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
