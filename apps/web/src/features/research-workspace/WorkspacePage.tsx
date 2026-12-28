@@ -18,6 +18,15 @@ const ROLE_COLORS = [
   { bg: "var(--paper-fill)", fg: "var(--paper-text)", suit: "#45214D" },
 ];
 
+const DESK_SPOTS: Array<{ x: string; y: string }> = [
+  { x: "33.5%", y: "53.0%" },
+  { x: "40.5%", y: "46.8%" },
+  { x: "41.8%", y: "61.0%" },
+  { x: "49.0%", y: "54.5%" },
+  { x: "56.5%", y: "49.0%" },
+  { x: "62.5%", y: "51.5%" },
+];
+
 type RoomView = "studio" | "files" | "issues" | "supervisor";
 type InspTab = "inspector" | "output" | "thread";
 
@@ -31,6 +40,7 @@ export function WorkspacePage() {
   const [room, setRoom] = useState<RoomView>("studio");
   const [inspTab, setInspTab] = useState<InspTab>("inspector");
   const [selectedMemberId, setSelectedMemberId] = useState<string | null>(null);
+  const [panelOpen, setPanelOpen] = useState(false);
   const [selectedResource, setSelectedResource] = useState<ResourceItem | null>(null);
   const [drawer, setDrawer] = useState<"resource" | "issue" | null>(null);
 
@@ -176,7 +186,7 @@ export function WorkspacePage() {
   }
 
   const memberList = members.data ?? [];
-  const activeMember = memberList.find((m) => m.user_id === selectedMemberId) ?? memberList[0] ?? null;
+  const activeMember = memberList.find((m) => m.user_id === selectedMemberId) ?? null;
 
   const rawResources = resources.data ?? [];
   const authorizedResources =
@@ -188,15 +198,14 @@ export function WorkspacePage() {
 
   const outputResources = authorizedResources.filter((r) => r.kind === "result" || r.is_pinned);
   const issueList = issues.data ?? [];
-  const pendingReviewIssue = issueList.find((i) => i.status === "waiting_supervisor" || i.status === "discussing");
   const currentResource = selectedResource ?? authorizedResources[0] ?? null;
   const currentVersion = versions.data?.find((v) => v.id === currentResource?.current_version_id) ?? versions.data?.[0];
 
   const roleLabel = (r: string) => ({ lead: "Leader", member: "Member", supervisor: "GVHD", viewer: "Chỉ đọc" }[r] ?? r);
 
   return (
-    <div className="m02-shell">
-      {/* Left Studio Sidebar */}
+    <div className="m02-shell" data-panel-open={panelOpen}>
+      {/* Left Studio Sidebar (no duplicate member list; members live at their desks) */}
       <aside className="m02-sidebar" aria-label="Điều hướng không gian tài nguyên" data-mobile-expanded={mobileNavOpen}>
         <button type="button" className="ros-mobile-nav-toggle" aria-expanded={mobileNavOpen} onClick={() => setMobileNavOpen((value) => !value)}><span>Chọn đề tài và khu vực</span><span aria-hidden="true">{mobileNavOpen ? "−" : "+"}</span></button>
         <div className="m02-side-group">
@@ -210,6 +219,7 @@ export function WorkspacePage() {
                 setProjectId(e.target.value);
                 setSelectedResource(null);
                 setSelectedMemberId(null);
+                setPanelOpen(false);
               }}
               className="w-full"
             >
@@ -224,10 +234,10 @@ export function WorkspacePage() {
         </div>
 
         <div className="m02-side-group">
-          <div className="m02-side-label">Khu vực Studio</div>
+          <div className="m02-side-label">Không gian</div>
           {(
             [
-              { id: "studio", label: "Studio 2.5D", sub: `${memberList.length} bàn · ${authorizedResources.length} tệp`, dot: "#2A28AD" },
+              { id: "studio", label: "Research Studio", sub: `${memberList.length} thành viên`, dot: "#2A28AD" },
               { id: "files", label: "Tệp & Thư mục", sub: `${authorizedResources.length} tài nguyên`, dot: "#5DEA90" },
               { id: "issues", label: "Vấn đề phản biện", sub: `${issueList.length} luồng thảo luận`, dot: "#E23D8B" },
               { id: "supervisor", label: "Góc nhìn GVHD", sub: "Nội dung đã chia sẻ", dot: "#45214D" },
@@ -248,56 +258,15 @@ export function WorkspacePage() {
             </button>
           ))}
         </div>
-
-        <div className="m02-side-group">
-          <div className="m02-side-label">Thành viên ({memberList.length})</div>
-          {memberList.length === 0 ? (
-            <p className="text-xs text-[var(--text-secondary)] px-2 m-0">Chưa có danh sách thành viên.</p>
-          ) : (
-            memberList.map((m, idx) => {
-              const palette = ROLE_COLORS[idx % ROLE_COLORS.length];
-              return (
-                <button
-                  key={m.user_id}
-                  type="button"
-                  className="m02-member-btn"
-                  aria-pressed={activeMember?.user_id === m.user_id} data-active={activeMember?.user_id === m.user_id}
-                  onClick={() => {
-                    setSelectedMemberId(m.user_id);
-                    setRoom("studio");
-                    setInspTab("inspector");
-                  }}
-                >
-                  <span className="m02-avatar" style={{ background: palette.bg, color: palette.fg }}>
-                    {m.full_name.slice(0, 2).toUpperCase()}
-                  </span>
-                  <span className="min-w-0">
-                    <strong className="block text-xs font-semibold truncate">{m.full_name}</strong>
-                    <small className="block text-[11px] text-[var(--text-secondary)]">{roleLabel(m.role)}</small>
-                  </span>
-                </button>
-              );
-            })
-          )}
-        </div>
       </aside>
 
       {/* Center Stage */}
       <section className="m02-stage" aria-label="Không gian nghiên cứu M02">
         <header className="m02-stage-head">
-          <div>
-            <h1 className="font-display text-2xl font-semibold m-0 text-[var(--text-primary)]">
-              {activeProject ? activeProject.title : "Tài nguyên nghiên cứu"}
+          <div className="min-w-0">
+            <h1 className="font-display text-xl sm:text-2xl font-bold m-0 text-[var(--text-primary)] truncate">
+              {activeProject ? activeProject.title : "Research Studio"}
             </h1>
-            <p className="text-xs text-[var(--text-secondary)] mt-0.5 mb-0">
-              {room === "studio"
-                ? "Mỗi bàn đại diện một thành viên đề tài; bấm vào bàn để xem tài nguyên theo đúng quyền truy cập."
-                : room === "files"
-                  ? "Danh mục tài nguyên, notebook và kết quả nghiên cứu."
-                  : room === "issues"
-                    ? "Các vấn đề phương pháp và phản biện theo phiên bản."
-                    : "Nội dung được chia sẻ minh bạch cho Giảng viên hướng dẫn."}
-            </p>
           </div>
 
           <div className="flex items-center gap-2">
@@ -311,72 +280,101 @@ export function WorkspacePage() {
         </header>
 
         {room === "studio" && (
-          <div className="m02-stage-scroll space-y-5">
-            <div className="flex flex-wrap gap-2">
-              <button type="button" className="ros-btn-ghost !text-xs" onClick={() => navigate("/library")}>
-                Thư viện tài liệu
-              </button>
-              <button type="button" className="ros-btn-ghost !text-xs" onClick={() => setRoom("files")}>
-                Kho tài nguyên chung
-              </button>
-              <button type="button" className="ros-btn-ghost !text-xs" onClick={() => setRoom("issues")}>
-                Vấn đề &amp; Phản biện
-              </button>
-              <button type="button" className="ros-btn-ghost !text-xs" onClick={() => navigate("/calendar")}>
-                Lịch họp nhóm
-              </button>
-            </div>
+          <div className="m02-office-canvas">
+            <div className="m02-office-stage">
+              <img
+                src="/studio/research-studio-25d.jpg"
+                alt="Không gian văn phòng nghiên cứu 2.5D Research Studio"
+                loading="lazy"
+                className="m02-office-bg"
+              />
 
-            {pendingReviewIssue && (
-              <div className="ros-card p-4 flex flex-wrap items-center justify-between gap-3">
-                <div className="text-xs">
-                  <span className="font-technical text-[10.5px] uppercase text-[var(--review-text)] font-bold block">
-                    Chờ phản biện · {pendingReviewIssue.code}
-                  </span>
-                  <strong>{pendingReviewIssue.title}</strong>
-                </div>
-                <div className="flex gap-2">
-                  <button type="button" className="ros-btn-ghost !py-1 !px-2.5 !text-xs" onClick={() => setInspTab("thread")}>
-                    Xem luồng
-                  </button>
-                  <button type="button" className="ros-btn-primary !py-1 !px-2.5 !text-xs" onClick={() => setRoom("issues")}>
-                    Mở vấn đề
-                  </button>
-                </div>
-              </div>
-            )}
+              {/* Interactive Office Hotspots */}
+              <button
+                type="button"
+                className="m02-office-hotspot"
+                style={{ left: "44.5%", top: "27.5%" }}
+                onClick={() => navigate(projectId ? `/library?project=${projectId}` : "/library")}
+                title="Mở thư viện tài liệu đề tài"
+              >
+                <span className="m02-hotspot-dot" style={{ background: "#2A28AD" }} />
+                <span>Tủ sách</span>
+              </button>
 
-            <div className="grid gap-2 max-w-[680px]">
-              {memberList.length === 0 ? (
-                <p className="text-xs text-[var(--text-secondary)]">Chưa có thành viên trong đề tài.</p>
-              ) : (
-                memberList.map((m) => {
-                  const memberTasks = (tasksQuery.data ?? []).filter(
-                    (t) => t.assignee_id === m.user_id && t.status !== "done" && t.status !== "cancelled"
-                  );
-                  const isSelected = activeMember?.user_id === m.user_id;
-                  return (
-                    <button
-                      key={m.user_id}
-                      type="button"
-                      className="m02-res-row text-left cursor-pointer"
-                      aria-pressed={isSelected} data-active={isSelected}
-                      onClick={() => {
-                        setSelectedMemberId(m.user_id);
-                        setInspTab("inspector");
+              <button
+                type="button"
+                className="m02-office-hotspot"
+                style={{ left: "57.5%", top: "30.0%" }}
+                onClick={() => setRoom("issues")}
+                title="Xem kết quả và vấn đề nghiên cứu"
+              >
+                <span className="m02-hotspot-dot" style={{ background: "#E23D8B" }} />
+                <span>Bảng nghiên cứu</span>
+              </button>
+
+              <button
+                type="button"
+                className="m02-office-hotspot"
+                style={{ left: "61.0%", top: "48.0%" }}
+                onClick={() => navigate(projectId ? `/calendar?project=${projectId}` : "/calendar")}
+                title="Mở lịch họp và biên bản"
+              >
+                <span className="m02-hotspot-dot" style={{ background: "#5DEA90" }} />
+                <span>Bàn họp</span>
+              </button>
+
+              <button
+                type="button"
+                className="m02-office-hotspot"
+                style={{ left: "68.5%", top: "66.5%" }}
+                onClick={() => setRoom("files")}
+                title="Mở kho tài nguyên chung"
+              >
+                <span className="m02-hotspot-dot" style={{ background: "#45214D" }} />
+                <span>Tủ tài liệu</span>
+              </button>
+
+              {/* Floating Circular Member Avatars at Workstations */}
+              {memberList.map((m, idx) => {
+                const spot = DESK_SPOTS[idx % DESK_SPOTS.length];
+                const palette = ROLE_COLORS[idx % ROLE_COLORS.length];
+                const isSelected = panelOpen && activeMember?.user_id === m.user_id;
+                const shortName = m.full_name.split(" ").slice(-1)[0] || m.full_name;
+                const initials = m.full_name
+                  .split(/\s+/)
+                  .filter(Boolean)
+                  .slice(-2)
+                  .map((w) => w[0]?.toUpperCase() ?? "")
+                  .join("");
+                return (
+                  <button
+                    key={m.user_id}
+                    type="button"
+                    className="m02-office-avatar"
+                    style={{ left: spot.x, top: spot.y }}
+                    data-selected={isSelected}
+                    aria-pressed={isSelected}
+                    aria-label={`${m.full_name} · ${roleLabel(m.role)}`}
+                    onClick={() => {
+                      setSelectedMemberId(m.user_id);
+                      setPanelOpen(true);
+                      setInspTab("inspector");
+                    }}
+                  >
+                    <span
+                      className="m02-office-avatar-ring"
+                      style={{
+                        background: palette.bg,
+                        color: palette.fg,
+                        ["--av-ring" as string]: palette.suit,
                       }}
                     >
-                      <span>
-                        <strong className="block text-[13px]">{m.full_name}</strong>
-                        <small className="text-[11px] text-[var(--text-secondary)]">{roleLabel(m.role)}</small>
-                      </span>
-                      <span className="m02-scope-pill">
-                        {memberTasks.length > 0 ? `${memberTasks.length} việc đang mở` : "Sẵn sàng"}
-                      </span>
-                    </button>
-                  );
-                })
-              )}
+                      {initials}
+                    </span>
+                    <span className="m02-office-avatar-name">{shortName}</span>
+                  </button>
+                );
+              })}
             </div>
           </div>
         )}
@@ -406,6 +404,7 @@ export function WorkspacePage() {
                       data-selected={currentResource?.id === r.id}
                       onClick={() => {
                         setSelectedResource(r);
+                        setPanelOpen(true);
                         setInspTab("inspector");
                       }}
                     >
@@ -502,46 +501,89 @@ export function WorkspacePage() {
 
       </section>
 
-      {/* Right Inspector */}
-      <aside className="m02-inspector" aria-label="Chi tiết tài nguyên và phản biện">
-        <div className="m02-insp-tabs">
-          {(
-            [
-              { id: "inspector", label: "Chi tiết" },
-              { id: "output", label: "Kết quả" },
-              { id: "thread", label: "Thảo luận" },
-            ] as const
-          ).map((t) => (
+      {/* Contextual Right Inspector (only visible when an avatar or resource is selected) */}
+      {panelOpen && (
+        <aside className="m02-inspector" aria-label="Chi tiết thành viên và tài nguyên">
+          <div className="m02-insp-tabs justify-between items-center">
+            <div className="flex gap-1.5">
+              {(
+                [
+                  { id: "inspector", label: "Tổng quan" },
+                  { id: "output", label: "Tài nguyên" },
+                  { id: "thread", label: "Thảo luận" },
+                ] as const
+              ).map((t) => (
+                <button
+                  key={t.id}
+                  type="button"
+                  className="m02-insp-tab"
+                  aria-pressed={inspTab === t.id} data-active={inspTab === t.id}
+                  onClick={() => setInspTab(t.id)}
+                >
+                  {t.label}
+                </button>
+              ))}
+            </div>
             <button
-              key={t.id}
               type="button"
-              className="m02-insp-tab"
-              aria-pressed={inspTab === t.id} data-active={inspTab === t.id}
-              onClick={() => setInspTab(t.id)}
+              className="w-7 h-7 rounded-md border-0 bg-transparent hover:bg-[var(--surface-muted)] text-[var(--text-secondary)] grid place-items-center cursor-pointer"
+              onClick={() => {
+                setPanelOpen(false);
+                setSelectedMemberId(null);
+              }}
+              aria-label="Đóng bảng thông tin"
+              title="Đóng"
             >
-              {t.label}
+              <MaterialIcon name="close" size={15} />
             </button>
-          ))}
-        </div>
+          </div>
 
-        <div className="m02-insp-body">
-          {inspTab === "inspector" && (
-            <>
-              {activeMember && (
-                <div className="m02-insp-box">
-                  <div className="flex items-center gap-2.5">
-                    <span className="m02-avatar" style={{ background: "var(--task-fill)", color: "var(--task-text)" }}>
-                      {activeMember.full_name.slice(0, 2).toUpperCase()}
-                    </span>
-                    <div className="min-w-0">
-                      <strong className="block text-xs truncate">{activeMember.full_name}</strong>
-                      <small className="text-[11px] text-[var(--text-secondary)]">{roleLabel(activeMember.role)}</small>
+          <div className="m02-insp-body">
+            {inspTab === "inspector" && (
+              <>
+                {activeMember && (
+                  <div className="m02-insp-box">
+                    <div className="flex items-center gap-2.5">
+                      <span className="m02-avatar" style={{ background: "var(--task-fill)", color: "var(--task-text)" }}>
+                        {activeMember.full_name.slice(0, 2).toUpperCase()}
+                      </span>
+                      <div className="min-w-0">
+                        <strong className="block text-xs truncate">{activeMember.full_name}</strong>
+                        <small className="text-[11px] text-[var(--text-secondary)]">{roleLabel(activeMember.role)}</small>
+                      </div>
                     </div>
                   </div>
-                </div>
-              )}
+                )}
 
-              <div className="text-xs font-semibold">Tài nguyên được phép truy cập ({authorizedResources.length})</div>
+                {activeMember && (() => {
+                  const memberTasks = (tasksQuery.data ?? []).filter(
+                    (t) => t.assignee_id === activeMember.user_id && t.status !== "done" && t.status !== "cancelled"
+                  );
+                  return (
+                    <div className="space-y-1.5">
+                      <div className="text-xs font-semibold">Công việc đang thực hiện ({memberTasks.length})</div>
+                      {memberTasks.length === 0 ? (
+                        <p className="text-xs text-[var(--text-secondary)] m-0">Chưa có công việc đang mở.</p>
+                      ) : (
+                        memberTasks.slice(0, 4).map((t) => (
+                          <button
+                            key={t.id}
+                            type="button"
+                            className="m02-res-row w-full text-left cursor-pointer"
+                            onClick={() => navigate(`/tasks?project=${projectId}`)}
+                          >
+                            <span className="truncate font-medium">{t.title}</span>
+                            <span className="text-[10.5px] text-[var(--text-secondary)] shrink-0">
+                              {t.due_at ? new Date(t.due_at).toLocaleDateString("vi-VN") : "—"}
+                            </span>
+                          </button>
+                        ))
+                      )}
+                    </div>
+                  );
+                })()}
+
+                <div className="text-xs font-semibold pt-1">Tài nguyên được phép truy cập ({authorizedResources.length})</div>
               {authorizedResources.length === 0 ? (
                 <p className="text-xs text-[var(--text-secondary)] m-0">Chưa có tài nguyên nào.</p>
               ) : (
@@ -649,6 +691,7 @@ export function WorkspacePage() {
           )}
         </div>
       </aside>
+      )}
 
       {/* Add Resource Drawer */}
       <SlideDrawer

@@ -1022,9 +1022,10 @@
 }
 
 
-/* M02: STUDIO VIEW (Pre-rendered 2.5D Layered Isometric + Soft Matte / Dark Neo Matte) */
-.m02-shell { height: 100%; display: grid; grid-template-columns: 248px minmax(0, 1fr) 320px; min-height: 0; background: var(--canvas); }
-.m02-sidebar { background: var(--surface-panel); border-right: 1px solid var(--border-subtle); padding: 16px 12px; display: flex; flex-direction: column; gap: 18px; min-height: 0; overflow-y: auto; }
+/* M02: STUDIO VIEW (Pre-rendered 2.5D Interactive Office + Floating Circular Avatars) */
+.m02-shell { height: 100%; display: grid; grid-template-columns: 216px minmax(0, 1fr); min-height: 0; background: var(--canvas); }
+.m02-shell[data-panel-open="true"] { grid-template-columns: 216px minmax(0, 1fr) 340px; }
+.m02-sidebar { background: var(--surface-panel); border-right: 1px solid var(--border-subtle); padding: 14px 10px; display: flex; flex-direction: column; gap: 16px; min-height: 0; overflow-y: auto; }
 .m02-side-group { display: grid; gap: 4px; }
 .m02-side-label { font-size: 11px; font-weight: 600; color: var(--text-secondary); text-transform: uppercase; letter-spacing: 0.05em; padding: 0 8px 2px; }
 .m02-room-btn, .m02-member-btn { width: 100%; display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 8px; border: 1px solid transparent; background: transparent; text-align: left; cursor: pointer; color: var(--text-primary); }
@@ -1035,15 +1036,95 @@
 .m02-avatar { width: 28px; height: 28px; border-radius: 999px; display: inline-flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 700; flex-shrink: 0; }
 
 .m02-stage { position: relative; display: flex; flex-direction: column; min-height: 0; background: var(--canvas); overflow: hidden; }
-.m02-stage-head { padding: 18px 24px 12px; display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 12px; border-bottom: 1px solid var(--border-subtle); }
-.m02-stage-scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 20px 24px 76px; }
+.m02-stage-head { padding: 14px 22px 10px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; border-bottom: 1px solid var(--border-subtle); }
+.m02-stage-scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 16px 22px 64px; }
 
-.m02-iso-viewport { flex: 1; position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 10px 24px 64px; background: var(--surface-panel); overflow: hidden; }
-.m02-iso-svg { width: 100%; max-width: 760px; height: auto; user-select: none; }
-.m02-desk-group { cursor: pointer; transition: filter .18s ease; }
-.m02-desk-group:hover { filter: drop-shadow(0 6px 12px rgba(42, 40, 173, 0.14)); }
-.m02-desk-ring { opacity: 0; transition: opacity .18s ease; }
-.m02-desk-group[data-selected="true"] .m02-desk-ring { opacity: 1; }
+/* Interactive 2.5D Office Canvas */
+.m02-office-canvas { flex: 1; min-height: 0; position: relative; display: grid; place-items: center; padding: 8px 16px 56px; background: #F7F7F5; overflow: hidden; }
+[data-theme="dark"] .m02-office-canvas { background: var(--surface-panel); }
+.m02-office-stage { position: relative; width: 100%; max-width: 1120px; aspect-ratio: 16 / 9; max-height: 100%; border-radius: 14px; overflow: hidden; border: 1px solid color-mix(in srgb, var(--border-subtle) 75%, transparent); background: #F7F7F5; }
+.m02-office-bg { width: 100%; height: 100%; object-fit: cover; display: block; user-select: none; pointer-events: none; }
+
+.m02-office-avatar {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  border: none;
+  background: transparent;
+  padding: 0;
+  cursor: pointer;
+  z-index: 4;
+  transition: transform 160ms ease;
+}
+.m02-office-avatar:hover { transform: translate(-50%, -54%) scale(1.06); z-index: 6; }
+.m02-office-avatar-ring {
+  width: 44px;
+  height: 44px;
+  border-radius: 999px;
+  border: 2.5px solid #FFFFFF;
+  box-shadow: 0 4px 12px rgba(21, 21, 37, 0.16), 0 0 0 2px var(--av-ring, #2A28AD);
+  display: grid;
+  place-items: center;
+  font-size: 13px;
+  font-weight: 700;
+  overflow: hidden;
+  transition: box-shadow 150ms ease;
+}
+.m02-office-avatar[data-selected="true"] .m02-office-avatar-ring {
+  box-shadow: 0 6px 18px rgba(42, 40, 173, 0.28), 0 0 0 3px var(--brand-electric-navy);
+}
+.m02-office-avatar-name {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(21, 21, 37, 0.84);
+  color: #FFFFFF;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+  backdrop-filter: blur(4px);
+}
+.m02-office-avatar[data-selected="true"] .m02-office-avatar-name {
+  background: var(--brand-electric-navy);
+}
+
+.m02-office-hotspot {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px 5px 7px;
+  border-radius: 999px;
+  border: 1px solid rgba(21, 21, 37, 0.14);
+  background: rgba(255, 255, 255, 0.92);
+  color: #151525;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  z-index: 3;
+  box-shadow: 0 3px 10px rgba(21, 21, 37, 0.08);
+  backdrop-filter: blur(6px);
+  transition: transform 140ms ease, border-color 140ms ease, background-color 140ms ease;
+}
+.m02-office-hotspot:hover, .m02-office-hotspot:focus-visible {
+  transform: translate(-50%, -53%);
+  border-color: var(--brand-electric-navy);
+  background: #FFFFFF;
+  z-index: 5;
+}
+.m02-hotspot-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+@media (prefers-reduced-motion: reduce) {
+  .m02-office-avatar, .m02-office-hotspot { transition: none; }
+  .m02-office-avatar:hover, .m02-office-hotspot:hover { transform: translate(-50%, -50%); }
+}
 
 .m02-callout { position: absolute; top: 18px; right: 24px; width: 244px; background: var(--canvas); border: 1.5px solid var(--text-primary); border-radius: 10px; padding: 12px; box-shadow: 0 10px 24px rgba(21, 21, 37, 0.10); z-index: 6; display: grid; gap: 8px; }
 .m02-callout-tag { display: inline-block; width: fit-content; padding: 2px 7px; border-radius: 4px; background: var(--text-primary); color: #5DEA90; font-size: 10px; font-weight: 700; letter-spacing: 0.04em; }
