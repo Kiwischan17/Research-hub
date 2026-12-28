@@ -65,7 +65,7 @@ export function TasksPage() {
   const [groupBy, setGroupBy] = useState<"none" | "status" | "milestone">("none");
   const [sortBy, setSortBy] = useState<"due" | "priority">("due");
   const [tlScale, setTlScale] = useState<TimelineScale>("week");
-  const [tlGroup, setTlGroup] = useState<"all" | "member" | "milestone">("all");
+  const [tlGroup, setTlGroup] = useState<"all" | "member">("all");
   const [tlQuickTask, setTlQuickTask] = useState<TaskItem | null>(null);
   const [tlAnchorDate, setTlAnchorDate] = useState<Date>(() => {
     const now = new Date();
@@ -851,7 +851,6 @@ export function TasksPage() {
                 <select value={tlGroup} onChange={(e) => setTlGroup(e.target.value as typeof tlGroup)} className="ros-input !w-auto !min-h-[28px] !py-0.5 !px-2 !text-xs" aria-label="Nhóm dòng thời gian">
                   <option value="all">Theo công việc</option>
                   <option value="member">Theo người phụ trách</option>
-                  <option value="milestone">Theo cột mốc</option>
                 </select>
               </div>
             </div>
@@ -973,12 +972,9 @@ export function TasksPage() {
                     const startIdx = startKey ? tlDays.findIndex((d) => d.key === startKey) : -1;
                     const dueIdx = dueKey ? tlDays.findIndex((d) => d.key === dueKey) : -1;
                     const overdue = isTaskOverdue(t);
-                    const subLabel =
-                      tlGroup === "milestone"
-                        ? milestoneMap.get(t.milestone_id ?? "") ?? "Chưa gắn cột mốc"
-                        : t.due_at
-                          ? `Hạn nộp ${formatShortDayMonth(t.due_at)}`
-                          : "Chưa đặt hạn";
+                    const subLabel = t.due_at
+                      ? `Hạn nộp ${formatShortDayMonth(t.due_at)}`
+                      : "Chưa đặt hạn";
 
                     return (
                       <div key={t.id} className="m03-gtl-row" style={{ gridTemplateColumns: gridCols }}>
