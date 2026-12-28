@@ -457,9 +457,9 @@ export function TasksPage() {
 
       {/* PROGRESS WORKSPACE (Tab 2: Tiến độ) */}
       {!isLoading && !hasError && primaryTab === "progress" && (
-        <div className="space-y-6 pt-2">
+        <div className="space-y-4 pt-1">
           {/* Tình hình công việc: 4 cột phẳng với thanh pastel mỏng bên dưới */}
-          <section className="space-y-3 pb-5 border-b border-[var(--border-subtle)]">
+          <section className="space-y-2.5 pb-4 border-b border-[var(--border-subtle)]">
             <div className="flex items-center justify-between gap-2">
               <h2 className="text-[13.5px] font-semibold text-[var(--text-primary)] m-0">Tình hình công việc</h2>
               <select
@@ -498,7 +498,7 @@ export function TasksPage() {
           </section>
 
           {/* Cột mốc sắp tới */}
-          <section className="space-y-3 pb-5 border-b border-[var(--border-subtle)]">
+          <section className="space-y-2.5 pb-4 border-b border-[var(--border-subtle)]">
             <div className="flex items-center justify-between gap-2">
               <h2 className="text-[13.5px] font-semibold text-[var(--text-primary)] m-0">Cột mốc sắp tới</h2>
               <button
@@ -530,7 +530,7 @@ export function TasksPage() {
           </section>
 
           {/* Hạn nộp sắp tới */}
-          <section className="space-y-3 pb-5 border-b border-[var(--border-subtle)]">
+          <section className="space-y-2.5 pb-4 border-b border-[var(--border-subtle)]">
             <h2 className="text-[13.5px] font-semibold text-[var(--text-primary)] m-0">Hạn nộp sắp tới</h2>
             {upcomingDeadlines.length === 0 ? (
               <p className="text-xs text-[var(--text-muted)] m-0">Không có nhiệm vụ sắp đến hạn.</p>
@@ -558,7 +558,7 @@ export function TasksPage() {
           </section>
 
           {/* Phân công */}
-          <section className="space-y-3 pb-5 border-b border-[var(--border-subtle)]">
+          <section className="space-y-2.5 pb-4 border-b border-[var(--border-subtle)]">
             <h2 className="text-[13.5px] font-semibold text-[var(--text-primary)] m-0">Phân công</h2>
             {memberOpenCounts.length === 0 ? (
               <p className="text-xs text-[var(--text-muted)] m-0">Chưa có thành viên trong đề tài.</p>

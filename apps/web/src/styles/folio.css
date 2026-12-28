@@ -1489,12 +1489,12 @@
    ========================================================================== */
 .ros-db-page {
   width: 100%;
-  max-width: 1360px;
-  margin: 0 auto;
-  padding: 24px 32px 88px;
+  max-width: none;
+  margin: 0;
+  padding: 6px 8px 64px;
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 12px;
 }
 
 .ros-db-header {
