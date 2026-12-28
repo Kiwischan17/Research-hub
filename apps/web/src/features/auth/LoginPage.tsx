@@ -2,6 +2,7 @@ import { FormEvent, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { MaterialIcon } from "../../shared/ui/MaterialIcon";
 import { researchApi } from "../../shared/api/client";
+import { setSandboxEnabled } from "../../shared/api/localSandbox";
 import { isSupabaseConfigured, supabase } from "../../shared/api/supabase";
 
 export function LoginPage() {
@@ -55,6 +56,16 @@ export function LoginPage() {
               <div className="folio-password"><input autoComplete="current-password" type={visible ? "text" : "password"} required value={password} onChange={e => setPassword(e.target.value)} placeholder="Mật khẩu" /><button type="button" onClick={() => setVisible(v => !v)}>{visible ? "Ẩn" : "Hiện"}</button></div>
             </label>
             <button className="folio-primary folio-login-submit" type="submit" disabled={loading}>{loading ? "Đang đăng nhập…" : "Đăng nhập"}<MaterialIcon name="arrow" size={22}/></button>
+            <button
+              type="button"
+              className="ros-btn-ghost w-full justify-center !mt-2"
+              onClick={() => {
+                setSandboxEnabled(true);
+                navigate("/");
+              }}
+            >
+              Dùng thử Chế độ Lưu tạm (Local Preview)
+            </button>
           </div>
           {status && <p role="alert" className="folio-form-error">{status}</p>}
           {!isSupabaseConfigured && !status && <p className="folio-form-error" role="status">Dịch vụ đăng nhập chưa được cấu hình trong môi trường này.</p>}

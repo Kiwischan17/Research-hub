@@ -1,4 +1,5 @@
 import { supabase } from "./supabase";
+import { handleSandboxFetch, isSandboxEnabled } from "./localSandbox";
 
 const API_BASE = (import.meta.env.VITE_API_BASE_URL as string | undefined) ?? "http://localhost:8000/api/v1";
 
@@ -10,6 +11,9 @@ export interface ApiProblemDetail {
 }
 
 export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
+  if (isSandboxEnabled()) {
+    return handleSandboxFetch<T>(path, init);
+  }
   const headers = new Headers(init.headers);
   headers.set("Accept", "application/json");
   if (init.body && !headers.has("Content-Type")) {

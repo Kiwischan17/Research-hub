@@ -2,6 +2,7 @@ import { FormEvent, useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { SearchHit, researchApi } from "../shared/api/client";
+import { isSandboxEnabled, resetSandboxData, setSandboxEnabled } from "../shared/api/localSandbox";
 import { supabase } from "../shared/api/supabase";
 import { SlideDrawer } from "../shared/ui/EditorialPrimitives";
 import { MaterialIcon, MaterialIconName } from "../shared/ui/MaterialIcon";
@@ -49,11 +50,18 @@ export function AppShell() {
     return saved === "dark" ? "dark" : "soft-matte";
   });
   const [profileOpen, setProfileOpen] = useState(false);
+  const [sandbox, setSandbox] = useState<boolean>(() => isSandboxEnabled());
   const [avatarId, setAvatarId] = useState<string>(() => localStorage.getItem("ros-avatar") ?? "0");
   const request=useRef(0), dialog=useRef<HTMLDialogElement>(null), input=useRef<HTMLInputElement>(null), trigger=useRef<HTMLButtonElement>(null);
-  const health=useQuery({queryKey:["api-health"],queryFn:researchApi.health,retry:false});
-  const me=useQuery({queryKey:["me"],queryFn:researchApi.getMe,enabled:Boolean(email),retry:false});
+  const health=useQuery({queryKey:["api-health", sandbox],queryFn:researchApi.health,retry:false});
+  const me=useQuery({queryKey:["me", sandbox],queryFn:researchApi.getMe,enabled:Boolean(email) || sandbox,retry:false});
   const activeAvatar = CHIBI_AVATARS.find((a) => a.id === avatarId) ?? CHIBI_AVATARS[0];
+
+  function toggleSandbox(next: boolean) {
+    setSandboxEnabled(next);
+    setSandbox(next);
+    queryClient.clear();
+  }
   useEffect(()=>{
     document.documentElement.dataset.theme = theme;
     localStorage.setItem("ros-theme", theme);
@@ -143,6 +151,16 @@ export function AppShell() {
         <button
           type="button"
           className="ros-rail-btn"
+          data-active={sandbox}
+          onClick={() => toggleSandbox(!sandbox)}
+          data-tooltip={sandbox ? "Đang bật Lưu tạm (Preview) · Bấm để tắt" : "Bật Chế độ Lưu tạm (Local Preview)"}
+          aria-label="Chế độ Lưu tạm"
+        >
+          <span className="font-technical text-[10px] font-bold">{sandbox ? "TMP" : "API"}</span>
+        </button>
+        <button
+          type="button"
+          className="ros-rail-btn"
           onClick={() => setTheme((t) => (t === "soft-matte" ? "dark" : "soft-matte"))}
           data-tooltip={theme === "soft-matte" ? "Chế độ Dark Matte" : "Chế độ Soft Matte"}
           aria-label="Chuyển giao diện"
@@ -153,14 +171,14 @@ export function AppShell() {
           className="mp-status-dot"
           role="status"
           data-connected={health.isSuccess}
-          title={health.isSuccess ? "API đã kết nối" : "API mất kết nối"}
+          title={sandbox ? "Chế độ Lưu tạm (LocalStorage)" : health.isSuccess ? "API đã kết nối" : "API mất kết nối"}
         />
-        {email ? (
+        {email || sandbox ? (
           <button
             className="ros-rail-btn overflow-hidden !p-0"
             type="button"
             onClick={() => setProfileOpen(true)}
-            data-tooltip={`${me.data?.full_name || email} · Hồ sơ`}
+            data-tooltip={`${me.data?.full_name || email || "Lưu tạm"} · Hồ sơ`}
             aria-label="Hồ sơ cá nhân"
           >
             <img src={activeAvatar.src} alt={activeAvatar.label} className="w-7 h-7 object-contain" />
@@ -174,6 +192,35 @@ export function AppShell() {
     </aside>
 
     <div className="ros-workspace-frame">
+      {sandbox && (
+        <div
+          role="status"
+          className="px-4 py-1.5 text-[11.5px] font-technical flex flex-wrap items-center justify-between gap-2 bg-[#FBF09E] text-[#151525] border-b border-[var(--border-subtle)]"
+        >
+          <span>
+            <strong>LƯU TẠM (LOCAL PREVIEW):</strong> Dữ liệu &amp; thao tác up lên đang lưu tạm trong trình duyệt để xem trước, không ghi vào DB thật.
+          </span>
+          <span className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                resetSandboxData();
+                queryClient.invalidateQueries();
+              }}
+              className="underline bg-transparent border-0 cursor-pointer font-semibold text-[#151525]"
+            >
+              Đặt lại dữ liệu tạm
+            </button>
+            <button
+              type="button"
+              onClick={() => toggleSandbox(false)}
+              className="px-2 py-0.5 rounded bg-[#151525] text-[#F6FBFA] border-0 cursor-pointer"
+            >
+              Thoát Lưu tạm
+            </button>
+          </span>
+        </div>
+      )}
       {signOutError&&<p className="folio-global-error" role="alert">Chưa đăng xuất được. Hãy thử lại.</p>}
       <main className="mp-app-main" data-home={fullBleed}><Outlet/></main>
       {inProjectHub && (
