@@ -371,9 +371,9 @@ export function NotificationsPage() {
 
       {/* TAB 2: BẢN TIN (Minimal Research Digest) */}
       {activeTab === "newspaper" && (
-        <div className="flex-1 min-h-0 overflow-y-auto px-6 py-5">
-          <div className="max-w-4xl space-y-5">
-            <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[var(--border-subtle)]">
+        <div className="flex-1 min-h-0 overflow-y-auto px-6 sm:px-10 py-6">
+          <div className="w-full max-w-[1140px] mx-auto space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-4 pb-3.5 border-b border-[var(--border-subtle)]">
               <div>
                 <h2 className="text-lg font-bold m-0 text-[var(--text-primary)]">
                   Bản tin nghiên cứu {digestFreq === "day" ? "hôm nay" : "tuần này"}
@@ -404,21 +404,22 @@ export function NotificationsPage() {
                       key={n.id}
                       type="button"
                       onClick={() => navigate(n.target_type ? (ENTITY_LINK[n.target_type] ?? "/workspace") : "/workspace")}
-                      className="w-full text-left py-3.5 px-2 bg-transparent border-0 hover:bg-[var(--surface-panel)] rounded transition-colors cursor-pointer flex items-start justify-between gap-4"
+                      className="w-full text-left py-4 px-0 bg-transparent border-0 hover:bg-[var(--surface-hover)] rounded-md transition-colors cursor-pointer flex items-center justify-between gap-6"
                     >
                       <div className="min-w-0 space-y-1">
-                        <div className="text-[11px] font-medium text-[var(--text-secondary)]">
+                        <div className="text-[11.5px] font-medium text-[var(--text-secondary)]">
                           {typeLabel}{projectTitle ? ` · ${projectTitle}` : ""}
                         </div>
-                        <strong className="text-sm font-semibold text-[var(--text-primary)] block">
+                        <strong className="text-sm font-semibold text-[var(--text-primary)] block truncate">
                           {cleanText(n.title)}
                         </strong>
                         {n.body && (
-                          <p className="text-xs text-[var(--text-secondary)] m-0">{cleanText(n.body)}</p>
+                          <p className="text-xs text-[var(--text-secondary)] m-0 leading-relaxed">{cleanText(n.body)}</p>
                         )}
                       </div>
-                      <span className="text-xs text-[var(--text-secondary)] shrink-0">
-                        {new Date(n.created_at).toLocaleDateString("vi-VN")} →
+                      <span className="inline-flex items-center gap-1.5 text-xs text-[var(--text-secondary)] tabular-nums shrink-0">
+                        <span>{new Date(n.created_at).toLocaleDateString("vi-VN")}</span>
+                        <span aria-hidden="true">→</span>
                       </span>
                     </button>
                   );
