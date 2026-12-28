@@ -497,20 +497,11 @@ export function CalendarPage() {
 
           <button
             type="button"
-            className="ros-btn-ghost !min-h-[36px] !px-3.5 !text-xs font-semibold shrink-0"
-            onClick={() => openCreateAt(anchorDate, 9, "personal")}
-          >
-            <MaterialIcon name="add" size={14} />
-            <span>Tạo sự kiện</span>
-          </button>
-
-          <button
-            type="button"
             className="ros-btn-primary !min-h-[36px] !px-4 !text-xs font-semibold shrink-0"
             onClick={() => openCreateAt(anchorDate, 9, "meeting")}
           >
             <MaterialIcon name="add" size={15} />
-            <span>Tạo lịch họp</span>
+            <span>Tạo sự kiện</span>
           </button>
         </div>
       </header>
@@ -1054,25 +1045,44 @@ export function CalendarPage() {
         )}
       </div>
 
-      {/* Separate Popup 1: Tạo lịch họp | Separate Popup 2: Tạo sự kiện */}
+      {/* Unified Create Event Modal */}
       {createKind && (
         <div className="pm-modal-backdrop" onClick={() => setCreateKind(null)}>
           <div
             className="pm-modal m04-create-modal"
             role="dialog"
-            aria-label={createKind === "meeting" ? "Tạo lịch họp mới" : "Tạo sự kiện mới"}
+            aria-label="Tạo sự kiện mới"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="pm-modal-head">
-              <h2>{createKind === "meeting" ? "Tạo lịch họp" : "Tạo sự kiện"}</h2>
+              <h2>Tạo sự kiện</h2>
               <button type="button" onClick={() => setCreateKind(null)} aria-label="Đóng">
                 <MaterialIcon name="close" size={18} />
               </button>
             </div>
 
             <form onSubmit={onSubmitCreate} className="space-y-4 text-xs">
+              <div className="m02-view-switch w-fit" role="group" aria-label="Loại sự kiện">
+                <button
+                  type="button"
+                  aria-pressed={createKind === "meeting"}
+                  data-active={createKind === "meeting"}
+                  onClick={() => setCreateKind("meeting")}
+                >
+                  Cuộc họp
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={createKind === "personal"}
+                  data-active={createKind === "personal"}
+                  onClick={() => setCreateKind("personal")}
+                >
+                  Sự kiện cá nhân
+                </button>
+              </div>
+
               <label className="block space-y-1.5 font-semibold">
-                <span>{createKind === "meeting" ? "Tiêu đề cuộc họp" : "Tiêu đề sự kiện"}</span>
+                <span>Tiêu đề sự kiện</span>
                 <input
                   required
                   placeholder={createKind === "meeting" ? "Vd: Họp rà soát tiến độ tuần 5" : "Vd: Hạn nộp bản nháp chương 2"}
@@ -1112,7 +1122,7 @@ export function CalendarPage() {
                   Hủy
                 </button>
                 <button type="submit" disabled={createEventMut.isPending} className="ros-btn-primary">
-                  {createEventMut.isPending ? "Đang lưu..." : createKind === "meeting" ? "Lưu lịch họp" : "Lưu sự kiện"}
+                  {createEventMut.isPending ? "Đang lưu..." : "Lưu sự kiện"}
                 </button>
               </div>
             </form>
