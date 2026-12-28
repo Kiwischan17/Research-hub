@@ -4,7 +4,7 @@ import { Link, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { SearchHit, researchApi } from "../shared/api/client";
 import { isSandboxEnabled, resetSandboxData, setSandboxEnabled } from "../shared/api/localSandbox";
 import { supabase } from "../shared/api/supabase";
-import { SlideDrawer } from "../shared/ui/EditorialPrimitives";
+import { SettingsModal, SettingsTab } from "../shared/ui/SettingsModal";
 import { MaterialIcon, MaterialIconName } from "../shared/ui/MaterialIcon";
 
 const GLOBAL_NAV: { to: string; match: string[]; label: string; shortcut: string; icon: MaterialIconName }[] = [
@@ -38,7 +38,12 @@ export function AppShell() {
     const saved = localStorage.getItem("ros-theme");
     return saved === "dark" ? "dark" : "soft-matte";
   });
-  const [profileOpen, setProfileOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsTab, setSettingsTab] = useState<SettingsTab>("profile");
+  const openSettings = (tab: SettingsTab = "profile") => {
+    setSettingsTab(tab);
+    setSettingsOpen(true);
+  };
   const [sandbox, setSandbox] = useState<boolean>(() => isSandboxEnabled());
   const request=useRef(0), dialog=useRef<HTMLDialogElement>(null), input=useRef<HTMLInputElement>(null), trigger=useRef<HTMLButtonElement>(null);
   const health=useQuery({queryKey:["api-health", sandbox],queryFn:researchApi.health,retry:false});
@@ -186,7 +191,7 @@ export function AppShell() {
           <button
             className="ros-rail-btn"
             type="button"
-            onClick={() => setProfileOpen(true)}
+            onClick={() => openSettings("profile")}
             data-tooltip={`${displayName} · Hồ sơ`}
             aria-label="Hồ sơ cá nhân"
             title="Hồ sơ cá nhân"
@@ -236,7 +241,7 @@ export function AppShell() {
         </div>
       )}
       {signOutError&&<p className="folio-global-error" role="alert">Chưa đăng xuất được. Hãy thử lại.</p>}
-      <main id="researchos-content" tabIndex={-1} className="mp-app-main" data-home={fullBleed}><Outlet/></main>
+      <main id="researchos-content" tabIndex={-1} className="mp-app-main" data-home={fullBleed}><Outlet context={{ openSettings }} /></main>
       {inProjectHub && (
         <nav className="ros-context-dock" aria-label="Thanh công cụ Quản lý dự án">
           {PROJECT_DOCK.map((d) => (
@@ -268,37 +273,22 @@ export function AppShell() {
       </div>
     </dialog>
 
-    <SlideDrawer
-      open={profileOpen}
-      onClose={() => setProfileOpen(false)}
-      eyebrow="Hồ sơ cá nhân"
-      title="Tài khoản & Giao diện"
-      description="Thông tin tài khoản và tùy chọn hiển thị của bạn."
-    >
-      <div className="space-y-5">
-        <div className="flex items-center gap-4 p-4 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-panel)]">
-          <span className="w-12 h-12 rounded-full bg-[var(--task-fill)] text-[var(--task-text)] border border-[var(--task-line)] grid place-items-center text-base font-bold shrink-0">
-            {initials}
-          </span>
-          <div className="min-w-0">
-            <strong className="text-base block truncate">{displayName}</strong>
-            <span className="font-technical text-xs text-[var(--text-secondary)] block truncate">{email || "Chế độ Lưu tạm"}</span>
-          </div>
-        </div>
-
-        <div className="pt-3 border-t border-[var(--border-subtle)] flex flex-wrap gap-2 justify-between">
-          <button
-            type="button"
-            className="ros-btn-ghost !text-xs"
-            onClick={() => setTheme((t) => (t === "soft-matte" ? "dark" : "soft-matte"))}
-          >
-            Giao diện: {theme === "soft-matte" ? "Soft Matte" : "Dark Matte"}
-          </button>
-          <button type="button" className="ros-btn-primary !text-xs" onClick={signOut}>
-            Đăng xuất
-          </button>
-        </div>
-      </div>
-    </SlideDrawer>
+    <SettingsModal
+      open={settingsOpen}
+      initialTab={settingsTab}
+      onClose={() => setSettingsOpen(false)}
+      theme={theme}
+      onToggleTheme={() => setTheme((t) => (t === "soft-matte" ? "dark" : "soft-matte"))}
+      sandbox={sandbox}
+      onToggleSandbox={toggleSandbox}
+      onResetSandbox={() => {
+        resetSandboxData();
+        queryClient.invalidateQueries();
+      }}
+      displayName={displayName}
+      email={email}
+      initials={initials}
+      onSignOut={signOut}
+    />
   </div>
 }

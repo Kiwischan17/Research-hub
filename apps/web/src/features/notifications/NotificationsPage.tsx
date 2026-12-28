@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useOutletContext } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { NotificationItem, NotificationPreferences, researchApi } from "../../shared/api/client";
-import { EditorialEmptyState, SlideDrawer } from "../../shared/ui/EditorialPrimitives";
+import { NotificationItem, researchApi } from "../../shared/api/client";
+import { EditorialEmptyState } from "../../shared/ui/EditorialPrimitives";
+import { SettingsTab } from "../../shared/ui/SettingsModal";
 import { MaterialIcon } from "../../shared/ui/MaterialIcon";
 
 type M05Tab = "inbox" | "newspaper";
@@ -55,10 +56,10 @@ function cleanText(text: string): string {
 
 export function NotificationsPage() {
   const navigate = useNavigate();
+  const outletCtx = useOutletContext<{ openSettings?: (tab?: SettingsTab) => void } | null>();
   const queryClient = useQueryClient();
   const [activeTab, setActiveTab] = useState<M05Tab>("inbox");
   const [inboxFilter, setInboxFilter] = useState<InboxFilter>("pending");
-  const [settingsOpen, setSettingsOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [selected, setSelected] = useState<NotificationItem | null>(null);
@@ -74,29 +75,6 @@ export function NotificationsPage() {
     queryFn: () => researchApi.listProjects(),
     retry: false,
   });
-  const prefs = useQuery({
-    queryKey: ["notification-preferences"],
-    queryFn: researchApi.getNotificationPreferences,
-    enabled: settingsOpen,
-    retry: false,
-  });
-  const updatePrefsMut = useMutation({
-    mutationFn: researchApi.updateNotificationPreferences,
-    onSuccess: (updated) => {
-      queryClient.setQueryData(["notification-preferences"], updated);
-    },
-  });
-
-  function patchPref(patch: Partial<NotificationPreferences>) {
-    const current: NotificationPreferences = prefs.data ?? {
-      email_enabled: true,
-      push_enabled: false,
-      digest_frequency: "daily",
-      quiet_hours_start: "22:00:00",
-      quiet_hours_end: "07:30:00",
-    };
-    updatePrefsMut.mutate({ ...current, ...patch });
-  }
 
   const markReadMut = useMutation({
     mutationFn: researchApi.markNotificationRead,
@@ -143,9 +121,6 @@ export function NotificationsPage() {
     }
   }, [activeTab, filteredItems, selected]);
 
-  const pushPermission =
-    typeof window !== "undefined" && "Notification" in window ? Notification.permission : "unsupported";
-
   const todayStr = new Date().toDateString();
   const todayItems = filteredItems.filter((n) => new Date(n.created_at).toDateString() === todayStr);
   const earlierItems = filteredItems.filter((n) => new Date(n.created_at).toDateString() !== todayStr);
@@ -187,9 +162,8 @@ export function NotificationsPage() {
             <button
               type="button"
               className="m04-icon-btn"
-              onClick={() => setSettingsOpen(true)}
+              onClick={() => outletCtx?.openSettings?.("notifications")}
               aria-label="Cài đặt thông báo"
-              aria-expanded={settingsOpen}
               title="Cài đặt thông báo"
             >
               <MaterialIcon name="settings" size={18} />
@@ -455,82 +429,7 @@ export function NotificationsPage() {
         </div>
       )}
 
-      {/* CONTEXTUAL SETTINGS DRAWER (preserves current tab, filter & scroll) */}
-      <SlideDrawer
-        open={settingsOpen}
-        onClose={() => setSettingsOpen(false)}
-        eyebrow="Hộp thư"
-        title="Cài đặt thông báo"
-        description="Cấu hình kênh nhận, tần suất bản tin và giờ yên tĩnh."
-      >
-        <div className="space-y-5 text-xs">
-          <section className="space-y-3 pb-4 border-b border-[var(--border-subtle)]">
-            <strong className="text-xs uppercase tracking-wider text-[var(--text-secondary)] block">Kênh nhận thông báo</strong>
-            <label className="flex items-center justify-between cursor-pointer py-1">
-              <span>Thông báo trong ứng dụng</span>
-              <input type="checkbox" className="ros-switch" checked readOnly />
-            </label>
-            <label className="flex items-center justify-between cursor-pointer py-1">
-              <span>Thông báo qua Email</span>
-              <input
-                type="checkbox"
-                className="ros-switch"
-                checked={prefs.data?.email_enabled ?? true}
-                onChange={(e) => patchPref({ email_enabled: e.target.checked })}
-              />
-            </label>
-            <label className="flex items-center justify-between cursor-pointer py-1">
-              <span>Thông báo đẩy trình duyệt</span>
-              <input
-                type="checkbox"
-                className="ros-switch"
-                checked={Boolean(prefs.data?.push_enabled) && pushPermission === "granted"}
-                onChange={(e) => patchPref({ push_enabled: e.target.checked })}
-              />
-            </label>
-            <p className="text-[11px] text-[var(--text-secondary)] m-0">
-              Quyền trình duyệt: <strong>{pushPermission === "granted" ? "Đã cấp" : pushPermission === "denied" ? "Bị chặn" : "Chưa cấp"}</strong>
-            </p>
-          </section>
-
-          <section className="space-y-3">
-            <strong className="text-xs uppercase tracking-wider text-[var(--text-secondary)] block">Bản tin &amp; Giờ yên tĩnh</strong>
-            <label className="block space-y-1">
-              <span>Tần suất gửi bản tin</span>
-              <select
-                value={prefs.data?.digest_frequency ?? "daily"}
-                onChange={(e) => patchPref({ digest_frequency: e.target.value as NotificationPreferences["digest_frequency"] })}
-                className="ros-input"
-              >
-                <option value="realtime">Ngay lập tức</option>
-                <option value="daily">Tổng hợp hằng ngày</option>
-                <option value="weekly">Tổng hợp hằng tuần</option>
-                <option value="off">Tạm tắt</option>
-              </select>
-            </label>
-            <div className="grid grid-cols-2 gap-3">
-              <label className="block space-y-1">
-                <span>Bắt đầu yên tĩnh</span>
-                <input
-                  type="time"
-                  value={(prefs.data?.quiet_hours_start ?? "22:00:00").slice(0, 5)}
-                  onChange={(e) => patchPref({ quiet_hours_start: `${e.target.value}:00` })}
-                  className="ros-input"
-                />
-              </label>
-              <label className="block space-y-1">
-                <span>Kết thúc yên tĩnh</span>
-                <input
-                  type="time"
-                  value={(prefs.data?.quiet_hours_end ?? "07:30:00").slice(0, 5)}
-                  onChange={(e) => patchPref({ quiet_hours_end: `${e.target.value}:00` })}
-                  className="ros-input"
-                />
-              </label>
-            </div>
-          </section>
-        </div>
-      </SlideDrawer>
+      {/* End of unified M05 Tabs (Settings opens via shared Global SettingsModal) */}
     </div>
   );
 }
