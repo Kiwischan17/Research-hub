@@ -13,6 +13,7 @@ import {
 import { supabase } from "../shared/api/supabase";
 import { SettingsModal, SettingsTab } from "../shared/ui/SettingsModal";
 import { MaterialIcon, MaterialIconName } from "../shared/ui/MaterialIcon";
+import { buildEntityUrl } from "../shared/lib/deepLinks";
 
 const GLOBAL_NAV: { to: string; match: string[]; label: string; shortcut: string; icon: MaterialIconName }[] = [
   { to: "/", match: ["/"], label: "Trang cá nhân", shortcut: "1", icon: "home" },
@@ -29,7 +30,7 @@ const PROJECT_DOCK: { to: string; label: string; supervisorLabel?: string; icon:
   { to: "/library", label: "Thư viện đề tài", icon: "library", preserveProject: true },
 ];
 
-const ENTITY_ROUTE: Record<string,string> = {paper:"/library",library_entry:"/library",resource:"/workspace",issue:"/workspace",task:"/tasks",event:"/calendar"};
+const ENTITY_ROUTE_FALLBACK = "/workspace";
 
 export function AppShell() {
   const location = useLocation(), navigate = useNavigate(), queryClient = useQueryClient();
@@ -318,14 +319,14 @@ export function AppShell() {
       <form onSubmit={submit} className="folio-command-search"><MaterialIcon name="search"/><input ref={input} aria-label="Từ khóa tìm kiếm" placeholder="Tìm tài liệu, đề tài, nhiệm vụ…" value={term} onChange={e=>setTerm(e.target.value)}/><button type="button" className="ros-btn-ghost !py-1 !px-2 !text-[11px] shrink-0" onClick={()=>{const q=term.trim();setSearchOpen(false);navigate(q?`/search?q=${encodeURIComponent(q)}`:"/search");}}>Tìm nâng cao →</button><button type="button" onClick={()=>setSearchOpen(false)} aria-label="Đóng tìm kiếm"><MaterialIcon name="close"/></button></form>
       <div className={`folio-command-body ${previewHit && result?.length ? "m06-split-cmd" : ""}`} aria-live="polite">
         <div className="min-w-0">
-          {searching?<p>Đang tìm kiếm…</p>:searchError?<p role="alert">Chưa tìm được vì lỗi kết nối. Hãy thử lại.</p>:result!==null?(result.length?result.map(h=><button className="folio-command-result" data-selected={previewHit?.entity_id===h.entity_id} type="button" key={h.entity_type+h.entity_id} onMouseEnter={()=>setPreviewHit(h)} onFocus={()=>setPreviewHit(h)} onClick={()=>go(ENTITY_ROUTE[h.entity_type]??"/workspace")}><strong>{h.title}</strong><small>{h.snippet||h.entity_type}</small><MaterialIcon name="arrow" size={16}/></button>):<p>Không có kết quả phù hợp.</p>):<><p className="folio-muted">Mở nhanh</p>{GLOBAL_NAV.map(i=><button className="folio-command-result" type="button" key={i.to} onClick={()=>go(i.to)}><MaterialIcon name={i.icon}/><strong>{i.label}</strong><MaterialIcon name="arrow" size={16}/></button>)}</>}
+          {searching?<p>Đang tìm kiếm…</p>:searchError?<p role="alert">Chưa tìm được vì lỗi kết nối. Hãy thử lại.</p>:result!==null?(result.length?result.map(h=><button className="folio-command-result" data-selected={previewHit?.entity_id===h.entity_id} type="button" key={h.entity_type+h.entity_id} onMouseEnter={()=>setPreviewHit(h)} onFocus={()=>setPreviewHit(h)} onClick={()=>go(buildEntityUrl({entityType:h.entity_type,entityId:h.entity_id,projectId:h.project_id})||ENTITY_ROUTE_FALLBACK)}><strong>{h.title}</strong><small>{h.snippet||h.entity_type}</small><MaterialIcon name="arrow" size={16}/></button>):<p>Không có kết quả phù hợp.</p>):<><p className="folio-muted">Mở nhanh</p>{GLOBAL_NAV.map(i=><button className="folio-command-result" type="button" key={i.to} onClick={()=>go(i.to)}><MaterialIcon name={i.icon}/><strong>{i.label}</strong><MaterialIcon name="arrow" size={16}/></button>)}</>}
         </div>
         {previewHit && result && result.length > 0 && (
           <aside className="m06-cmd-preview" aria-label="Xem trước kết quả">
             <span className="font-technical text-[10px] uppercase text-[var(--action-primary)]">{previewHit.entity_type}</span>
             <strong className="text-sm block mt-1">{previewHit.title}</strong>
             <p className="text-xs text-[var(--text-secondary)] mt-1.5 mb-3 leading-relaxed">{previewHit.snippet || "Mở nội dung gốc nếu bạn có quyền truy cập."}</p>
-            <button type="button" className="ros-btn-primary !text-xs" onClick={() => go(ENTITY_ROUTE[previewHit.entity_type] ?? "/workspace")}>
+            <button type="button" className="ros-btn-primary !text-xs" onClick={() => go(buildEntityUrl({ entityType: previewHit.entity_type, entityId: previewHit.entity_id, projectId: previewHit.project_id }))}>
               Mở nội dung →
             </button>
           </aside>

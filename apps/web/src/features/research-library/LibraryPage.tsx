@@ -135,6 +135,14 @@ export function LibraryPage() {
     retry: false,
   });
 
+  useEffect(() => {
+    const reqEntry = searchParams.get("entry");
+    if (reqEntry && entries.data && entries.data.length > 0) {
+      const found = entries.data.find((e) => e.id === reqEntry || e.paper_id === reqEntry);
+      if (found) openProfile(found);
+    }
+  }, [searchParams, entries.data]);
+
   const projectMembers = useQuery({
     queryKey: ["project-members", activeTargetId],
     queryFn: () => researchApi.listProjectMembers(activeTargetId!),

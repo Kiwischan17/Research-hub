@@ -3,6 +3,7 @@ import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/rea
 import { Link } from "react-router-dom";
 import { ProjectMember, ProjectSummary, researchApi } from "../../shared/api/client";
 import { deriveResponsibilityProfile, projectRoleLabel } from "../../shared/lib/responsibilities";
+import { buildEntityUrl } from "../../shared/lib/deepLinks";
 import { CopyChip, SlideDrawer, StatusPill } from "../../shared/ui/EditorialPrimitives";
 import { MaterialIcon } from "../../shared/ui/MaterialIcon";
 
@@ -307,7 +308,7 @@ export function SystemCorePage() {
       glyph: "workspace" as const,
       title: r.title,
       subtitle: `${r.resource_type} · ${r.share_scope}`,
-      to: `/workspace${pq}`,
+      to: buildEntityUrl({ entityType: "resource", entityId: r.id, projectId: activeId }),
       actionLabel: "Mở trong Workspace",
     })),
     ...papers.slice(0, 1).map((p) => ({
@@ -317,7 +318,7 @@ export function SystemCorePage() {
       glyph: "library" as const,
       title: p.title,
       subtitle: p.doi ? `DOI: ${p.doi}` : `${p.published_year ?? "Thư viện DOI"}`,
-      to: `/library${pq}`,
+      to: buildEntityUrl({ entityType: "library_entry", entityId: p.id, projectId: activeId }),
       actionLabel: "Mở bảng tổng quan tài liệu",
     })),
     ...feedbackIssues.slice(0, 1).map((iss) => ({
@@ -327,7 +328,7 @@ export function SystemCorePage() {
       glyph: "notifications" as const,
       title: iss.title,
       subtitle: `${iss.code} · ${iss.status}`,
-      to: `/workspace${pq}`,
+      to: buildEntityUrl({ entityType: "issue", entityId: iss.id, projectId: activeId }),
       actionLabel: "Mở luồng phản biện",
     })),
   ];
@@ -341,7 +342,7 @@ export function SystemCorePage() {
       glyph: "workspace" as const,
       title: r.title,
       subtitle: `${r.resource_type} · Phiên bản liên kết`,
-      to: `/workspace${pq}`,
+      to: buildEntityUrl({ entityType: "resource", entityId: r.id, projectId: activeId }),
       actionLabel: "Mở tài nguyên",
     })),
     ...projectMilestones.slice(0, Math.max(0, 2 - Math.max(0, visibleResources.length - 2))).map((m) => ({
@@ -351,7 +352,7 @@ export function SystemCorePage() {
       glyph: "tasks" as const,
       title: m.title,
       subtitle: m.due_at ? `Cột mốc · ${shortDay(m.due_at)}` : `Cột mốc · ${m.status}`,
-      to: `/tasks${pq}`,
+      to: buildEntityUrl({ entityType: "milestone", entityId: m.id, projectId: activeId }),
       actionLabel: "Xem cột mốc",
     })),
   ];

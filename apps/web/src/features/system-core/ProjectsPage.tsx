@@ -4,6 +4,7 @@ import { useNavigate } from "react-router-dom";
 import { ProjectMember, ProjectSummary, researchApi } from "../../shared/api/client";
 import { CenteredDialog } from "../../shared/ui/EditorialPrimitives";
 import { MaterialIcon } from "../../shared/ui/MaterialIcon";
+import { buildEntityUrl } from "../../shared/lib/deepLinks";
 
 type ProjectTab = "projects" | "members" | "resources" | "library" | "meetings";
 type ActiveModal = "invite" | "create-project" | "create-workspace" | null;
@@ -71,7 +72,6 @@ export function ProjectsPage() {
   const activeProject: ProjectSummary | null =
     projectList.find((p) => p.id === selectedProjectId) ?? scopedProjects[0] ?? projectList[0] ?? null;
   const activeId = activeProject?.id ?? "";
-  const pq = activeId ? `?project=${activeId}` : "";
 
   const membersQuery = useQuery({
     queryKey: ["project-members", activeId],
@@ -706,7 +706,7 @@ export function ProjectsPage() {
                       </tr>
                     ) : (
                       pendingTasks.map((t) => (
-                        <tr key={t.id} onClick={() => navigate(`/tasks?project=${t.projectId}`)}>
+                        <tr key={t.id} onClick={() => navigate(buildEntityUrl({ entityType: "task", entityId: t.id, projectId: t.projectId }))}>
                           <td>
                             <div className="pm-task-name">
                               <span className="pm-checkbox-box" />
@@ -805,10 +805,10 @@ export function ProjectsPage() {
                     </tr>
                   ) : (
                     resources.map((r) => (
-                      <tr key={r.id} onClick={() => navigate(`/workspace${pq}`)}>
+                      <tr key={r.id} onClick={() => navigate(buildEntityUrl({ entityType: "resource", entityId: r.id, projectId: r.project_id }))}>
                         <td><strong>{r.title}</strong></td>
                         <td>{r.resource_type}</td>
-                        <td>{r.share_scope}</td>
+                        <td>{{ project: "Nội bộ đề tài", shared_with_supervisor: "Đã chia sẻ GVHD", lead_only: "Chỉ Chủ nhiệm" }[r.share_scope] ?? r.share_scope}</td>
                         <td className="text-right"><span className="pm-row-arrow">→</span></td>
                       </tr>
                     ))
@@ -909,7 +909,7 @@ export function ProjectsPage() {
                     </tr>
                   ) : (
                     events.map((ev) => (
-                      <tr key={ev.id} onClick={() => navigate(`/calendar${pq}`)}>
+                      <tr key={ev.id} onClick={() => navigate(buildEntityUrl({ entityType: "event", entityId: ev.id, projectId: ev.project_id }))}>
                         <td><strong>{ev.title}</strong></td>
                         <td>{shortDate(ev.start_at)}</td>
                         <td>{ev.location || "Trực tuyến"}</td>

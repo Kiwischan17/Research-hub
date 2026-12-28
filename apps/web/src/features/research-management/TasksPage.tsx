@@ -1,5 +1,5 @@
 import { FormEvent, useEffect, useMemo, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { TaskItem, researchApi } from "../../shared/api/client";
 import { deriveResponsibilityProfile } from "../../shared/lib/responsibilities";
@@ -48,6 +48,7 @@ function isTaskOverdue(t: TaskItem) {
 }
 
 export function TasksPage() {
+  const location = useLocation();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const me = useQuery({ queryKey: ["me"], queryFn: () => researchApi.getMe(), retry: false });
@@ -98,6 +99,14 @@ export function TasksPage() {
     enabled: Boolean(projectId),
     retry: false,
   });
+  useEffect(() => {
+    const reqTask = new URLSearchParams(location.search).get("task");
+    if (reqTask && tasks.data && tasks.data.length > 0) {
+      const found = tasks.data.find((t) => t.id === reqTask);
+      if (found) setSelectedTask(found);
+    }
+  }, [location.search, tasks.data]);
+
   const milestones = useQuery({
     queryKey: ["milestones", projectId],
     queryFn: () => researchApi.listMilestones(projectId),

@@ -4,17 +4,9 @@ import { useQuery } from "@tanstack/react-query";
 import { SearchHit, researchApi } from "../../shared/api/client";
 import { EditorialEmptyState, StatusPill } from "../../shared/ui/EditorialPrimitives";
 import { MaterialIcon } from "../../shared/ui/MaterialIcon";
+import { buildEntityUrl } from "../../shared/lib/deepLinks";
 
 type SearchView = "split" | "constellation";
-
-const ENTITY_ROUTE: Record<string, string> = {
-  paper: "/library",
-  library_entry: "/library",
-  resource: "/workspace",
-  issue: "/workspace",
-  task: "/tasks",
-  event: "/calendar",
-};
 
 const ENTITY_LABEL: Record<string, string> = {
   paper: "Bài báo",
@@ -117,8 +109,7 @@ export function SearchPage() {
   }, [activeHit, searchQuery.data]);
 
   function openSource(hit: SearchHit) {
-    const base = ENTITY_ROUTE[hit.entity_type] ?? "/workspace";
-    navigate(hit.project_id ? `${base}?project=${hit.project_id}` : base);
+    navigate(buildEntityUrl({ entityType: hit.entity_type, entityId: hit.entity_id, projectId: hit.project_id }));
   }
 
   return (

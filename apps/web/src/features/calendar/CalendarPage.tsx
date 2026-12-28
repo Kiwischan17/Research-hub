@@ -1,5 +1,5 @@
 import { FormEvent, useEffect, useMemo, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CalendarEventItem, researchApi } from "../../shared/api/client";
 import { EditorialEmptyState, StatusPill } from "../../shared/ui/EditorialPrimitives";
@@ -125,6 +125,7 @@ function parseSlotToRange(slotLabel: string, baseDate: Date): { start: Date; end
 }
 
 export function CalendarPage() {
+  const location = useLocation();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const projects = useQuery({ queryKey: ["projects", "all"], queryFn: () => researchApi.listProjects(), retry: false });
@@ -194,6 +195,23 @@ export function CalendarPage() {
     enabled: Boolean(projectId),
     retry: false,
   });
+
+  useEffect(() => {
+    const reqEvent = new URLSearchParams(location.search).get("event");
+    if (reqEvent && events.data && events.data.length > 0) {
+      const found = events.data.find((ev) => ev.id === reqEvent);
+      if (found) {
+        setSelectedItem({
+          id: found.id,
+          kind: "meeting",
+          title: found.title,
+          startIso: found.start_at,
+          endIso: found.end_at,
+          eventRef: found,
+        });
+      }
+    }
+  }, [location.search, events.data]);
   const polls = useQuery({
     queryKey: ["polls", projectId],
     queryFn: () => researchApi.listPolls(projectId),

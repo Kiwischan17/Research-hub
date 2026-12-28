@@ -1,5 +1,5 @@
 import { ChangeEvent, FormEvent, useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ResearchIssueItem,
@@ -51,6 +51,7 @@ function formatShortTime(iso?: string | null): string {
 
 export function WorkspacePage() {
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const location = useLocation();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const projects = useQuery({ queryKey: ["projects", "all"], queryFn: () => researchApi.listProjects(), retry: false });
@@ -82,11 +83,15 @@ export function WorkspacePage() {
   const [guidanceNotice, setGuidanceNotice] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!projectId && projects.data && projects.data.length > 0) {
-      const requested = new URLSearchParams(window.location.search).get("project");
-      setProjectId(projects.data.find((p) => p.id === requested)?.id ?? projects.data[0].id);
+    if (!projects.data || projects.data.length === 0) return;
+    const requested = new URLSearchParams(location.search).get("project");
+    if (requested) {
+      const match = projects.data.find((p) => p.id === requested);
+      if (match && match.id !== projectId) setProjectId(match.id);
+    } else if (!projectId) {
+      setProjectId(projects.data[0].id);
     }
-  }, [projects.data, projectId]);
+  }, [projects.data, projectId, location.search]);
 
   const activeProject = (projects.data ?? []).find((p) => p.id === projectId) ?? null;
   const isSupervisorInProject = activeProject?.my_role === "supervisor";
@@ -94,18 +99,26 @@ export function WorkspacePage() {
 
   useEffect(() => {
     if (!activeProject) return;
-    setSelectedIssue(null);
-    setSelectedReview(null);
+    const sp = new URLSearchParams(location.search);
+    const reqRoom = sp.get("room");
+    const reqIssue = sp.get("issue");
+    const reqReview = sp.get("review");
+    const reqResource = sp.get("resource");
     setGuidanceNotice(null);
-    const reqRoom = new URLSearchParams(window.location.search).get("room");
-    if (reqRoom === "guidance") {
+    if (reqRoom === "guidance" || reqIssue || reqReview) {
       setRoom("guidance");
+    } else if (reqRoom === "files" || reqResource) {
+      setRoom("files");
+    } else if (reqRoom === "issues") {
+      setRoom("issues");
+    } else if (reqRoom === "studio") {
+      setRoom("studio");
     } else if (activeProject.my_role === "supervisor") {
       setRoom("overview");
     } else {
       setRoom("studio");
     }
-  }, [activeProject?.id, activeProject?.my_role]);
+  }, [activeProject?.id, activeProject?.my_role, location.search]);
 
   const members = useQuery({
     queryKey: ["project-members", projectId],
@@ -308,6 +321,35 @@ export function WorkspacePage() {
   const outputResources = authorizedResources.filter((r) => r.kind === "result" || r.is_pinned);
   const issueList = issues.data ?? [];
   const reviewList = reviews.data ?? [];
+
+  useEffect(() => {
+    const sp = new URLSearchParams(location.search);
+    const reqIssue = sp.get("issue");
+    const reqReview = sp.get("review");
+    const reqResource = sp.get("resource");
+    if (reqIssue && issueList.length > 0) {
+      const found = issueList.find((i) => i.id === reqIssue);
+      if (found) {
+        setSelectedReview(null);
+        setSelectedIssue(found);
+      }
+    }
+    if (reqReview && reviewList.length > 0) {
+      const found = reviewList.find((r) => r.id === reqReview);
+      if (found) {
+        setSelectedIssue(null);
+        setSelectedReview(found);
+      }
+    }
+    if (reqResource && authorizedResources.length > 0) {
+      const found = authorizedResources.find((r) => r.id === reqResource);
+      if (found) {
+        setSelectedResource(found);
+        setPanelOpen(true);
+        setInspTab("inspector");
+      }
+    }
+  }, [location.search, issueList, reviewList, authorizedResources]);
   const pendingReviews = reviewList.filter((r) => r.status === "pending" || r.status === "in_review");
   const waitingIssues = issueList.filter((i) => i.status === "waiting_supervisor");
   const pendingFeedbackCount = pendingReviews.length + waitingIssues.length;
@@ -809,7 +851,15 @@ export function WorkspacePage() {
                   </tr>
                 ) : (
                   issueList.map((i) => (
-                    <tr key={i.id}>
+                    <tr
+                      key={i.id}
+                      className="cursor-pointer"
+                      onClick={() => {
+                        setSelectedReview(null);
+                        setSelectedIssue(i);
+                        setRoom("guidance");
+                      }}
+                    >
                       <td className="font-semibold text-[var(--action-primary)]">{i.code}</td>
                       <td>
                         <strong>{i.title}</strong>

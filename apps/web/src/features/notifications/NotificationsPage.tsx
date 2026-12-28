@@ -5,18 +5,10 @@ import { NotificationItem, researchApi } from "../../shared/api/client";
 import { EditorialEmptyState } from "../../shared/ui/EditorialPrimitives";
 import { SettingsTab } from "../../shared/ui/SettingsModal";
 import { MaterialIcon } from "../../shared/ui/MaterialIcon";
+import { buildEntityUrl } from "../../shared/lib/deepLinks";
 
 type M05Tab = "inbox" | "newspaper";
 type InboxFilter = "pending" | "unread" | "all" | "resolved";
-
-const ENTITY_LINK: Record<string, string> = {
-  paper: "/library",
-  library_entry: "/library",
-  resource: "/workspace",
-  issue: "/workspace",
-  task: "/tasks",
-  event: "/calendar",
-};
 
 const EVENT_TYPE_LABELS: Record<string, string> = {
   review_requested: "Yêu cầu phản biện",
@@ -356,9 +348,13 @@ export function NotificationsPage() {
                         type="button"
                         className="ros-btn-primary w-full sm:w-auto sm:min-w-[260px]"
                         onClick={() => {
-                          const base = ENTITY_LINK[selected.target_type!] ?? "/workspace";
-                          const targetUrl = selected.project_id ? `${base}?project=${encodeURIComponent(selected.project_id)}` : base;
-                          navigate(targetUrl);
+                          navigate(
+                            buildEntityUrl({
+                              entityType: selected.target_type,
+                              entityId: selected.target_id,
+                              projectId: selected.project_id,
+                            })
+                          );
                         }}
                       >
                         <span>{ctaLabel}</span>
@@ -407,7 +403,15 @@ export function NotificationsPage() {
                     <button
                       key={n.id}
                       type="button"
-                      onClick={() => navigate(n.target_type ? (ENTITY_LINK[n.target_type] ?? "/workspace") : "/workspace")}
+                      onClick={() =>
+                        navigate(
+                          buildEntityUrl({
+                            entityType: n.target_type,
+                            entityId: n.target_id,
+                            projectId: n.project_id,
+                          })
+                        )
+                      }
                       className="w-full text-left py-4 px-0 bg-transparent border-0 hover:bg-[var(--surface-hover)] rounded-md transition-colors cursor-pointer flex items-center justify-between gap-6"
                     >
                       <div className="min-w-0 space-y-1">
