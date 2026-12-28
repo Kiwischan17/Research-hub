@@ -218,50 +218,70 @@ export function NotificationsPage() {
         </div>
       )}
 
-      {/* 3A — RESEARCH NEWSPAPER (RESEARCH DIGEST) */}
+      {/* Bản tin tóm tắt */}
       {mode === "newspaper" && (
         <section className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <span className="font-technical text-[11px] text-[var(--text-secondary)] uppercase">
-              Research Digest ({digestFreq === "day" ? "Ngày" : "Tuần"}) · Tách biệt với Research Briefing GVHD
+            <span className="text-xs text-[var(--text-secondary)]">
+              Tổng hợp thông báo &amp; đề tài theo quyền truy cập của bạn.
             </span>
             <div className="m02-view-switch">
-              <button type="button" data-active={digestFreq === "day"} onClick={() => setDigestFreq("day")}>Bản tin Ngày</button>
-              <button type="button" data-active={digestFreq === "week"} onClick={() => setDigestFreq("week")}>Bản tin Tuần</button>
+              <button type="button" data-active={digestFreq === "day"} onClick={() => setDigestFreq("day")}>Hôm nay</button>
+              <button type="button" data-active={digestFreq === "week"} onClick={() => setDigestFreq("week")}>Tuần này</button>
             </div>
           </div>
 
           <div className="m05-paper-grid">
-            <article className="ros-card p-6 space-y-3 bg-[var(--surface-panel)]">
-              <span className="font-technical text-[11px] text-[var(--action-primary)] uppercase">Tổng hợp từ dữ liệu được phép truy cập</span>
-              <h2 className="font-display text-3xl font-semibold m-0 leading-tight">
-                Chuyển động Nghiên cứu Cá nhân hóa
+            <article className="ros-card p-6 space-y-3">
+              <h2 className="font-display text-2xl font-bold m-0 leading-tight">
+                Tóm tắt hoạt động ({digestFreq === "day" ? "Hôm nay" : "Tuần này"})
               </h2>
-              <p className="text-xs text-[var(--text-secondary)] m-0 leading-relaxed">
-                Hiện ghi nhận <strong>{items.data?.length ?? 0}</strong> tín hiệu trong danh mục hiện hành trên <strong>{projects.data?.length ?? 0}</strong> đề tài bạn tham gia.
+              <p className="text-xs text-[var(--text-secondary)] m-0">
+                {items.data?.length ?? 0} thông báo · {projects.data?.length ?? 0} đề tài đang tham gia.
               </p>
-              <div className="ros-hairline-list pt-2">
-                {(items.data ?? []).slice(0, 4).map((n) => (
-                  <div key={n.id} className="ros-hairline-row flex justify-between gap-3 text-xs">
-                    <span className="font-medium">{n.title}</span>
-                    <span className="font-technical text-[var(--text-secondary)]">{new Date(n.created_at).toLocaleDateString("vi-VN")}</span>
-                  </div>
-                ))}
+              <div className="ros-hairline-list pt-1">
+                {(items.data ?? []).length === 0 ? (
+                  <p className="text-xs text-[var(--text-secondary)] py-4 m-0">Chưa có hoạt động mới trong khoảng thời gian này.</p>
+                ) : (
+                  (items.data ?? []).slice(0, 6).map((n) => (
+                    <button
+                      key={n.id}
+                      type="button"
+                      onClick={() => navigate(n.target_type ? (ENTITY_LINK[n.target_type] ?? "/workspace") : "/workspace")}
+                      className="ros-hairline-row w-full text-left flex items-center justify-between gap-3 text-xs cursor-pointer"
+                    >
+                      <span className="font-medium truncate">{n.title}</span>
+                      <span className="font-technical text-[11px] text-[var(--text-secondary)] shrink-0">
+                        {new Date(n.created_at).toLocaleDateString("vi-VN")} →
+                      </span>
+                    </button>
+                  ))
+                )}
               </div>
             </article>
 
-            <div className="space-y-4">
-              <div className="p-5 rounded-xl bg-[#5DEA90] text-[#151525] space-y-1.5">
-                <span className="font-technical text-[10.5px] font-bold uppercase">M01 · M02 · M03</span>
-                <strong className="font-display text-2xl block">Truy cập đối tượng nguồn</strong>
-                <p className="text-xs m-0">Mọi mục trong bản tin đều dẫn trực tiếp tới tài liệu, nhiệm vụ hoặc thảo luận nếu bạn còn quyền.</p>
+            <aside className="ros-card p-5 space-y-3">
+              <strong className="text-sm block border-b border-[var(--border-subtle)] pb-2">
+                Đề tài của bạn
+              </strong>
+              <div className="ros-hairline-list">
+                {(projects.data ?? []).length === 0 ? (
+                  <p className="text-xs text-[var(--text-secondary)] py-3 m-0">Chưa có đề tài nào.</p>
+                ) : (
+                  (projects.data ?? []).map((p) => (
+                    <button
+                      key={p.id}
+                      type="button"
+                      onClick={() => navigate(`/workspace?project=${p.id}`)}
+                      className="ros-hairline-row w-full text-left flex items-center justify-between gap-2 text-xs cursor-pointer"
+                    >
+                      <span className="font-medium truncate">{p.title}</span>
+                      <span className="font-technical text-[11px] text-[var(--action-primary)] shrink-0">Mở →</span>
+                    </button>
+                  ))
+                )}
               </div>
-              <div className="p-5 rounded-xl bg-[#2A28AD] text-[#F6FBFA] space-y-1.5">
-                <span className="font-technical text-[10.5px] font-bold uppercase">MINH BẠCH</span>
-                <strong className="font-display text-2xl block">Không suy diễn AI</strong>
-                <p className="text-xs m-0 opacity-90">Bản tin chỉ phản ánh sự kiện thực tế đã xảy ra, không chấm điểm hay xếp hạng thành viên.</p>
-              </div>
-            </div>
+            </aside>
           </div>
         </section>
       )}
