@@ -1,4 +1,5 @@
-import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { createContext, ReactNode, useCallback, useContext, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { MaterialIcon, MaterialIconName } from "./MaterialIcon";
 
 export type ToastTone = "success" | "error" | "warning" | "info";
@@ -31,22 +32,6 @@ const TONE_ICON: Record<ToastTone, MaterialIconName> = {
 export function ToastProvider({ children }: { children: ReactNode }) {
   const [toasts, setToasts] = useState<ToastEntry[]>([]);
   const timers = useRef<Map<string, number>>(new Map());
-  const regionRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    const el = regionRef.current as (HTMLDivElement & { showPopover?: () => void; hidePopover?: () => void }) | null;
-    if (!el) return;
-    try {
-      if (toasts.length > 0) {
-        if (el.matches?.(":popover-open")) el.hidePopover?.();
-        el.showPopover?.();
-      } else if (el.matches?.(":popover-open")) {
-        el.hidePopover?.();
-      }
-    } catch {
-      // fallback to z-index when popover API is unavailable
-    }
-  }, [toasts.length]);
 
   const dismiss = useCallback((id: string) => {
     const existing = timers.current.get(id);
@@ -85,34 +70,43 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     [notify, dismiss]
   );
 
+  const portalTarget =
+    typeof document !== "undefined"
+      ? ((Array.from(document.querySelectorAll("dialog[open]")).pop() as HTMLElement | undefined) ?? document.body)
+      : null;
+
+  const regionNode = (
+    <div className="ros-toast-region" aria-label="Thông báo thao tác">
+      {toasts.map((t) => (
+        <div
+          key={t.id}
+          className="ros-toast"
+          data-tone={t.tone}
+          data-closing={t.closing ? "true" : "false"}
+          role={t.tone === "error" ? "alert" : "status"}
+          aria-live={t.tone === "error" ? "assertive" : "polite"}
+        >
+          <span className="ros-toast-icon" aria-hidden="true">
+            <MaterialIcon name={TONE_ICON[t.tone]} size={15} />
+          </span>
+          <span className="ros-toast-msg">{t.message}</span>
+          <button
+            type="button"
+            className="ros-toast-close"
+            onClick={() => dismiss(t.id)}
+            aria-label="Đóng thông báo"
+          >
+            <MaterialIcon name="close" size={14} />
+          </button>
+        </div>
+      ))}
+    </div>
+  );
+
   return (
     <ToastContext.Provider value={value}>
       {children}
-      <div ref={regionRef} popover="manual" className="ros-toast-region" aria-label="Thông báo thao tác">
-        {toasts.map((t) => (
-          <div
-            key={t.id}
-            className="ros-toast"
-            data-tone={t.tone}
-            data-closing={t.closing ? "true" : "false"}
-            role={t.tone === "error" ? "alert" : "status"}
-            aria-live={t.tone === "error" ? "assertive" : "polite"}
-          >
-            <span className="ros-toast-icon" aria-hidden="true">
-              <MaterialIcon name={TONE_ICON[t.tone]} size={15} />
-            </span>
-            <span className="ros-toast-msg">{t.message}</span>
-            <button
-              type="button"
-              className="ros-toast-close"
-              onClick={() => dismiss(t.id)}
-              aria-label="Đóng thông báo"
-            >
-              <MaterialIcon name="close" size={14} />
-            </button>
-          </div>
-        ))}
-      </div>
+      {portalTarget ? createPortal(regionNode, portalTarget) : regionNode}
     </ToastContext.Provider>
   );
 }
