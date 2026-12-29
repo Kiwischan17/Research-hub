@@ -103,6 +103,19 @@ export function ProjectsPage() {
     retry: false,
   });
 
+  const wsStorageCfg = useQuery({
+    queryKey: ["storage-config", "workspace", activeWsId],
+    queryFn: () => researchApi.getWorkspaceStorageConfig(activeWsId),
+    enabled: Boolean(activeWsId) && activeWsId !== "standalone",
+    retry: false,
+  });
+
+  const oauthStatus = useQuery({
+    queryKey: ["oauth-google-status"],
+    queryFn: () => researchApi.getGoogleOAuthStatus(),
+    retry: false,
+  });
+
   const taskQueries = useQueries({
     queries: scopedProjects.slice(0, 6).map((p) => ({
       queryKey: ["tasks", p.id],
@@ -792,12 +805,29 @@ export function ProjectsPage() {
                           Chỉ tài nguyên dùng chung mới mặc định lưu vào Drive tập trung. Tài nguyên cá nhân và kết quả công việc tiếp tục dùng Drive cá nhân.
                         </span>
                       </div>
-                      <span className="ros-pill ros-pill-neutral">
-                        Chưa cấu hình Google Drive
+                      <span className={`ros-pill ${wsStorageCfg.data?.connection_status === "connected" ? "ros-pill-mint" : "ros-pill-neutral"}`}>
+                        {wsStorageCfg.data?.connection_status === "connected" ? "Đã kết nối Google Drive" : "Chưa cấu hình Google Drive"}
                       </span>
                     </div>
-                    <div className="text-[11.5px] text-[var(--text-secondary)]">
-                      Nguồn hiện tại: <strong className="text-[var(--text-primary)]">Kho lưu trữ ResearchOS</strong> · Để kết nối Google Drive / Shared Drive của nhóm, quản trị viên cần cấu hình Google OAuth (`drive.file`) trên máy chủ.
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-[11.5px] text-[var(--text-secondary)]">
+                      <span>
+                        Nguồn hiện tại:{" "}
+                        <strong className="text-[var(--text-primary)]">
+                          {wsStorageCfg.data?.connection_status === "connected"
+                            ? `${wsStorageCfg.data.connected_account_email ?? "Google Drive"}${wsStorageCfg.data.root_folder_name ? ` / ${wsStorageCfg.data.root_folder_name}` : ""}`
+                            : "Kho lưu trữ ResearchOS"}
+                        </strong>
+                        {!oauthStatus.data?.oauth_configured &&
+                          " · Để kết nối Google Drive / Shared Drive của nhóm, quản trị viên cần cấu hình Google OAuth (drive.file) trên máy chủ."}
+                      </span>
+                      {isWsAdmin && oauthStatus.data?.oauth_configured && (
+                        <a
+                          href="/api/v1/storage/oauth/google/authorize?purpose=central"
+                          className="ros-btn-ghost !min-h-[28px] !py-1 !px-3 !text-xs"
+                        >
+                          Kết nối Google Drive
+                        </a>
+                      )}
                     </div>
                   </section>
                 )}

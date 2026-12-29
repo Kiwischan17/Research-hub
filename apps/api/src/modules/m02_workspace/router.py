@@ -9,6 +9,12 @@ from sqlalchemy.orm import Session
 
 from core.config import get_settings
 from core.errors import ProblemDetailException
+from integrations.adapters import (
+    DRIVE_FILE_SCOPE,
+    GoogleDriveAdapter,
+    SupabaseStorageAdapter,
+    encrypt_secret,
+)
 from core.security import (
     AuthenticatedUser,
     can_view_resource,
@@ -1283,22 +1289,144 @@ def update_project_storage_config(
     )
 
 
+class SignedUploadRequestIn(BaseModel):
+    filename: str = Field(min_length=1, max_length=255)
+    mime_type: str | None = None
+
+
 @router.get("/storage/oauth/google/status")
 def get_google_oauth_status(
     user: AuthenticatedUser = Depends(get_current_user),
     db: Session = Depends(get_db_session),
 ) -> dict:
-    settings = get_settings()
-    oauth_configured = bool(getattr(settings, "google_client_id", ""))
-    conn = db.execute(
+    drive_adapter = GoogleDriveAdapter()
+    supa_adapter = SupabaseStorageAdapter()
+    conns = db.execute(
         select(OAuthConnection).where(OAuthConnection.user_id == user.user_id, OAuthConnection.provider == "google_drive")
-    ).scalar_one_or_none()
+    ).scalars().all()
+    primary = conns[0] if conns else None
     return {
-        "oauth_configured": oauth_configured,
-        "status": conn.status if conn else ("ready" if oauth_configured else "not_configured"),
-        "account_email": conn.account_email if conn else None,
-        "scopes": conn.scopes if conn else [],
+        "oauth_configured": drive_adapter.is_configured,
+        "supabase_storage_configured": supa_adapter.is_configured,
+        "status": primary.status if primary else ("ready" if drive_adapter.is_configured else "not_configured"),
+        "account_email": primary.account_email if primary else None,
+        "scopes": primary.scopes if primary else [],
+        "connections": [
+            {
+                "id": str(c.id),
+                "account_email": c.account_email,
+                "status": c.status,
+                "scopes": c.scopes,
+                "purpose": (c.encrypted_meta or {}).get("purpose", "personal"),
+            }
+            for c in conns
+        ],
     }
+
+
+@router.get("/storage/oauth/google/authorize")
+def authorize_google_drive(
+    purpose: Literal["personal", "central"] = "personal",
+    user: AuthenticatedUser = Depends(get_current_user),
+) -> dict:
+    drive_adapter = GoogleDriveAdapter()
+    state_token = f"{user.user_id}:{purpose}"
+    return {"auth_url": drive_adapter.build_auth_url(state=state_token), "scope": DRIVE_FILE_SCOPE}
+
+
+@router.get("/storage/oauth/google/callback")
+async def callback_google_drive(
+    code: str,
+    state: str,
+    db: Session = Depends(get_db_session),
+) -> dict:
+    drive_adapter = GoogleDriveAdapter()
+    parts = state.split(":", 1)
+    try:
+        user_id = UUID(parts[0])
+    except ValueError as exc:
+        raise ProblemDetailException(400, "Invalid OAuth State", "Malformed state parameter.") from exc
+    purpose = parts[1] if len(parts) > 1 and parts[1] in ("personal", "central") else "personal"
+
+    tokens = await drive_adapter.exchange_code(code)
+    access_token = tokens.get("access_token", "")
+    refresh_token = tokens.get("refresh_token", "")
+    about = await drive_adapter.get_about_quota(access_token)
+    email = about.get("user", {}).get("emailAddress")
+
+    conn = db.execute(
+        select(OAuthConnection).where(
+            OAuthConnection.user_id == user_id,
+            OAuthConnection.provider == "google_drive",
+        )
+    ).scalar_one_or_none()
+    if conn is None:
+        conn = OAuthConnection(user_id=user_id, provider="google_drive")
+        db.add(conn)
+    conn.account_email = email
+    conn.scopes = [DRIVE_FILE_SCOPE]
+    conn.status = "connected"
+    conn.encrypted_meta = {
+        "purpose": purpose,
+        "access_token_enc": encrypt_secret(access_token) if access_token else "",
+        "refresh_token_enc": encrypt_secret(refresh_token) if refresh_token else "",
+        "quota": about.get("storageQuota", {}),
+    }
+    db.commit()
+    return {"status": "connected", "account_email": email, "purpose": purpose, "scopes": conn.scopes}
+
+
+@router.delete("/storage/oauth/google/connections/{connection_id}", status_code=204)
+def disconnect_google_drive(
+    connection_id: UUID,
+    user: AuthenticatedUser = Depends(get_current_user),
+    db: Session = Depends(get_db_session),
+) -> Response:
+    conn = db.get(OAuthConnection, connection_id)
+    if conn is None or conn.user_id != user.user_id:
+        raise ProblemDetailException(404, "Not Found", "OAuth connection not found.")
+    db.delete(conn)
+    db.commit()
+    return Response(status_code=204)
+
+
+@router.post("/projects/{project_id}/resources/upload-url")
+def create_resource_upload_url(
+    project_id: UUID,
+    body: SignedUploadRequestIn,
+    user: AuthenticatedUser = Depends(get_current_user),
+    db: Session = Depends(get_db_session),
+) -> dict:
+    require_project_role(db, project_id, user.user_id, allowed_roles=("lead", "member"))
+    supa = SupabaseStorageAdapter()
+    safe_name = body.filename.replace("/", "_").replace("\\", "_")
+    storage_path = f"projects/{project_id}/{user.user_id}/{safe_name}"
+    signed_url = supa.create_signed_upload_url(storage_path, expires_in_seconds=300)
+    return {"upload_url": signed_url, "storage_path": storage_path, "bucket": supa.bucket}
+
+
+@router.get("/resources/{resource_id}/download-url")
+def get_resource_download_url(
+    resource_id: UUID,
+    user: AuthenticatedUser = Depends(get_current_user),
+    db: Session = Depends(get_db_session),
+) -> dict:
+    resource = db.get(Resource, resource_id)
+    if resource is None or resource.archived_at is not None:
+        raise ProblemDetailException(404, "Not Found", "Resource not found.")
+    can_view, *_ = resolve_resource_access(db, resource, user.user_id)
+    if not can_view:
+        raise ProblemDetailException(403, "Forbidden", "You do not have access to this resource.")
+
+    if resource.external_url:
+        return {"download_url": resource.external_url, "provider": resource.storage_provider}
+
+    ver = db.get(ResourceVersion, resource.current_version_id) if resource.current_version_id else None
+    if ver and ver.storage_path:
+        supa = SupabaseStorageAdapter()
+        return {"download_url": supa.create_signed_download_url(ver.storage_path, expires_in_seconds=300), "provider": "researchos"}
+
+    raise ProblemDetailException(404, "No File Attached", "This resource does not have an attached file or URL yet.")
 
 
 @router.post("/projects/{project_id}/briefings/{briefing_id}/share", response_model=BriefingOut)
@@ -1725,19 +1853,141 @@ def update_project_storage_config(
     )
 
 
+class SignedUploadRequestIn(BaseModel):
+    filename: str = Field(min_length=1, max_length=255)
+    mime_type: str | None = None
+
+
 @router.get("/storage/oauth/google/status")
 def get_google_oauth_status(
     user: AuthenticatedUser = Depends(get_current_user),
     db: Session = Depends(get_db_session),
 ) -> dict:
-    settings = get_settings()
-    oauth_configured = bool(getattr(settings, "google_client_id", ""))
-    conn = db.execute(
+    drive_adapter = GoogleDriveAdapter()
+    supa_adapter = SupabaseStorageAdapter()
+    conns = db.execute(
         select(OAuthConnection).where(OAuthConnection.user_id == user.user_id, OAuthConnection.provider == "google_drive")
-    ).scalar_one_or_none()
+    ).scalars().all()
+    primary = conns[0] if conns else None
     return {
-        "oauth_configured": oauth_configured,
-        "status": conn.status if conn else ("ready" if oauth_configured else "not_configured"),
-        "account_email": conn.account_email if conn else None,
-        "scopes": conn.scopes if conn else [],
+        "oauth_configured": drive_adapter.is_configured,
+        "supabase_storage_configured": supa_adapter.is_configured,
+        "status": primary.status if primary else ("ready" if drive_adapter.is_configured else "not_configured"),
+        "account_email": primary.account_email if primary else None,
+        "scopes": primary.scopes if primary else [],
+        "connections": [
+            {
+                "id": str(c.id),
+                "account_email": c.account_email,
+                "status": c.status,
+                "scopes": c.scopes,
+                "purpose": (c.encrypted_meta or {}).get("purpose", "personal"),
+            }
+            for c in conns
+        ],
     }
+
+
+@router.get("/storage/oauth/google/authorize")
+def authorize_google_drive(
+    purpose: Literal["personal", "central"] = "personal",
+    user: AuthenticatedUser = Depends(get_current_user),
+) -> dict:
+    drive_adapter = GoogleDriveAdapter()
+    state_token = f"{user.user_id}:{purpose}"
+    return {"auth_url": drive_adapter.build_auth_url(state=state_token), "scope": DRIVE_FILE_SCOPE}
+
+
+@router.get("/storage/oauth/google/callback")
+async def callback_google_drive(
+    code: str,
+    state: str,
+    db: Session = Depends(get_db_session),
+) -> dict:
+    drive_adapter = GoogleDriveAdapter()
+    parts = state.split(":", 1)
+    try:
+        user_id = UUID(parts[0])
+    except ValueError as exc:
+        raise ProblemDetailException(400, "Invalid OAuth State", "Malformed state parameter.") from exc
+    purpose = parts[1] if len(parts) > 1 and parts[1] in ("personal", "central") else "personal"
+
+    tokens = await drive_adapter.exchange_code(code)
+    access_token = tokens.get("access_token", "")
+    refresh_token = tokens.get("refresh_token", "")
+    about = await drive_adapter.get_about_quota(access_token)
+    email = about.get("user", {}).get("emailAddress")
+
+    conn = db.execute(
+        select(OAuthConnection).where(
+            OAuthConnection.user_id == user_id,
+            OAuthConnection.provider == "google_drive",
+        )
+    ).scalar_one_or_none()
+    if conn is None:
+        conn = OAuthConnection(user_id=user_id, provider="google_drive")
+        db.add(conn)
+    conn.account_email = email
+    conn.scopes = [DRIVE_FILE_SCOPE]
+    conn.status = "connected"
+    conn.encrypted_meta = {
+        "purpose": purpose,
+        "access_token_enc": encrypt_secret(access_token) if access_token else "",
+        "refresh_token_enc": encrypt_secret(refresh_token) if refresh_token else "",
+        "quota": about.get("storageQuota", {}),
+    }
+    db.commit()
+    return {"status": "connected", "account_email": email, "purpose": purpose, "scopes": conn.scopes}
+
+
+@router.delete("/storage/oauth/google/connections/{connection_id}", status_code=204)
+def disconnect_google_drive(
+    connection_id: UUID,
+    user: AuthenticatedUser = Depends(get_current_user),
+    db: Session = Depends(get_db_session),
+) -> Response:
+    conn = db.get(OAuthConnection, connection_id)
+    if conn is None or conn.user_id != user.user_id:
+        raise ProblemDetailException(404, "Not Found", "OAuth connection not found.")
+    db.delete(conn)
+    db.commit()
+    return Response(status_code=204)
+
+
+@router.post("/projects/{project_id}/resources/upload-url")
+def create_resource_upload_url(
+    project_id: UUID,
+    body: SignedUploadRequestIn,
+    user: AuthenticatedUser = Depends(get_current_user),
+    db: Session = Depends(get_db_session),
+) -> dict:
+    require_project_role(db, project_id, user.user_id, allowed_roles=("lead", "member"))
+    supa = SupabaseStorageAdapter()
+    safe_name = body.filename.replace("/", "_").replace("\\", "_")
+    storage_path = f"projects/{project_id}/{user.user_id}/{safe_name}"
+    signed_url = supa.create_signed_upload_url(storage_path, expires_in_seconds=300)
+    return {"upload_url": signed_url, "storage_path": storage_path, "bucket": supa.bucket}
+
+
+@router.get("/resources/{resource_id}/download-url")
+def get_resource_download_url(
+    resource_id: UUID,
+    user: AuthenticatedUser = Depends(get_current_user),
+    db: Session = Depends(get_db_session),
+) -> dict:
+    resource = db.get(Resource, resource_id)
+    if resource is None or resource.archived_at is not None:
+        raise ProblemDetailException(404, "Not Found", "Resource not found.")
+    can_view, *_ = resolve_resource_access(db, resource, user.user_id)
+    if not can_view:
+        raise ProblemDetailException(403, "Forbidden", "You do not have access to this resource.")
+
+    if resource.external_url:
+        return {"download_url": resource.external_url, "provider": resource.storage_provider}
+
+    ver = db.get(ResourceVersion, resource.current_version_id) if resource.current_version_id else None
+    if ver and ver.storage_path:
+        supa = SupabaseStorageAdapter()
+        return {"download_url": supa.create_signed_download_url(ver.storage_path, expires_in_seconds=300), "provider": "researchos"}
+
+    raise ProblemDetailException(404, "No File Attached", "This resource does not have an attached file or URL yet.")
