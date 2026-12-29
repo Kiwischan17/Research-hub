@@ -166,16 +166,6 @@ export function AppShell() {
       <div className="ros-rail-group">
         <button
           type="button"
-          className="ros-rail-btn"
-          onClick={openFocusTimer}
-          data-tooltip="Đồng hồ tập trung"
-          aria-label="Mở đồng hồ tập trung"
-          title="Đồng hồ tập trung"
-        >
-          <MaterialIcon name="timer" size={19} />
-        </button>
-        <button
-          type="button"
           ref={trigger}
           className="ros-rail-btn"
           onClick={() => setSearchOpen(true)}
