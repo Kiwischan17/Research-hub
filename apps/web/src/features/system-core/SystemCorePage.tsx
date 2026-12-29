@@ -432,10 +432,10 @@ export function SystemCorePage() {
   return (
     <div className="mp-shell">
       <div className="ros-home-heading"><h1 className="font-display">My Space</h1><span>Công việc và tài nguyên của bạn</span></div>
-      {/* Row 2 Filter Bar (exact match to design) */}
-      <div className="mp-subbar">
+      {/* Compact Single-Row 3-Group Toolbar */}
+      <div className="mp-subbar" role="toolbar" aria-label="Thanh công cụ My Space">
         <div className="mp-subbar-left">
-          <div className="mp-pill-select">
+          <div className="mp-pill-select" title="Chọn đề tài nghiên cứu">
             <MaterialIcon name="folder" size={14} />
             <select
               aria-label="Chọn đề tài nghiên cứu"
@@ -454,10 +454,9 @@ export function SystemCorePage() {
             </select>
           </div>
 
-          <div className="mp-pill-select">
-            <MaterialIcon name="workspace" size={14} />
+          <div className="mp-pill-select" title="Phạm vi công việc theo trách nhiệm">
             <select
-              aria-label="Chọn góc nhìn công việc"
+              aria-label="Chọn phạm vi công việc"
               value={effectiveLens}
               onChange={(e) => setWorkLens(e.target.value as WorkLens)}
             >
@@ -467,43 +466,13 @@ export function SystemCorePage() {
               {responsibility.canSupervise && <option value="supervise">Chờ hướng dẫn</option>}
             </select>
           </div>
-
-          {responsibility.labels.length > 0 && (
-            <span
-              className="hidden sm:inline-flex items-center rounded-full bg-[var(--selected-bg)] text-[var(--selected-fg)] px-2.5 py-1 text-[11px] font-medium"
-              title="Trách nhiệm được tổng hợp tự động theo quyền thực tế"
-            >
-              {responsibility.labels.join(" · ")}
-            </span>
-          )}
-
-          <Link
-            to="/projects"
-            className="mp-manage-icon-btn"
-            title={`Quản lý dự án (${projectList.length})`}
-            aria-label={`Quản lý dự án (${projectList.length})`}
-          >
-            <MaterialIcon name="folder" size={16} />
-          </Link>
         </div>
 
-        <div className="mp-subbar-right">
+        <div className="mp-subbar-center">
           <div className="mp-date-wrap">
             <div className="mp-date-nav">
-              <button type="button" onClick={() => shiftRange(-1)} aria-label="Khoảng trước">
+              <button type="button" onClick={() => shiftRange(-1)} aria-label="Khoảng trước" title="Khoảng trước">
                 ‹
-              </button>
-              <button
-                type="button"
-                className="mp-today-btn"
-                onClick={() => {
-                  const now = new Date();
-                  const todayClean = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-                  setAnchorDate(todayClean);
-                  setCalMonth(new Date(now.getFullYear(), now.getMonth(), 1));
-                }}
-              >
-                Hôm nay
               </button>
               <button
                 type="button"
@@ -513,13 +482,25 @@ export function SystemCorePage() {
                   setCalOpen((o) => !o);
                 }}
                 aria-expanded={calOpen}
-                title="Mở lịch chọn ngày"
+                title="Chọn ngày trên lịch"
               >
-                <MaterialIcon name="calendar" size={14} />
                 <span>{rangeLabel}</span>
               </button>
-              <button type="button" onClick={() => shiftRange(1)} aria-label="Khoảng sau">
+              <button type="button" onClick={() => shiftRange(1)} aria-label="Khoảng sau" title="Khoảng sau">
                 ›
+              </button>
+              <button
+                type="button"
+                className="mp-today-btn"
+                title="Quay về hôm nay"
+                onClick={() => {
+                  const now = new Date();
+                  const todayClean = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+                  setAnchorDate(todayClean);
+                  setCalMonth(new Date(now.getFullYear(), now.getMonth(), 1));
+                }}
+              >
+                Hôm nay
               </button>
             </div>
 
@@ -591,23 +572,38 @@ export function SystemCorePage() {
               </div>
             )}
           </div>
+        </div>
 
-          <div className="mp-pill-select">
-            <select aria-label="Khung thời gian" value={horizon} onChange={(e) => setHorizon(e.target.value as TimeHorizon)}>
+        <div className="mp-subbar-right">
+          <div className="mp-pill-select" title="Khoảng thời gian hiển thị">
+            <MaterialIcon name="calendar" size={14} />
+            <select aria-label="Khoảng thời gian hiển thị" value={horizon} onChange={(e) => setHorizon(e.target.value as TimeHorizon)}>
               <option value="day">Ngày</option>
               <option value="week">Tuần</option>
               <option value="month">Tháng</option>
             </select>
           </div>
 
-          <button
-            type="button"
-            className="mp-view-btn"
-            onClick={() => setViewMode((v) => (v === "graph" ? "list" : "graph"))}
-            title="Chuyển giữa chế độ đồ thị và danh sách"
-          >
-            {viewMode === "graph" ? "Danh sách" : "Đồ thị"}
-          </button>
+          <div className="mp-view-seg" role="group" aria-label="Hình thức hiển thị">
+            <button
+              type="button"
+              data-active={viewMode === "graph"}
+              aria-pressed={viewMode === "graph"}
+              onClick={() => setViewMode("graph")}
+              title="Hiển thị dạng đồ thị ngữ cảnh"
+            >
+              Đồ thị
+            </button>
+            <button
+              type="button"
+              data-active={viewMode === "list"}
+              aria-pressed={viewMode === "list"}
+              onClick={() => setViewMode("list")}
+              title="Hiển thị dạng danh sách"
+            >
+              Danh sách
+            </button>
+          </div>
         </div>
       </div>
 
