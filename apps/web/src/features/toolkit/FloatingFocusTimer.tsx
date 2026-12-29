@@ -249,7 +249,7 @@ export function FloatingFocusTimer({ userId, openSignal }: FloatingFocusTimerPro
                 aria-label="Âm thanh hết giờ"
                 onClick={() => setState((prev) => ({ ...prev, soundEnabled: !prev.soundEnabled }))}
               >
-                <span className="text-[11px] font-medium">{state.soundEnabled ? "🔊" : "🔇"}</span>
+                <MaterialIcon name={state.soundEnabled ? "volumeUp" : "volumeOff"} size={15} />
               </button>
               <button
                 type="button"
