@@ -2,15 +2,6 @@ import { FormEvent, useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { SearchHit, researchApi } from "../shared/api/client";
-import {
-  SANDBOX_PERSONAS,
-  getSandboxPersonaId,
-  isSandboxAllowed,
-  isSandboxEnabled,
-  resetSandboxData,
-  setSandboxEnabled,
-  setSandboxPersonaId,
-} from "../shared/api/localSandbox";
 import { supabase } from "../shared/api/supabase";
 import { SettingsModal, SettingsTab } from "../shared/ui/SettingsModal";
 import { FloatingFocusTimer } from "../features/toolkit/FloatingFocusTimer";
@@ -55,8 +46,6 @@ export function AppShell() {
     setSettingsTab(tab);
     setSettingsOpen(true);
   };
-  const [sandbox, setSandbox] = useState<boolean>(() => isSandboxEnabled());
-  const [sandboxPersonaId, setSandboxPersonaState] = useState<string>(() => getSandboxPersonaId());
   const [timerSignal, setTimerSignal] = useState(0);
   const openFocusTimer = () => setTimerSignal((s) => s + 1);
   const request=useRef(0), dialog=useRef<HTMLDialogElement>(null), input=useRef<HTMLInputElement>(null), trigger=useRef<HTMLButtonElement>(null);
@@ -66,23 +55,6 @@ export function AppShell() {
   const displayName = me.data?.full_name || email || "Tài khoản";
   const initials = displayName.split(/\s+/).filter(Boolean).slice(-2).map((w) => w[0]?.toUpperCase() ?? "").join("") || "U";
 
-  function toggleSandbox(next: boolean) {
-    if (!isSandboxAllowed()) {
-      setSandboxEnabled(false);
-      setSandbox(false);
-      return;
-    }
-    setSandboxEnabled(next);
-    setSandbox(next);
-    queryClient.clear();
-    void queryClient.resetQueries();
-  }
-  function switchSandboxPersona(nextId: string) {
-    setSandboxPersonaId(nextId);
-    setSandboxPersonaState(nextId);
-    queryClient.clear();
-    void queryClient.resetQueries();
-  }
   useEffect(()=>{
     document.documentElement.dataset.theme = theme;
     localStorage.setItem("ros-theme", theme);
