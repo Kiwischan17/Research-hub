@@ -60,7 +60,6 @@ export function SystemCorePage() {
   const [drawer, setDrawer] = useState<ActiveDrawer>(null);
   const [workLens, setWorkLens] = useState<WorkLens>("my");
   const [horizon, setHorizon] = useState<TimeHorizon>("week");
-  const [viewMode, setViewMode] = useState<"graph" | "list">("graph");
   const [anchorDate, setAnchorDate] = useState<Date>(() => {
     const now = new Date();
     return new Date(now.getFullYear(), now.getMonth(), now.getDate());
@@ -397,7 +396,7 @@ export function SystemCorePage() {
 
   useLayoutEffect(() => {
     const canvas = canvasRef.current;
-    if (!canvas || viewMode !== "graph") return;
+    if (!canvas) return;
     const draw = () => {
       const cr = canvas.getBoundingClientRect();
       if (cr.width < 10 || cr.height < 10) return;
@@ -456,7 +455,7 @@ export function SystemCorePage() {
     const ro = new ResizeObserver(draw);
     ro.observe(canvas);
     return () => ro.disconnect();
-  }, [activeId, projectScope, effectiveLens, horizon, viewMode, zoom, activeTask?.id, timelineNodes.length, level1Branches.length, level2Branches.length]);
+  }, [activeId, projectScope, effectiveLens, horizon, zoom, activeTask?.id, timelineNodes.length, level1Branches.length, level2Branches.length]);
 
   return (
     <div className="mp-shell">
@@ -613,27 +612,6 @@ export function SystemCorePage() {
             </select>
           </div>
 
-          <div className="mp-view-seg" role="group" aria-label="Hình thức hiển thị">
-            <button
-              type="button"
-              data-active={viewMode === "graph"}
-              aria-pressed={viewMode === "graph"}
-              onClick={() => setViewMode("graph")}
-              title="Hiển thị dạng đồ thị ngữ cảnh"
-            >
-              Đồ thị
-            </button>
-            <button
-              type="button"
-              data-active={viewMode === "list"}
-              aria-pressed={viewMode === "list"}
-              onClick={() => setViewMode("list")}
-              title="Hiển thị dạng danh sách"
-            >
-              Danh sách
-            </button>
-          </div>
-
           <button
             type="button"
             className="ros-btn-ghost !min-h-[30px] !py-1 !px-2.5 !text-xs"
@@ -669,30 +647,6 @@ export function SystemCorePage() {
               <Link to={`/tasks${pq}`} className="mp-cta-btn no-underline">
                 Mở bảng nhiệm vụ
               </Link>
-            </div>
-          ) : viewMode === "list" ? (
-            <div className="mp-list-fallback" role="region" aria-label="Danh sách nhiệm vụ tương đương">
-              {timelineNodes.map((t) => (
-                <button
-                  key={t.id}
-                  type="button"
-                  className="mp-list-row"
-                  onClick={() =>
-                    setInspected({
-                      kind: "Nhiệm vụ",
-                      title: t.title,
-                      subtitle: `${t.is_overdue ? "Quá hạn" : t.due_at ? shortDay(t.due_at) : "Chưa đặt hạn"} · Ưu tiên ${t.priority}`,
-                      detail: t.description || "Mở bảng nhiệm vụ để cập nhật tiến độ và tài nguyên liên quan.",
-                      to: buildEntityUrl({ entityType: "task", entityId: t.id, projectId: t.project_id || activeId }),
-                      actionLabel: "Mở công việc",
-                    })
-                  }
-                >
-                  <span className="mp-date-text">{t.due_at ? shortDay(t.due_at) : "Mở"}</span>
-                  <strong className="truncate">{t.title}</strong>
-                  <span className="mp-list-meta">{t.is_overdue ? "Quá hạn" : `Ưu tiên ${t.priority}`}</span>
-                </button>
-              ))}
             </div>
           ) : (
             <div className="mp-graph-grid">
