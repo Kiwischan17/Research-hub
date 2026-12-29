@@ -1187,11 +1187,11 @@ export async function handleSandboxFetch<T>(path: string, init: RequestInit = {}
         project_id: pid,
         milestone_id: (body.milestone_id as string) ?? null,
         title: String(body.title ?? "Nhiệm vụ mới"),
-        description: null,
+        description: (body.description as string) ?? null,
         status: "todo",
         priority: String(body.priority ?? "medium"),
         size: (body.size as string) ?? null,
-        assignee_id: state.me.id,
+        assignee_id: "assignee_id" in body ? ((body.assignee_id as string | null) ?? null) : currentUser.id,
         due_at: (body.due_at as string) ?? null,
         is_overdue: false,
       };

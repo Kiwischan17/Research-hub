@@ -454,9 +454,17 @@ export const researchApi = {
   listTasks: (projectId: string) => apiFetch<TaskItem[]>(`/projects/${projectId}/tasks`),
   createTask: (
     projectId: string,
-    payload: { title: string; priority?: TaskItem["priority"]; size?: TaskItem["size"]; milestone_id?: string | null; due_at?: string }
+    payload: {
+      title: string;
+      description?: string;
+      assignee_id?: string | null;
+      priority?: TaskItem["priority"];
+      size?: TaskItem["size"];
+      milestone_id?: string | null;
+      due_at?: string;
+    }
   ) => apiFetch<TaskItem>(`/projects/${projectId}/tasks`, { method: "POST", body: JSON.stringify(payload) }),
-  updateTask: (projectId: string, taskId: string, payload: { status?: TaskItem["status"] }) =>
+  updateTask: (projectId: string, taskId: string, payload: { status?: TaskItem["status"]; assignee_id?: string | null }) =>
     apiFetch<TaskItem>(`/projects/${projectId}/tasks/${taskId}`, { method: "PATCH", body: JSON.stringify(payload) }),
   listTaskChecklists: (projectId: string, taskId: string) =>
     apiFetch<TaskChecklistItem[]>(`/projects/${projectId}/tasks/${taskId}/checklists`),

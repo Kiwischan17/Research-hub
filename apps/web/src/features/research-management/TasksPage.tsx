@@ -82,6 +82,11 @@ export function TasksPage() {
   const [newCheckLabel, setNewCheckLabel] = useState("");
 
   const [title, setTitle] = useState("");
+  const [taskDesc, setTaskDesc] = useState("");
+  const [taskAssigneeId, setTaskAssigneeId] = useState<string>("");
+  const [taskResourceId, setTaskResourceId] = useState<string>("");
+  const [taskSteps, setTaskSteps] = useState<string[]>([]);
+  const [taskStepDraft, setTaskStepDraft] = useState("");
   const [priority, setPriority] = useState<TaskItem["priority"]>("medium");
   const [size, setSize] = useState<NonNullable<TaskItem["size"]>>("M");
   const [milestoneId, setMilestoneId] = useState<string>("");
@@ -126,7 +131,7 @@ export function TasksPage() {
   const resources = useQuery({
     queryKey: ["resources", projectId],
     queryFn: () => researchApi.listResources(projectId),
-    enabled: Boolean(projectId && Boolean(selectedTask)),
+    enabled: Boolean(projectId && (Boolean(selectedTask) || drawer === "task")),
     retry: false,
   });
   const library = useQuery({
@@ -137,32 +142,51 @@ export function TasksPage() {
   });
 
   const createTaskMut = useMutation({
-    mutationFn: (overrideTitle?: string) =>
-      researchApi.createTask(projectId, {
+    mutationFn: async (overrideTitle?: string) => {
+      const selectedRes = (resources.data ?? []).find((r) => r.id === taskResourceId);
+      const descParts = [taskDesc.trim(), selectedRes ? `Tài liệu liên quan: ${selectedRes.title}` : ""].filter(Boolean);
+      const created = await researchApi.createTask(projectId, {
         title: (overrideTitle ?? title).trim(),
+        description: descParts.length > 0 ? descParts.join("\n") : undefined,
+        assignee_id: responsibility.canCoordinate ? (taskAssigneeId || null) : (me.data?.id ?? null),
         priority,
         size,
         milestone_id: milestoneId || null,
         due_at: dueAt ? new Date(dueAt).toISOString() : undefined,
-      }),
+      });
+      if (!overrideTitle && taskSteps.length > 0) {
+        for (const step of taskSteps) {
+          await researchApi.createTaskChecklist(projectId, created.id, step);
+        }
+      }
+      return created;
+    },
     onSuccess: () => {
       setTitle("");
+      setTaskDesc("");
+      setTaskAssigneeId("");
+      setTaskResourceId("");
+      setTaskSteps([]);
+      setTaskStepDraft("");
       setInlineTitle("");
       setDueAt("");
       setMilestoneId("");
       setDrawer(null);
-      toast.success("Đã tạo nhiệm vụ mới.");
-      queryClient.invalidateQueries({ queryKey: ["tasks", projectId] });
+      toast.success(responsibility.canCoordinate ? "Đã giao nhiệm vụ mới và đồng bộ toàn hệ thống." : "Đã tạo nhiệm vụ mới.");
+      queryClient.invalidateQueries({ queryKey: ["tasks"] });
     },
     onError: (err: Error) => toast.error(err.message),
   });
 
   const updateStatusMut = useMutation({
-    mutationFn: ({ taskId, status }: { taskId: string; status: TaskItem["status"] }) =>
-      researchApi.updateTask(projectId, taskId, { status }),
-    onSuccess: (updated) => {
-      toast.success("Đã cập nhật trạng thái công việc.");
-      queryClient.invalidateQueries({ queryKey: ["tasks", projectId] });
+    mutationFn: ({ taskId, status, assignee_id }: { taskId: string; status?: TaskItem["status"]; assignee_id?: string | null }) =>
+      researchApi.updateTask(projectId, taskId, {
+        ...(status !== undefined ? { status } : {}),
+        ...(assignee_id !== undefined ? { assignee_id } : {}),
+      }),
+    onSuccess: (updated, vars) => {
+      toast.success(vars.assignee_id !== undefined ? "Đã cập nhật người phụ trách." : "Đã cập nhật trạng thái công việc.");
+      queryClient.invalidateQueries({ queryKey: ["tasks"] });
       if (selectedTask?.id === updated.id) setSelectedTask(updated);
     },
     onError: (err: Error) => toast.error(err.message),
@@ -377,11 +401,18 @@ export function TasksPage() {
         {responsibility.hasResearchWork && (
           <button
             type="button"
-            onClick={() => setDrawer("task")}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--selected-bg)] text-[var(--selected-fg)] hover:bg-[var(--action-primary)] hover:text-[var(--action-on-primary)] transition-colors px-3.5 py-2 text-xs font-semibold border-0 cursor-pointer"
+            onClick={() => {
+              if (!taskAssigneeId && me.data?.id) setTaskAssigneeId(me.data.id);
+              setDrawer("task");
+            }}
+            className={
+              responsibility.canCoordinate
+                ? "ros-btn-primary"
+                : "inline-flex items-center gap-1.5 rounded-lg bg-[var(--selected-bg)] text-[var(--selected-fg)] hover:bg-[var(--action-primary)] hover:text-[var(--action-on-primary)] transition-colors px-3.5 py-2 text-xs font-semibold border-0 cursor-pointer"
+            }
           >
             <MaterialIcon name="add" size={15} />
-            <span>Tạo công việc</span>
+            <span>{responsibility.canCoordinate ? "Giao việc" : "Tạo công việc"}</span>
           </button>
         )}
       </header>
@@ -1160,16 +1191,42 @@ export function TasksPage() {
                     <td>
                       <StatusPill value={t.priority} label={PRIORITY_LABELS[t.priority] ?? t.priority} />
                     </td>
-                    <td className="text-xs">
-                      <span className="inline-flex items-center gap-1.5">
-                        <UserAvatar
-                          name={assigneeName}
-                          avatarUrl={t.assignee_id ? (members.data ?? []).find((m) => m.user_id === t.assignee_id)?.avatar_url : null}
-                          seed={t.assignee_id || assigneeName || "unassigned"}
-                          size={20}
-                        />
-                        <span className="text-[var(--text-primary)]">{assigneeName}</span>
-                      </span>
+                    <td className="text-xs" onClick={(e) => responsibility.canCoordinate && e.stopPropagation()}>
+                      {responsibility.canCoordinate ? (
+                        <div className="inline-flex items-center gap-1.5">
+                          <UserAvatar
+                            name={assigneeName}
+                            avatarUrl={t.assignee_id ? (members.data ?? []).find((m) => m.user_id === t.assignee_id)?.avatar_url : null}
+                            seed={t.assignee_id || assigneeName || "unassigned"}
+                            size={20}
+                          />
+                          <select
+                            aria-label={`Phân công cho ${t.title}`}
+                            value={t.assignee_id ?? ""}
+                            onChange={(e) => updateStatusMut.mutate({ taskId: t.id, assignee_id: e.target.value || null })}
+                            className="bg-transparent border-0 text-xs text-[var(--text-primary)] cursor-pointer py-0.5 pr-1 focus:outline-none"
+                          >
+                            <option value="">Chưa giao</option>
+                            {(members.data ?? [])
+                              .filter((m) => m.role === "lead" || m.role === "member")
+                              .map((m) => (
+                                <option key={m.user_id} value={m.user_id}>
+                                  {m.full_name}
+                                </option>
+                              ))}
+                          </select>
+                        </div>
+                      ) : (
+                        <span className="inline-flex items-center gap-1.5">
+                          <UserAvatar
+                            name={assigneeName}
+                            avatarUrl={t.assignee_id ? (members.data ?? []).find((m) => m.user_id === t.assignee_id)?.avatar_url : null}
+                            seed={t.assignee_id || assigneeName || "unassigned"}
+                            size={20}
+                          />
+                          <span className="text-[var(--text-primary)]">{assigneeName}</span>
+                        </span>
+                      )}
                     </td>
                     <td className="text-xs text-[var(--text-secondary)]">
                       {t.milestone_id ? milestoneMap.get(t.milestone_id) ?? "—" : "—"}
@@ -1252,7 +1309,28 @@ export function TasksPage() {
             </div>
 
             <div className="grid grid-cols-2 gap-3 p-3 rounded-lg border border-[var(--border-subtle)]">
-              <div><span className="text-[var(--text-secondary)] block">Phụ trách</span><strong>{selectedTask.assignee_id ? memberMap.get(selectedTask.assignee_id) ?? "—" : "Chưa giao"}</strong></div>
+              <div>
+                <span className="text-[var(--text-secondary)] block">Phụ trách</span>
+                {responsibility.canCoordinate ? (
+                  <select
+                    aria-label="Phân công người phụ trách"
+                    value={selectedTask.assignee_id ?? ""}
+                    onChange={(e) => updateStatusMut.mutate({ taskId: selectedTask.id, assignee_id: e.target.value || null })}
+                    className="ros-input !py-1 !text-xs mt-1"
+                  >
+                    <option value="">Chưa giao</option>
+                    {(members.data ?? [])
+                      .filter((m) => m.role === "lead" || m.role === "member")
+                      .map((m) => (
+                        <option key={m.user_id} value={m.user_id}>
+                          {m.full_name}
+                        </option>
+                      ))}
+                  </select>
+                ) : (
+                  <strong>{selectedTask.assignee_id ? memberMap.get(selectedTask.assignee_id) ?? "—" : "Chưa giao"}</strong>
+                )}
+              </div>
               <div><span className="text-[var(--text-secondary)] block">Hạn nộp</span><strong>{selectedTask.due_at ? new Date(selectedTask.due_at).toLocaleDateString("vi-VN") : "—"}</strong></div>
               <div><span className="text-[var(--text-secondary)] block">Cột mốc</span><strong>{selectedTask.milestone_id ? milestoneMap.get(selectedTask.milestone_id) ?? "—" : "—"}</strong></div>
               <div>
@@ -1361,19 +1439,58 @@ export function TasksPage() {
         )}
       </SlideDrawer>
 
-      {/* Create Task Drawer */}
+      {/* Create / Assign Task Drawer */}
       <SlideDrawer
         open={drawer === "task"}
         onClose={() => setDrawer(null)}
         eyebrow="Công việc"
-        title="Giao nhiệm vụ nghiên cứu"
-        description="Chọn người thực hiện, hạn nộp và cột mốc (nếu có)."
+        title={responsibility.canCoordinate ? "Giao công việc" : "Tạo công việc mới"}
+        description={activeProject ? `Đề tài: ${activeProject.title}` : "Chọn người thực hiện, hạn nộp và cột mốc."}
       >
         <form onSubmit={onCreateTask} className="space-y-4">
           <label className="block space-y-1.5 text-xs font-semibold">
-            <span>Tên nhiệm vụ</span>
-            <input required placeholder="Vd: Kiểm định đa cộng tuyến VIF và chạy biến trễ" value={title} onChange={(e) => setTitle(e.target.value)} className="ros-input" />
+            <span>Tên công việc</span>
+            <input required placeholder="Nhập tên nhiệm vụ..." value={title} onChange={(e) => setTitle(e.target.value)} className="ros-input" />
           </label>
+          <label className="block space-y-1.5 text-xs font-semibold">
+            <span>Nội dung và yêu cầu</span>
+            <textarea
+              rows={3}
+              placeholder="Mô tả yêu cầu, kết quả cần đạt..."
+              value={taskDesc}
+              onChange={(e) => setTaskDesc(e.target.value)}
+              className="ros-input resize-y"
+            />
+          </label>
+          <div className="grid grid-cols-2 gap-3">
+            {responsibility.canCoordinate ? (
+              <label className="block space-y-1.5 text-xs font-semibold">
+                <span>Người phụ trách</span>
+                <select value={taskAssigneeId} onChange={(e) => setTaskAssigneeId(e.target.value)} className="ros-input">
+                  <option value="">Chưa giao</option>
+                  {(members.data ?? [])
+                    .filter((m) => m.role === "lead" || m.role === "member")
+                    .map((m) => (
+                      <option key={m.user_id} value={m.user_id}>
+                        {m.full_name}
+                        {m.user_id === me.data?.id ? " (Tôi)" : ""}
+                      </option>
+                    ))}
+                </select>
+              </label>
+            ) : (
+              <div className="block space-y-1.5 text-xs font-semibold">
+                <span>Người phụ trách</span>
+                <div className="ros-input flex items-center text-[var(--text-secondary)]">
+                  {me.data?.full_name ?? "Bản thân"}
+                </div>
+              </div>
+            )}
+            <label className="block space-y-1.5 text-xs font-semibold">
+              <span>Hạn nộp</span>
+              <input type="date" value={dueAt} onChange={(e) => setDueAt(e.target.value)} className="ros-input font-technical" />
+            </label>
+          </div>
           <div className="grid grid-cols-2 gap-3">
             <label className="block space-y-1.5 text-xs font-semibold">
               <span>Mức độ ưu tiên</span>
@@ -1382,6 +1499,26 @@ export function TasksPage() {
                 <option value="medium">Trung bình</option>
                 <option value="high">Cao</option>
                 <option value="urgent">Khẩn cấp</option>
+              </select>
+            </label>
+            <label className="block space-y-1.5 text-xs font-semibold">
+              <span>Cột mốc</span>
+              <select value={milestoneId} onChange={(e) => setMilestoneId(e.target.value)} className="ros-input">
+                <option value="">— Không gắn cột mốc —</option>
+                {milestones.data?.map((m) => <option key={m.id} value={m.id}>{m.title}</option>)}
+              </select>
+            </label>
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <label className="block space-y-1.5 text-xs font-semibold">
+              <span>Tài liệu liên quan</span>
+              <select value={taskResourceId} onChange={(e) => setTaskResourceId(e.target.value)} className="ros-input">
+                <option value="">— Chọn tài nguyên —</option>
+                {(resources.data ?? []).map((r) => (
+                  <option key={r.id} value={r.id}>
+                    {r.title}
+                  </option>
+                ))}
               </select>
             </label>
             <label className="block space-y-1.5 text-xs font-semibold">
@@ -1395,20 +1532,56 @@ export function TasksPage() {
               </select>
             </label>
           </div>
-          <label className="block space-y-1.5 text-xs font-semibold">
-            <span>Thuộc cột mốc (tùy chọn)</span>
-            <select value={milestoneId} onChange={(e) => setMilestoneId(e.target.value)} className="ros-input">
-              <option value="">— Không gắn cột mốc —</option>
-              {milestones.data?.map((m) => <option key={m.id} value={m.id}>{m.title}</option>)}
-            </select>
-          </label>
-          <label className="block space-y-1.5 text-xs font-semibold">
-            <span>Hạn hoàn thành (tùy chọn)</span>
-            <input type="date" value={dueAt} onChange={(e) => setDueAt(e.target.value)} className="ros-input font-technical" />
-          </label>
-          <button type="submit" disabled={createTaskMut.isPending} className="ros-btn-primary w-full">
-            {createTaskMut.isPending ? "Đang tạo..." : "Tạo nhiệm vụ"}
-          </button>
+          <div className="space-y-2 border-t border-[var(--border-subtle)] pt-3">
+            <span className="block text-xs font-semibold">Các bước thực hiện</span>
+            {taskSteps.length > 0 && (
+              <ul className="space-y-1 m-0 pl-4 text-xs text-[var(--text-primary)]">
+                {taskSteps.map((s, idx) => (
+                  <li key={idx} className="flex items-center justify-between gap-2">
+                    <span>{s}</span>
+                    <button
+                      type="button"
+                      className="text-[11px] text-[var(--text-secondary)] bg-transparent border-0 cursor-pointer"
+                      onClick={() => setTaskSteps((prev) => prev.filter((_, i) => i !== idx))}
+                    >
+                      Xóa
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <div className="flex gap-2">
+              <input
+                value={taskStepDraft}
+                onChange={(e) => setTaskStepDraft(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && taskStepDraft.trim()) {
+                    e.preventDefault();
+                    setTaskSteps((prev) => [...prev, taskStepDraft.trim()]);
+                    setTaskStepDraft("");
+                  }
+                }}
+                placeholder="Thêm bước thực hiện..."
+                className="ros-input flex-1 !py-1.5 !text-xs"
+              />
+              <button
+                type="button"
+                className="ros-btn-ghost !py-1 !px-2.5 !text-xs"
+                onClick={() => {
+                  if (!taskStepDraft.trim()) return;
+                  setTaskSteps((prev) => [...prev, taskStepDraft.trim()]);
+                  setTaskStepDraft("");
+                }}
+              >
+                + Thêm
+              </button>
+            </div>
+          </div>
+          <div className="flex justify-end pt-2">
+            <button type="submit" disabled={createTaskMut.isPending} className="ros-btn-primary">
+              {createTaskMut.isPending ? "Đang lưu..." : responsibility.canCoordinate ? "Giao việc" : "Tạo công việc"}
+            </button>
+          </div>
         </form>
       </SlideDrawer>
 
