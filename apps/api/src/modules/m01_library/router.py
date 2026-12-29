@@ -32,11 +32,13 @@ class PaperCreateIn(BaseModel):
     abstract: str | None = None
     source_url: str | None = None
     tags: list[str] = Field(default_factory=list)
+    is_pinned: bool = False
 
 
 class MatrixUpdateIn(BaseModel):
     reading_status: Literal["unread", "reading", "synthesized"] | None = None
     assigned_to: UUID | None = None
+    is_pinned: bool | None = None
     research_gap: str | None = None
     methodology: str | None = None
     dataset_used: str | None = None
@@ -414,6 +416,7 @@ def _create_scoped_entry(
         paper_id=paper.id,
         added_by=user_id,
         tags=body.tags,
+        is_pinned=body.is_pinned,
     )
     db.add(entry)
     db.flush()
@@ -443,6 +446,8 @@ def _update_scoped_matrix(
         entry.reading_status = body.reading_status
     if body.assigned_to is not None:
         entry.assigned_to = body.assigned_to
+    if body.is_pinned is not None:
+        entry.is_pinned = body.is_pinned
     if body.private_notes is not None:
         entry.private_notes = body.private_notes
 

@@ -74,6 +74,7 @@ export function LibraryPage() {
   const [addOpen, setAddOpen] = useState(false);
   const [doiInput, setDoiInput] = useState("");
   const [manualTitle, setManualTitle] = useState("");
+  const [pinOnAdd, setPinOnAdd] = useState(false);
   const [localPdfMap, setLocalPdfMap] = useState<Record<string, { name: string; size: string; url: string }>>({});
   const [pendingPdf, setPendingPdf] = useState<{ name: string; size: string; url: string; progress: number } | null>(null);
   const [uploadError, setUploadError] = useState<string | null>(null);
@@ -219,9 +220,10 @@ export function LibraryPage() {
   }
 
   const addScopedPaper = async (meta: { doi?: string; title: string; authors?: string[]; venue?: string | null; published_year?: number | null; source_url?: string }) => {
-    if (scopeType === "workspace" && activeTargetId) return researchApi.addPaperToWorkspaceLibrary(activeTargetId, meta);
-    if (scopeType === "project" && activeTargetId) return researchApi.addPaperToLibrary(activeTargetId, meta);
-    return researchApi.addPaperToPersonalLibrary(meta);
+    const body = { ...meta, is_pinned: pinOnAdd };
+    if (scopeType === "workspace" && activeTargetId) return researchApi.addPaperToWorkspaceLibrary(activeTargetId, body);
+    if (scopeType === "project" && activeTargetId) return researchApi.addPaperToLibrary(activeTargetId, body);
+    return researchApi.addPaperToPersonalLibrary(body);
   };
 
   const lookupAndAddMut = useMutation({
@@ -235,6 +237,7 @@ export function LibraryPage() {
         setPendingPdf(null);
       }
       setDoiInput("");
+      setPinOnAdd(false);
       setAddOpen(false);
       openProfile(created);
       toast.success("Đã tra cứu Crossref và lưu ấn phẩm vào thư viện.");
@@ -251,6 +254,7 @@ export function LibraryPage() {
         setPendingPdf(null);
       }
       setManualTitle("");
+      setPinOnAdd(false);
       setAddOpen(false);
       openProfile(created);
       toast.success("Đã thêm tài liệu vào thư viện.");
@@ -344,6 +348,21 @@ export function LibraryPage() {
         prev ? { ...prev, editors: (prev.editors ?? []).filter((e) => e.user_id !== targetUserId) } : prev
       );
       toast.info("Đã thu hồi quyền chỉnh sửa.");
+      queryClient.invalidateQueries({ queryKey: ["library"] });
+    },
+    onError: (err: Error) => toast.error(err.message),
+  });
+
+  const togglePinMut = useMutation({
+    mutationFn: (entry: LibraryEntryItem) => {
+      const payload = { is_pinned: !entry.is_pinned };
+      if (scopeType === "workspace" && activeTargetId) return researchApi.updateWorkspaceMatrix(activeTargetId, entry.id, payload);
+      if (scopeType === "project" && activeTargetId) return researchApi.updateMatrix(activeTargetId, entry.id, payload);
+      return researchApi.updatePersonalMatrix(entry.id, payload);
+    },
+    onSuccess: (updated) => {
+      if (selected?.id === updated.id) syncForm(updated);
+      toast.success(updated.is_pinned ? "Đã ghim vào Tài liệu trọng tâm." : "Đã bỏ ghim khỏi Tài liệu trọng tâm.");
       queryClient.invalidateQueries({ queryKey: ["library"] });
     },
     onError: (err: Error) => toast.error(err.message),
@@ -832,6 +851,21 @@ export function LibraryPage() {
                     </div>
                   )}
                 </div>
+
+                {selected.can_edit !== false && (
+                  <button
+                    type="button"
+                    className="ros-icon-btn m01-pin-btn"
+                    data-pinned={selected.is_pinned}
+                    aria-pressed={selected.is_pinned}
+                    aria-label={selected.is_pinned ? "Bỏ ghim khỏi tài liệu trọng tâm" : "Ghim vào tài liệu trọng tâm"}
+                    title={selected.is_pinned ? "Bỏ ghim khỏi tài liệu trọng tâm" : "Ghim vào tài liệu trọng tâm"}
+                    disabled={togglePinMut.isPending}
+                    onClick={() => togglePinMut.mutate(selected)}
+                  >
+                    <MaterialIcon name={selected.is_pinned ? "pinFilled" : "pin"} size={17} />
+                  </button>
+                )}
               </div>
             </div>
           </header>
@@ -1291,7 +1325,25 @@ export function LibraryPage() {
             ) : layoutMode === "gallery" ? (
               <section className="m01-gallery-grid" aria-label="Thư viện dạng lưới">
                 {visibleEntries.map((entry) => (
-                  <article key={entry.id} className="m01-gallery-card" onClick={() => openProfile(entry)}>
+                  <article key={entry.id} className="m01-gallery-card relative group" onClick={() => openProfile(entry)}>
+                    {entry.can_edit !== false && (
+                      <button
+                        type="button"
+                        className={`ros-icon-btn ros-icon-btn--sm m01-pin-btn absolute right-1.5 top-1.5 z-10 transition-opacity ${
+                          entry.is_pinned ? "opacity-100" : "opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
+                        }`}
+                        data-pinned={entry.is_pinned}
+                        aria-pressed={entry.is_pinned}
+                        aria-label={entry.is_pinned ? "Bỏ ghim khỏi tài liệu trọng tâm" : "Ghim vào tài liệu trọng tâm"}
+                        title={entry.is_pinned ? "Bỏ ghim" : "Ghim vào tài liệu trọng tâm"}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          togglePinMut.mutate(entry);
+                        }}
+                      >
+                        <MaterialIcon name={entry.is_pinned ? "pinFilled" : "pin"} size={15} />
+                      </button>
+                    )}
                     <PaperCoverSvg entry={entry} size="md" />
                     <div className="m01-gallery-meta">
                       <strong title={entry.title}>{entry.title}</strong>
@@ -1438,9 +1490,24 @@ export function LibraryPage() {
                         <StatusPill value={entry.reading_status} />
                       </td>
                       <td className="text-right" onClick={(ev) => ev.stopPropagation()}>
-                        <button type="button" className="pm-row-arrow" onClick={() => openReader(entry)}>
-                          Đọc →
-                        </button>
+                        <div className="inline-flex items-center gap-1.5">
+                          {entry.can_edit !== false && (
+                            <button
+                              type="button"
+                              className="ros-icon-btn ros-icon-btn--sm m01-pin-btn"
+                              data-pinned={entry.is_pinned}
+                              aria-pressed={entry.is_pinned}
+                              aria-label={entry.is_pinned ? "Bỏ ghim khỏi tài liệu trọng tâm" : "Ghim vào tài liệu trọng tâm"}
+                              title={entry.is_pinned ? "Bỏ ghim" : "Ghim vào tài liệu trọng tâm"}
+                              onClick={() => togglePinMut.mutate(entry)}
+                            >
+                              <MaterialIcon name={entry.is_pinned ? "pinFilled" : "pin"} size={15} />
+                            </button>
+                          )}
+                          <button type="button" className="pm-row-arrow" onClick={() => openReader(entry)}>
+                            Đọc →
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   ))}
@@ -1492,6 +1559,16 @@ export function LibraryPage() {
                 </button>
               </div>
             )}
+
+            <label className="inline-flex items-center gap-2 text-xs text-[var(--text-primary)] cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={pinOnAdd}
+                onChange={(e) => setPinOnAdd(e.target.checked)}
+                className="accent-[var(--action-primary)]"
+              />
+              <span>Ghim vào tài liệu trọng tâm</span>
+            </label>
 
             <form onSubmit={onLookup} className="pm-modal-form">
               <label className="pm-field">

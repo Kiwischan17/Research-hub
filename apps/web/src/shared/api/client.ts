@@ -442,11 +442,13 @@ export const researchApi = {
     venue?: string | null;
     published_year?: number | null;
     source_url?: string;
+    is_pinned?: boolean;
   }) => apiFetch<LibraryEntryItem>(`/library/personal`, { method: "POST", body: JSON.stringify(payload) }),
   updatePersonalMatrix: (
     entryId: string,
     payload: {
       reading_status?: LibraryEntryItem["reading_status"];
+      is_pinned?: boolean;
       research_gap?: string;
       methodology?: string;
       dataset_used?: string;
@@ -457,7 +459,7 @@ export const researchApi = {
   listWorkspaceLibrary: (workspaceId: string) => apiFetch<LibraryEntryItem[]>(`/workspaces/${workspaceId}/library`),
   addPaperToWorkspaceLibrary: (
     workspaceId: string,
-    payload: { doi?: string; title: string; authors?: string[]; venue?: string | null; published_year?: number | null; source_url?: string }
+    payload: { doi?: string; title: string; authors?: string[]; venue?: string | null; published_year?: number | null; source_url?: string; is_pinned?: boolean }
   ) => apiFetch<LibraryEntryItem>(`/workspaces/${workspaceId}/library`, { method: "POST", body: JSON.stringify(payload) }),
   updateWorkspaceMatrix: (
     workspaceId: string,
@@ -465,6 +467,7 @@ export const researchApi = {
     payload: {
       reading_status?: LibraryEntryItem["reading_status"];
       assigned_to?: string | null;
+      is_pinned?: boolean;
       research_gap?: string;
       methodology?: string;
       dataset_used?: string;
@@ -475,7 +478,7 @@ export const researchApi = {
   listLibrary: (projectId: string) => apiFetch<LibraryEntryItem[]>(`/projects/${projectId}/library`),
   addPaperToLibrary: (
     projectId: string,
-    payload: { doi?: string; title: string; authors?: string[]; venue?: string | null; published_year?: number | null; source_url?: string }
+    payload: { doi?: string; title: string; authors?: string[]; venue?: string | null; published_year?: number | null; source_url?: string; is_pinned?: boolean }
   ) => apiFetch<LibraryEntryItem>(`/projects/${projectId}/library`, { method: "POST", body: JSON.stringify(payload) }),
   updateMatrix: (
     projectId: string,
@@ -483,6 +486,7 @@ export const researchApi = {
     payload: {
       reading_status?: LibraryEntryItem["reading_status"];
       assigned_to?: string | null;
+      is_pinned?: boolean;
       research_gap?: string;
       methodology?: string;
       dataset_used?: string;

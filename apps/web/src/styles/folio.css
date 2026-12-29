@@ -969,14 +969,16 @@
 .m01-view-toggle button { padding: 5px 10px; border: none; background: transparent; color: var(--text-secondary); font-size: 12px; cursor: pointer; }
 .m01-view-toggle button[data-active="true"] { background: var(--surface-muted); color: var(--text-primary); font-weight: 600; }
 
-/* Featured Warm Backdrop Shelf (Image 02) */
-.m01-featured-shelf { background: var(--surface-panel); border: 1px solid var(--border-subtle); border-radius: 10px; padding: 14px 18px 18px; margin-bottom: 20px; }
-.m01-shelf-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
-.m01-shelf-head span { font-size: 14px; font-weight: 600; color: var(--text-primary); }
+/* Featured Warm Backdrop Shelf (Compact, adapts to item count without trailing whitespace) */
+.m01-featured-shelf { width: fit-content; max-width: 100%; background: var(--surface-panel); border: 1px solid var(--border-subtle); border-radius: 10px; padding: 12px 16px 14px; margin-bottom: 18px; }
+.m01-shelf-head { display: flex; align-items: center; justify-content: space-between; gap: 18px; margin-bottom: 10px; }
+.m01-shelf-head span { font-size: 13.5px; font-weight: 600; color: var(--text-primary); }
 .m01-shelf-head button { border: none; background: transparent; color: var(--action-primary); font-size: 12px; font-weight: 600; cursor: pointer; }
-.m01-shelf-row { display: grid; grid-template-columns: repeat(auto-fill, minmax(145px, 1fr)); gap: 20px; }
-.m01-shelf-item { border: none; background: transparent; padding: 0; text-align: left; cursor: pointer; transition: transform .18s ease; }
+.m01-shelf-row { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start; }
+.m01-shelf-item { width: 148px; flex: 0 0 148px; border: none; background: transparent; padding: 0; text-align: left; cursor: pointer; transition: transform .18s ease; }
 .m01-shelf-item:hover { transform: translateY(-3px); }
+.m01-pin-btn[data-pinned="true"] { color: var(--action-primary); background: var(--selected-bg); }
+.m01-pin-btn[data-pinned="true"]:hover { background: color-mix(in srgb, var(--action-primary) 22%, transparent); }
 
 /* Gallery Grid (Image 01) */
 .m01-gallery-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(156px, 1fr)); gap: 24px 20px; }

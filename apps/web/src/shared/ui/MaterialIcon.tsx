@@ -17,6 +17,8 @@ import expandMoreIcon from "@material-design-icons/svg/outlined/expand_more.svg?
 import moreHorizIcon from "@material-design-icons/svg/outlined/more_horiz.svg?raw";
 import infoIcon from "@material-design-icons/svg/outlined/info.svg?raw";
 import archiveIcon from "@material-design-icons/svg/outlined/archive.svg?raw";
+import pinIcon from "@material-design-icons/svg/outlined/push_pin.svg?raw";
+import pinFilledIcon from "@material-design-icons/svg/filled/push_pin.svg?raw";
 
 import arrowRightIcon from "@material-design-icons/svg/outlined/arrow_forward.svg?raw";
 import arrowUpRightIcon from "@material-design-icons/svg/outlined/north_east.svg?raw";
@@ -43,6 +45,8 @@ const ICON_REGISTRY = {
   more_horiz: moreHorizIcon,
   info: infoIcon,
   archive: archiveIcon,
+  pin: pinIcon,
+  pinFilled: pinFilledIcon,
 } as const;
 
 export type MaterialIconName = keyof typeof ICON_REGISTRY;
