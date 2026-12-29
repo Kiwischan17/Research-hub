@@ -311,7 +311,7 @@ export function AppShell() {
         </div>
       )}
       {signOutError&&<p className="folio-global-error" role="alert">Chưa đăng xuất được. Hãy thử lại.</p>}
-      <main id="researchos-content" tabIndex={-1} className="mp-app-main" data-home={fullBleed}><Outlet context={{ openSettings, openFocusTimer }} /></main>
+      <main id="researchos-content" tabIndex={-1} className="mp-app-main" data-home={fullBleed} data-toolkit={location.pathname.startsWith("/toolkit/")}><Outlet context={{ openSettings, openFocusTimer }} /></main>
       {inProjectWorkspace && (
         <nav className="ros-context-dock" aria-label="Điều hướng trong đề tài">
           {activeProjectForDock && (

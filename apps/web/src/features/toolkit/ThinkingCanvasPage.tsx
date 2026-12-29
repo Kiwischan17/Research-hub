@@ -3,8 +3,9 @@ import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
 import { researchApi } from "../../shared/api/client";
 import { buildEntityUrl } from "../../shared/lib/deepLinks";
-import { MaterialIcon } from "../../shared/ui/MaterialIcon";
+import { MaterialIcon, type MaterialIconName } from "../../shared/ui/MaterialIcon";
 import { useToast } from "../../shared/ui/ToastProvider";
+import "./thinking-canvas.css";
 
 export type CanvasMode = "notebook" | "map";
 
@@ -86,6 +87,16 @@ const MAP_NODE_META: Record<MapNodeKind, { label: string; bg: string; fg: string
   paper: { label: "Tài liệu", bg: "var(--pastel-peach-bg)", fg: "var(--pastel-peach-fg)" },
   result: { label: "Kết quả", bg: "var(--pastel-sage-bg)", fg: "var(--pastel-sage-fg)" },
 };
+
+const NOTEBOOK_TOOLS: { kind: NotebookBlockKind; label: string; icon: MaterialIconName }[] = [
+  { kind: "text", label: "Văn bản", icon: "library" },
+  { kind: "sticky", label: "Ghi chú nhanh", icon: "pin" },
+  { kind: "heading", label: "Tiêu đề", icon: "library" },
+  { kind: "list", label: "Danh sách", icon: "tasks" },
+  { kind: "math", label: "Công thức", icon: "workspace" },
+  { kind: "code", label: "Mã nguồn", icon: "workspace" },
+  { kind: "group", label: "Nhóm ý tưởng", icon: "folder" },
+];
 
 function makeId(prefix: string) {
   return `${prefix}-${Math.random().toString(36).slice(2, 9)}`;
@@ -172,6 +183,8 @@ export function ThinkingCanvasPage({ mode }: { mode: CanvasMode }) {
   const [editingBoardTitle, setEditingBoardTitle] = useState(false);
 
   const canvasRef = useRef<HTMLDivElement>(null);
+  const newNodeFocus = useRef<string | null>(null);
+  const imageInput = useRef<HTMLInputElement>(null);
   const dragNodeRef = useRef<{ id: string; startX: number; startY: number; origX: number; origY: number } | null>(null);
   const panRef = useRef<{ startX: number; startY: number; origVx: number; origVy: number } | null>(null);
 
@@ -261,24 +274,71 @@ export function ThinkingCanvasPage({ mode }: { mode: CanvasMode }) {
     return () => window.removeEventListener("keydown", onKey);
   });
 
-  function centerCoords(offsetIdx = 0): { x: number; y: number } {
-    if (!activeBoard || !canvasRef.current) return { x: 160 + offsetIdx * 24, y: 120 + offsetIdx * 24 };
+  function centerCoords(width: number, height: number): { x: number; y: number } {
+    if (!activeBoard || !canvasRef.current) return { x: 100, y: 90 };
     const rect = canvasRef.current.getBoundingClientRect();
     const { x: vx, y: vy, zoom } = activeBoard.viewport;
-    return {
-      x: Math.round((rect.width / 2 - vx) / zoom - 130 + (offsetIdx % 4) * 28),
-      y: Math.round((rect.height / 2 - vy) / zoom - 70 + (offsetIdx % 4) * 24),
-    };
+    const cx = Math.round((rect.width / 2 - vx) / zoom - width / 2);
+    const cy = Math.round((rect.height / 2 - vy) / zoom - height / 2);
+    // Prefer a free position near the center rather than stacking overlapping cards.
+    const fits = (x: number, y: number) => activeBoard.nodes.every((n) => {
+      const h = measureNodeHeight(n);
+      return x + width + 24 <= n.x || x >= n.x + n.width + 24 ||
+        y + height + 24 <= n.y || y >= n.y + h + 24;
+    });
+    const offsets = [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1]];
+    for (let ring = 1; ring <= 4; ring++) {
+      for (const [dx, dy] of offsets) {
+        const x = cx + dx * ring * (width + 36), y = cy + dy * ring * (height + 36);
+        if (fits(x, y)) return { x, y };
+      }
+    }
+    return { x: Math.max(cx, ...activeBoard.nodes.map(n => n.x + n.width + 36)), y: cy };
+  }
+
+  function measureNodeHeight(node: CanvasNode) {
+    const element = Array.from(canvasRef.current?.querySelectorAll<HTMLElement>("[data-thinking-node]") ?? [])
+      .find(el => el.dataset.thinkingNode === node.id);
+    return element?.offsetHeight || node.height || 170;
+  }
+
+  function setViewport(zoom: number, centerX?: number, centerY?: number) {
+    if (!activeBoard || !canvasRef.current) return;
+    const { clientWidth: w, clientHeight: h } = canvasRef.current;
+    const v = activeBoard.viewport;
+    const z = Math.min(1.8, Math.max(0.4, +zoom.toFixed(2)));
+    const x = centerX ?? (w / 2 - v.x) / v.zoom;
+    const y = centerY ?? (h / 2 - v.y) / v.zoom;
+    setBoards(prev => prev.map(b => b.id === activeBoard.id
+      ? { ...b, viewport: { zoom: z, x: w / 2 - x * z, y: h / 2 - y * z } } : b));
+  }
+
+  function fitBoard(reset = false) {
+    if (!activeBoard || !canvasRef.current) return;
+    if (!activeBoard.nodes.length) {
+      setBoards(prev => prev.map(b => b.id === activeBoard.id
+        ? { ...b, viewport: { zoom: 1, x: 0, y: 0 } } : b));
+      return;
+    }
+    const minX = Math.min(...activeBoard.nodes.map(n => n.x));
+    const minY = Math.min(...activeBoard.nodes.map(n => n.y));
+    const maxX = Math.max(...activeBoard.nodes.map(n => n.x + n.width));
+    const maxY = Math.max(...activeBoard.nodes.map(n => n.y + measureNodeHeight(n)));
+    const { clientWidth: w, clientHeight: h } = canvasRef.current;
+    const zoom = reset ? 1 : Math.min(1, Math.max(0.4, Math.min((w - 72) / (maxX - minX), (h - 72) / (maxY - minY))));
+    setViewport(zoom, (minX + maxX) / 2, (minY + maxY) / 2);
   }
 
   function addNode(kind: CanvasNode["kind"], extra?: Partial<CanvasNode>) {
     if (!activeBoard) return;
-    const pos = centerCoords(activeBoard.nodes.length);
+    const width = kind === "group" ? 420 : kind === "sticky" ? 240 : 300;
+    const height = kind === "group" ? 280 : 170;
+    const pos = centerCoords(width, height);
     const node: CanvasNode = {
       id: makeId("nd"),
       x: extra?.x ?? pos.x,
       y: extra?.y ?? pos.y,
-      width: kind === "group" ? 420 : kind === "sticky" ? 220 : 270,
+      width,
       height: kind === "group" ? 280 : undefined,
       kind,
       title: extra?.title ?? (kind === "group" ? "Nhóm ý tưởng" : undefined),
@@ -288,9 +348,30 @@ export function ThinkingCanvasPage({ mode }: { mode: CanvasMode }) {
       linkedEntity: extra?.linkedEntity,
     };
     commitBoardMutation((b) => ({ ...b, nodes: [...b.nodes, node] }));
+    newNodeFocus.current = node.id;
     setSelectedNodeId(node.id);
     setSelectedEdgeId(null);
+    if (canvasRef.current && extra?.x === undefined) {
+      const { clientWidth: w, clientHeight: h } = canvasRef.current;
+      const v = activeBoard.viewport;
+      if ((node.x + width) * v.zoom + v.x > w - 24 || node.x * v.zoom + v.x < 20 ||
+          (node.y + height) * v.zoom + v.y > h - 24 || node.y * v.zoom + v.y < 20 || v.zoom < 0.75) {
+        setViewport(Math.max(0.75, v.zoom), node.x + width / 2, node.y + height / 2);
+      }
+    }
   }
+
+  useEffect(() => {
+    if (!newNodeFocus.current) return;
+    const element = Array.from(canvasRef.current?.querySelectorAll<HTMLElement>("[data-thinking-node]") ?? [])
+      .find(el => el.dataset.thinkingNode === newNodeFocus.current);
+    if (element) {
+      const field = element.querySelector<HTMLInputElement | HTMLTextAreaElement>("input, textarea");
+      field?.focus({ preventScroll: true });
+      if (field instanceof HTMLInputElement) field.select();
+      newNodeFocus.current = null;
+    }
+  }, [activeBoard?.nodes]);
 
   function addBoard() {
     const count = modeBoards.length + 1;
@@ -330,10 +411,11 @@ export function ThinkingCanvasPage({ mode }: { mode: CanvasMode }) {
 
   function onCanvasPointerDown(e: React.PointerEvent<HTMLDivElement>) {
     if (e.target !== canvasRef.current && !(e.target as HTMLElement).dataset.canvasSurface) return;
-    if (!activeBoard) return;
+    if (!activeBoard || e.button !== 0) return;
     setSelectedNodeId(null);
     setSelectedEdgeId(null);
     setConnectingFromId(null);
+    e.currentTarget.setPointerCapture(e.pointerId);
     panRef.current = {
       startX: e.clientX,
       startY: e.clientY,
@@ -361,12 +443,13 @@ export function ThinkingCanvasPage({ mode }: { mode: CanvasMode }) {
       return;
     }
     if (panRef.current) {
-      const dx = e.clientX - panRef.current.startX;
-      const dy = e.clientY - panRef.current.startY;
+      const { startX, startY, origVx, origVy } = panRef.current;
+      const dx = e.clientX - startX;
+      const dy = e.clientY - startY;
       setBoards((prev) =>
         prev.map((b) =>
           b.id === activeBoard.id
-            ? { ...b, viewport: { ...b.viewport, x: panRef.current!.origVx + dx, y: panRef.current!.origVy + dy } }
+            ? { ...b, viewport: { ...b.viewport, x: origVx + dx, y: origVy + dy } }
             : b
         )
       );
@@ -439,15 +522,14 @@ export function ThinkingCanvasPage({ mode }: { mode: CanvasMode }) {
   const canRedo = (historyFuture[activeBoard.id]?.length ?? 0) > 0;
 
   return (
-    <div className="h-[calc(100dvh-20px)] flex flex-col overflow-hidden bg-[var(--canvas)]">
+    <div className="ros-thinking-board">
       {/* Minimal Top Bar */}
-      <header className="flex flex-wrap items-center justify-between gap-3 px-4 py-2.5 border-b border-[var(--border-subtle)] bg-[var(--canvas)] shrink-0">
-        <div className="flex items-center gap-2.5 min-w-0">
-          <MaterialIcon name={mode === "notebook" ? "library" : "workspace"} size={17} />
-          <span className="text-xs font-medium text-[var(--text-secondary)]">
-            {mode === "notebook" ? "Sổ tay nghiên cứu" : "Research Map"}
-          </span>
-          <span className="text-[var(--border-input)]">/</span>
+      <header className="ros-thinking-header">
+        <div className="ros-thinking-title">
+          <button type="button" onClick={() => navigate("/")} className="ros-thinking-icon" aria-label="Về My Space" title="Về My Space">←</button>
+          <div><h1>{mode === "notebook" ? "Sổ tay nghiên cứu" : "Research Map"}</h1><span>My Space</span></div>
+        </div>
+        <div className="ros-thinking-board-actions">
           <select
             aria-label="Chọn bảng làm việc"
             value={activeBoard.id}
@@ -456,7 +538,7 @@ export function ThinkingCanvasPage({ mode }: { mode: CanvasMode }) {
               setSelectedNodeId(null);
               setSelectedEdgeId(null);
             }}
-            className="ros-input !w-auto !min-h-[30px] !py-1 !px-2.5 !text-xs font-medium"
+            className="ros-input ros-thinking-board-select"
           >
             {modeBoards.map((b) => (
               <option key={b.id} value={b.id}>
@@ -503,7 +585,7 @@ export function ThinkingCanvasPage({ mode }: { mode: CanvasMode }) {
           )}
         </div>
 
-        <div className="flex items-center gap-2 text-xs">
+        <div className="ros-thinking-history">
           {connectingFromId && (
             <span className="px-2.5 py-1 rounded-md bg-[var(--selected-bg)] text-[var(--selected-fg)] text-[11.5px] font-medium">
               Chọn nút đích để nối ·{" "}
@@ -532,10 +614,35 @@ export function ThinkingCanvasPage({ mode }: { mode: CanvasMode }) {
           >
             ↷
           </button>
-          <span className="text-[11px] text-[var(--text-secondary)]">Đã lưu tự động</span>
+          <span className="ros-thinking-save"><MaterialIcon name="check" size={15} /> Lưu tự động</span>
         </div>
       </header>
 
+      <div className="ros-thinking-workspace">
+        <aside className="ros-thinking-tools" aria-label="Công cụ tạo nội dung">
+          <div className="ros-thinking-tools-heading">Thêm nội dung</div>
+          <div className="ros-thinking-tool-list">
+            {mode === "notebook" ? NOTEBOOK_TOOLS.map(tool => (
+              <button key={tool.kind} type="button" onClick={() => addNode(tool.kind)}>
+                <MaterialIcon name={tool.icon} size={18} /><span>{tool.label}</span>
+              </button>
+            )) : (Object.keys(MAP_NODE_META) as MapNodeKind[]).map(kind => (
+              <button key={kind} type="button" onClick={() => addNode(kind, { title: MAP_NODE_META[kind].label })}>
+                <span className="ros-thinking-kind" style={{ background: MAP_NODE_META[kind].bg, color: MAP_NODE_META[kind].fg }}>
+                  <MaterialIcon name={kind === "paper" ? "library" : kind === "method" ? "tasks" : "accountTree"} size={16} />
+                </span><span>{MAP_NODE_META[kind].label}</span>
+              </button>
+            ))}
+            {mode === "notebook" && <>
+              <button type="button" onClick={() => imageInput.current?.click()}><MaterialIcon name="add" size={18} /><span>Hình ảnh</span></button>
+              <input ref={imageInput} type="file" accept="image/*" hidden onChange={handleLocalImageUpload} />
+            </>}
+            <button type="button" onClick={() => setLinkModalOpen(true)} className="ros-thinking-link-tool">
+              <MaterialIcon name="external" size={18} /><span>{mode === "map" ? "Từ sổ tay / liên kết" : "Liên kết tài liệu"}</span>
+            </button>
+          </div>
+        </aside>
+        <div className="ros-thinking-stage">
       {/* Freeform Dot-Grid Canvas */}
       <div
         ref={canvasRef}
@@ -544,39 +651,26 @@ export function ThinkingCanvasPage({ mode }: { mode: CanvasMode }) {
         onPointerDown={onCanvasPointerDown}
         onPointerMove={onCanvasPointerMove}
         onPointerUp={onCanvasPointerUp}
+        onPointerCancel={onCanvasPointerUp}
         onWheel={(e) => {
           if (e.ctrlKey || e.metaKey) {
             e.preventDefault();
             const delta = e.deltaY < 0 ? 0.08 : -0.08;
-            setBoards((prev) =>
-              prev.map((b) =>
-                b.id === activeBoard.id
-                  ? {
-                      ...b,
-                      viewport: {
-                        ...b.viewport,
-                        zoom: Math.min(1.8, Math.max(0.4, +(b.viewport.zoom + delta).toFixed(2))),
-                      },
-                    }
-                  : b
-              )
-            );
+            setViewport(activeBoard.viewport.zoom + delta);
           }
         }}
         style={{
-          backgroundImage: "radial-gradient(var(--grid-dot) 1px, transparent 1px)",
-          backgroundSize: `${22 * activeBoard.viewport.zoom}px ${22 * activeBoard.viewport.zoom}px`,
+          backgroundSize: `${Math.max(20, 28 * activeBoard.viewport.zoom)}px ${Math.max(20, 28 * activeBoard.viewport.zoom)}px`,
           backgroundPosition: `${activeBoard.viewport.x}px ${activeBoard.viewport.y}px`,
         }}
-        className="relative flex-1 overflow-hidden select-none cursor-grab active:cursor-grabbing"
+        className="ros-thinking-canvas"
       >
-        {/* Blank-state whisper */}
         {activeBoard.nodes.length === 0 && (
-          <div
-            data-canvas-surface="true"
-            className="pointer-events-none absolute inset-0 flex items-center justify-center text-xs text-[var(--text-secondary)] opacity-75"
-          >
-            Nhấp đúp vào bất kỳ vị trí nào hoặc dùng thanh công cụ bên dưới để bắt đầu
+          <div className="ros-thinking-empty">
+            <div className="ros-thinking-empty-icon"><MaterialIcon name={mode === "notebook" ? "library" : "accountTree"} size={34} /></div>
+            <h2>{mode === "notebook" ? "Sổ tay trống" : "Bắt đầu sơ đồ nghiên cứu"}</h2>
+            <p>{mode === "notebook" ? "Ghi lại ý tưởng, công thức hoặc tài liệu ngay trên bảng." : "Thêm ý tưởng, câu hỏi hoặc giả thuyết rồi nối các nút với nhau."}</p>
+            <button type="button" className="ros-thinking-primary" onClick={() => addNode(mode === "notebook" ? "text" : "idea")}><MaterialIcon name="add" size={18} />{mode === "notebook" ? "Viết ghi chú" : "Thêm ý tưởng"}</button>
           </div>
         )}
 
@@ -599,15 +693,17 @@ export function ThinkingCanvasPage({ mode }: { mode: CanvasMode }) {
               const from = activeBoard.nodes.find((n) => n.id === edge.fromId);
               const to = activeBoard.nodes.find((n) => n.id === edge.toId);
               if (!from || !to) return null;
-              const x1 = from.x + from.width / 2;
+              const rightwards = from.x + from.width / 2 <= to.x + to.width / 2;
+              const x1 = rightwards ? from.x + from.width : from.x;
               const y1 = from.y + 42;
-              const x2 = to.x + to.width / 2;
+              const x2 = rightwards ? to.x - 5 : to.x + to.width + 5;
               const y2 = to.y + 42;
               const mx = (x1 + x2) / 2;
               const my = (y1 + y2) / 2;
               const isSel = selectedEdgeId === edge.id;
               return (
-                <g key={edge.id} className="pointer-events-auto cursor-pointer" onClick={() => setSelectedEdgeId(edge.id)}>
+                <g key={edge.id} className="pointer-events-auto cursor-pointer" onClick={() => { setSelectedEdgeId(edge.id); setSelectedNodeId(null); }}>
+                  <line x1={x1} y1={y1} x2={x2} y2={y2} stroke="transparent" strokeWidth="14" />
                   <line
                     x1={x1}
                     y1={y1}
@@ -655,6 +751,9 @@ export function ThinkingCanvasPage({ mode }: { mode: CanvasMode }) {
             return (
               <div
                 key={node.id}
+                data-thinking-node={node.id}
+                data-selected={isSel}
+                data-group={isGroup}
                 onClick={(e) => {
                   e.stopPropagation();
                   if (connectingFromId) {
@@ -683,12 +782,14 @@ export function ThinkingCanvasPage({ mode }: { mode: CanvasMode }) {
                       : "var(--border-subtle)",
                   borderStyle: isGroup ? "dashed" : "solid",
                 }}
-                className="pointer-events-auto rounded-xl border p-3 shadow-sm transition-colors"
+                className="ros-thinking-node"
               >
                 {/* Drag Handle + Contextual Header */}
                 <div
                   onPointerDown={(e) => {
+                    if ((e.target as HTMLElement).closest("button, input, textarea, a")) return;
                     e.stopPropagation();
+                    e.currentTarget.setPointerCapture(e.pointerId);
                     dragNodeRef.current = {
                       id: node.id,
                       startX: e.clientX,
@@ -697,18 +798,18 @@ export function ThinkingCanvasPage({ mode }: { mode: CanvasMode }) {
                       origY: node.y,
                     };
                   }}
-                  className="flex items-center justify-between gap-2 pb-1.5 mb-1.5 border-b border-[var(--border-subtle)]/60 cursor-move"
+                  className="ros-thinking-node-header"
                 >
                   <div className="flex items-center gap-1.5 min-w-0">
                     {mapMeta ? (
                       <span
                         style={{ background: mapMeta.bg, color: mapMeta.fg }}
-                        className="px-2 py-0.5 rounded-full text-[10.5px] font-medium truncate"
+                        className="ros-thinking-node-type"
                       >
                         {mapMeta.label}
                       </span>
                     ) : (
-                      <span className="text-[10.5px] font-medium text-[var(--text-secondary)]">
+                      <span className="ros-thinking-node-type">
                         {node.kind === "sticky"
                           ? "Ghi chú nhanh"
                           : node.kind === "heading"
@@ -730,7 +831,7 @@ export function ThinkingCanvasPage({ mode }: { mode: CanvasMode }) {
                     )}
                   </div>
 
-                  <div className="flex items-center gap-1 shrink-0" onClick={(e) => e.stopPropagation()}>
+                  <div className="ros-thinking-node-actions" onClick={(e) => e.stopPropagation()}>
                     {isSticky && (
                       <div className="flex items-center gap-0.5 mr-1">
                         {(Object.keys(STICKY_COLORS) as StickyTone[]).map((tone) => (
@@ -812,16 +913,16 @@ export function ThinkingCanvasPage({ mode }: { mode: CanvasMode }) {
                         )
                       )
                     }
-                    placeholder={isGroup ? "Tên nhóm..." : node.kind === "heading" ? "Tiêu đề..." : "Nhãn nút..."}
-                    className={`w-full bg-transparent border-0 outline-none p-0 mb-1 text-[var(--text-primary)] ${
-                      node.kind === "heading" ? "text-base font-semibold" : "text-[13px] font-semibold"
-                    }`}
+                    aria-label="Tiêu đề khối"
+                    placeholder={isGroup ? "Tên nhóm..." : node.kind === "heading" ? "Tiêu đề..." : "Tên ý tưởng..."}
+                    className="ros-thinking-node-title"
                   />
                 )}
 
                 {!isGroup && (
                   <textarea
                     rows={node.kind === "heading" ? 1 : 3}
+                    aria-label="Nội dung khối"
                     value={node.content}
                     onChange={(e) =>
                       setBoards((prev) =>
@@ -842,9 +943,7 @@ export function ThinkingCanvasPage({ mode }: { mode: CanvasMode }) {
                             : "Viết suy nghĩ tự do..."
                     }
                     style={stickyTone ? { color: stickyTone.text } : undefined}
-                    className={`w-full bg-transparent border-0 outline-none p-0 resize-y text-[12.5px] leading-relaxed text-[var(--text-primary)] ${
-                      node.kind === "code" || node.kind === "math" ? "font-mono text-[11.5px]" : ""
-                    }`}
+                    className={`ros-thinking-node-body ${node.kind === "code" || node.kind === "math" ? "font-mono" : ""}`}
                   />
                 )}
               </div>
@@ -898,96 +997,17 @@ export function ThinkingCanvasPage({ mode }: { mode: CanvasMode }) {
           </div>
         )}
 
-        {/* Bottom-Center Floating Contextual Toolbar */}
-        <div className="absolute bottom-4 left-1/2 -translate-x-1/2 z-30 flex flex-wrap items-center gap-1 px-2.5 py-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--card-bg)] shadow-md text-xs">
-          {mode === "notebook" ? (
-            <>
-              <button type="button" className="ros-btn-ghost !min-h-[28px] !py-1 !px-2.5 !text-xs" onClick={() => addNode("text")}>
-                + Văn bản
-              </button>
-              <button type="button" className="ros-btn-ghost !min-h-[28px] !py-1 !px-2.5 !text-xs" onClick={() => addNode("sticky")}>
-                + Sticky
-              </button>
-              <button type="button" className="ros-btn-ghost !min-h-[28px] !py-1 !px-2.5 !text-xs" onClick={() => addNode("heading")}>
-                + Tiêu đề
-              </button>
-              <button type="button" className="ros-btn-ghost !min-h-[28px] !py-1 !px-2.5 !text-xs" onClick={() => addNode("list")}>
-                + Danh sách
-              </button>
-              <button type="button" className="ros-btn-ghost !min-h-[28px] !py-1 !px-2.5 !text-xs" onClick={() => addNode("math")}>
-                + Công thức
-              </button>
-              <button type="button" className="ros-btn-ghost !min-h-[28px] !py-1 !px-2.5 !text-xs" onClick={() => addNode("code")}>
-                + Mã nguồn
-              </button>
-              <button type="button" className="ros-btn-ghost !min-h-[28px] !py-1 !px-2.5 !text-xs" onClick={() => addNode("group")}>
-                + Nhóm
-              </button>
-              <label className="ros-btn-ghost !min-h-[28px] !py-1 !px-2.5 !text-xs cursor-pointer">
-                + Ảnh
-                <input type="file" accept="image/*" className="sr-only" onChange={handleLocalImageUpload} />
-              </label>
-              <button type="button" className="ros-btn-ghost !min-h-[28px] !py-1 !px-2.5 !text-xs" onClick={() => setLinkModalOpen(true)}>
-                + Liên kết
-              </button>
-            </>
-          ) : (
-            <>
-              {(["idea", "question", "hypothesis", "theory", "variable", "method", "paper", "result"] as const).map((nk) => (
-                <button
-                  key={nk}
-                  type="button"
-                  className="ros-btn-ghost !min-h-[28px] !py-1 !px-2 !text-[11.5px]"
-                  onClick={() => addNode(nk, { title: MAP_NODE_META[nk].label })}
-                >
-                  + {MAP_NODE_META[nk].label}
-                </button>
-              ))}
-              <button
-                type="button"
-                className="ros-btn-primary !min-h-[28px] !py-1 !px-2.5 !text-[11.5px]"
-                onClick={() => setLinkModalOpen(true)}
-              >
-                + Từ Sổ tay / Liên kết
-              </button>
-            </>
-          )}
+      </div>
+      <footer className="ros-thinking-footer">
+        <span className="ros-thinking-hint">Kéo nền để di chuyển · Nhấp đúp để thêm</span>
+        <div className="ros-thinking-zoom" aria-label="Thu phóng bảng">
+          <button type="button" onClick={() => setViewport(activeBoard.viewport.zoom - 0.1)} aria-label="Thu nhỏ">−</button>
+          <button type="button" onClick={() => fitBoard(true)} title="Về 100%" aria-label="Đặt lại thu phóng">{Math.round(activeBoard.viewport.zoom * 100)}%</button>
+          <button type="button" onClick={() => setViewport(activeBoard.viewport.zoom + 0.1)} aria-label="Phóng to">+</button>
+          <button type="button" onClick={() => fitBoard()} className="ros-thinking-fit" title="Hiện toàn bộ nội dung"><MaterialIcon name="filter" size={16} /> Vừa khung</button>
         </div>
-
-        {/* Bottom-Right Zoom Pill */}
-        <div className="mp-zoom-pill" aria-label="Thu phóng canvas">
-          <button
-            type="button"
-            onClick={() =>
-              setBoards((prev) =>
-                prev.map((b) =>
-                  b.id === activeBoard.id
-                    ? { ...b, viewport: { ...b.viewport, zoom: Math.max(0.4, +(b.viewport.zoom - 0.1).toFixed(2)) } }
-                    : b
-                )
-              )
-            }
-            aria-label="Thu nhỏ"
-          >
-            −
-          </button>
-          <span>{Math.round(activeBoard.viewport.zoom * 100)}%</span>
-          <button
-            type="button"
-            onClick={() =>
-              setBoards((prev) =>
-                prev.map((b) =>
-                  b.id === activeBoard.id
-                    ? { ...b, viewport: { ...b.viewport, zoom: Math.min(1.8, +(b.viewport.zoom + 0.1).toFixed(2)) } }
-                    : b
-                )
-              )
-            }
-            aria-label="Phóng to"
-          >
-            +
-          </button>
-        </div>
+      </footer>
+      </div>
       </div>
 
       {/* Link Existing ResearchOS Object or Reuse Notebook Block Modal */}

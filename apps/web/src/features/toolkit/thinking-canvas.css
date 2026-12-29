@@ -1,0 +1,63 @@
+.mp-app-main[data-toolkit="true"] { padding: 0; overflow: hidden; min-height: 0; }
+.ros-thinking-board { display:flex; flex-direction:column; height:100%; min-height:0; background:var(--canvas); color:var(--text-primary); }
+.ros-thinking-header { display:flex; align-items:center; flex-wrap:wrap; gap:12px 20px; padding:14px 20px; border-bottom:1px solid var(--border-subtle); background:var(--card-bg); flex:0 0 auto; }
+.ros-thinking-title { display:flex; align-items:center; gap:10px; }
+.ros-thinking-title h1 { font-size:18px; line-height:1.25; font-weight:650; margin:0; }
+.ros-thinking-title span { font-size:11px; color:var(--text-secondary); }
+.ros-thinking-icon { width:36px; height:36px; border:0; border-radius:7px; background:var(--surface-muted); color:var(--text-primary); cursor:pointer; font-size:19px; }
+.ros-thinking-board-actions { display:flex; align-items:center; flex-wrap:wrap; gap:6px; min-width:0; }
+.ros-thinking-board-select { width:auto!important; max-width:220px; min-height:34px!important; font-size:13px!important; }
+.ros-thinking-history { display:flex; align-items:center; gap:6px; margin-left:auto; font-size:12px; }
+.ros-thinking-save { display:flex; align-items:center; gap:4px; color:var(--text-secondary); white-space:nowrap; }
+.ros-thinking-workspace { display:flex; min-height:0; flex:1; overflow:hidden; }
+.ros-thinking-tools { display:flex; flex-direction:column; flex:0 0 184px; min-height:0; border-right:1px solid var(--border-subtle); background:var(--card-bg); padding:15px 9px; overflow-y:auto; }
+.ros-thinking-tools-heading { padding:0 10px 10px; font-size:12px; color:var(--text-secondary); font-weight:600; }
+.ros-thinking-tool-list { display:flex; flex-direction:column; gap:3px; }
+.ros-thinking-tool-list button { display:flex; gap:9px; align-items:center; width:100%; min-height:42px; padding:7px 9px; font:inherit; font-size:12.5px; line-height:1.3; text-align:left; border:0; border-radius:7px; background:transparent; color:var(--text-primary); cursor:pointer; }
+.ros-thinking-tool-list button:hover,.ros-thinking-tool-list button:focus-visible { background:var(--surface-muted); }
+.ros-thinking-tool-list button > span:last-child { flex:1; }
+.ros-thinking-kind { width:26px; height:26px; border-radius:6px; display:grid; place-items:center; flex:0 0 auto; }
+.ros-thinking-link-tool { margin-top:7px; color:var(--action-primary)!important; border-top:1px solid var(--border-subtle)!important; border-radius:0!important; }
+.ros-thinking-stage { flex:1; display:flex; flex-direction:column; min-width:0; min-height:0; }
+.ros-thinking-canvas { position:relative; flex:1; min-height:0; overflow:hidden; cursor:grab; background:var(--canvas); background-image:radial-gradient(color-mix(in srgb,var(--text-secondary) 24%,transparent) .8px, transparent .8px); touch-action:none; }
+.ros-thinking-canvas:active { cursor:grabbing; }
+.ros-thinking-empty { position:absolute; inset:0; margin:auto; height:max-content; width:min(340px,calc(100% - 32px)); text-align:center; color:var(--text-primary); cursor:default; z-index:2; pointer-events:none; }
+.ros-thinking-empty-icon { width:64px; height:64px; display:grid; place-items:center; margin:0 auto 15px; border-radius:18px; background:var(--selected-bg); color:var(--selected-fg); }
+.ros-thinking-empty h2 { font-size:21px; line-height:1.3; font-weight:650; margin:0 0 8px; }
+.ros-thinking-empty p { font-size:13px; line-height:1.6; color:var(--text-secondary); margin:0 auto 18px; max-width:280px; }
+.ros-thinking-primary { display:inline-flex; align-items:center; gap:7px; border:0; padding:10px 15px; min-height:42px; border-radius:8px; background:var(--action-primary); color:var(--action-on-primary,#fff); cursor:pointer; font:inherit; font-weight:600; font-size:13px; pointer-events:auto; }
+.ros-thinking-node { pointer-events:auto; border-width:1px; border-radius:11px; padding:14px; box-shadow:0 2px 7px rgba(21,21,37,.07); cursor:default; }
+.ros-thinking-node[data-selected="true"] { box-shadow:0 0 0 1px var(--action-primary),0 3px 12px rgba(21,21,37,.08); }
+.ros-thinking-node-header { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:11px; min-height:24px; cursor:move; touch-action:none; }
+.ros-thinking-node-type { display:inline-flex; max-width:100%; align-items:center; border-radius:5px; font-size:11px; padding:3px 6px; font-weight:600; color:var(--text-secondary); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.ros-thinking-node-actions { display:flex; align-items:center; gap:3px; flex:0 0 auto; opacity:0; }
+.ros-thinking-node:hover .ros-thinking-node-actions,.ros-thinking-node:focus-within .ros-thinking-node-actions,.ros-thinking-node[data-selected="true"] .ros-thinking-node-actions { opacity:1; }
+.ros-thinking-node-title,.ros-thinking-node-body { width:100%; color:var(--text-primary); background:transparent; border:0; outline:0; padding:3px 0; font:inherit; cursor:text; }
+.ros-thinking-node-title { font-size:16px; font-weight:650; margin:0 0 5px; }
+.ros-thinking-node-body { font-size:14px; line-height:1.6; resize:vertical; min-height:58px; }
+.ros-thinking-node-body.font-mono { font-family:var(--font-technical,monospace); font-size:13px; }
+.ros-thinking-node-title:focus-visible,.ros-thinking-node-body:focus-visible { outline:1px solid var(--action-primary); outline-offset:3px; }
+.ros-thinking-footer { display:flex; align-items:center; justify-content:space-between; gap:10px; padding:6px 14px; border-top:1px solid var(--border-subtle); background:var(--card-bg); flex:0 0 auto; }
+.ros-thinking-hint { font-size:11px; color:var(--text-secondary); }
+.ros-thinking-zoom { display:flex; align-items:center; gap:2px; margin-left:auto; }
+.ros-thinking-zoom button { background:transparent; border:0; border-radius:6px; color:var(--text-primary); min-width:34px; min-height:34px; font:inherit; font-size:12px; cursor:pointer; white-space:nowrap; }
+.ros-thinking-zoom button:hover { background:var(--surface-muted); }
+.ros-thinking-fit { display:flex; align-items:center; gap:4px; padding:0 8px; border-left:1px solid var(--border-subtle)!important; }
+@media (hover:none) { .ros-thinking-node-actions { opacity:1; } }
+@media (max-width:740px) {
+  .ros-thinking-header { padding:8px 10px; gap:7px; }
+  .ros-thinking-title h1 { font-size:16px; }
+  .ros-thinking-title span,.ros-thinking-save { display:none; }
+  .ros-thinking-board-actions { flex:1 1 200px; }
+  .ros-thinking-board-select { max-width:150px; }
+  .ros-thinking-history { margin-left:0; }
+  .ros-thinking-workspace { flex-direction:column; }
+  .ros-thinking-tools { flex:0 0 auto; padding:4px 8px; border-right:0; border-bottom:1px solid var(--border-subtle); overflow-x:auto; overflow-y:hidden; }
+  .ros-thinking-tools-heading { display:none; }
+  .ros-thinking-tool-list { flex-direction:row; width:max-content; }
+  .ros-thinking-tool-list button { width:auto; white-space:nowrap; min-height:44px; }
+  .ros-thinking-link-tool { margin-top:0; border-top:0!important; }
+  .ros-thinking-hint { display:none; }
+  .ros-thinking-footer { padding:3px 8px; }
+}
+@media (max-height:540px) { .ros-thinking-empty-icon,.ros-thinking-empty p { display:none; } }
