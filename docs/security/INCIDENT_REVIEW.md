@@ -40,3 +40,26 @@ Kiểm tra trực tiếp mã nguồn `git show 704a3dbd:apps/web/src/features/au
 1. Loại bỏ hoàn toàn `<input type="password">` và `signInWithPassword`, chuyển sang **Google OAuth chính thức qua Supabase** (`e810c7f`).
 2. Chuyển tên miền chính thức sang **`https://poel-lab.vercel.app`** (gắn từ `main` `8c3be3d`) và bật **`ssoProtection: { deploymentType: "all" }`** để chặn truy cập công khai ngoài ý muốn.
 3. Khuyến nghị xóa các preview deployment cũ của nhánh `design/my-space-toolkit` trên Vercel nếu muốn URL preview cũ trả `404` hoàn toàn, và gửi yêu cầu xem xét lại tại `https://safebrowsing.google.com/safebrowsing/report_error/`.
+
+---
+
+## 5. Danh sách đối chiếu các Deployment trên `researchos-web-beta` (lưu trước khi xóa)
+
+- **Bản chính thức đang giữ nguyên (KHÔNG xóa):** `dpl_9RTqf8GWuvSQXmbgjGQH1Fia8esK` (`target=production`, nhánh `main`, commit `8c3be3d`, phục vụ `https://poel-lab.vercel.app`).
+- **Bản bị Google Safe Browsing gắn cờ:** `dpl_G43yipj2roEEJoCJoGLhhvEt95DF` (`target=Preview`, nhánh `design/my-space-toolkit`, commit `704a3db`, `url=researchos-web-beta-ms7fsteqv-kiwichan-17.vercel.app`).
+- **Toàn bộ 11 deployment thuộc nhánh `design/my-space-toolkit` dự kiến xóa (giữ nguyên nhánh & lịch sử trên GitHub):**
+
+| Deployment ID | Target | State | Commit | Thời gian (UTC) | URL nội bộ Vercel |
+|---|---|---|---|---|---|
+| `dpl_AMhC4bkeGFTLVnBmWmpKqC6cJxFX` | Preview | READY | `6f0bb31` | 2026-12-29 19:45:59 | `researchos-web-beta-acmbjnbdv-kiwichan-17.vercel.app` |
+| `dpl_5eJvQNknoTG2wFUeuKaSkJDAvAtX` | Production (cũ) | READY | `e810c7f` | 2026-12-29 19:18:54 | `researchos-web-beta-fl43g6m8e-kiwichan-17.vercel.app` |
+| `dpl_Aq41ArpSr6t17YBMLTWUoaewXwDH` | Preview | READY | `e810c7f` | 2026-12-29 19:18:43 | `researchos-web-beta-15vah8q1c-kiwichan-17.vercel.app` |
+| `dpl_4wErGoLnFY6oVYe1JEBH8CCoPHJk` | Production (cũ) | READY | `7d767f2` | 2026-12-29 19:04:18 | `researchos-web-beta-j63cqv9or-kiwichan-17.vercel.app` |
+| `dpl_fQSaRueA42J98YD2m8CjvgLxaN29` | Production (cũ) | READY | `7d767f2` | 2026-12-29 18:59:08 | `researchos-web-beta-5rpnutb6b-kiwichan-17.vercel.app` |
+| **`dpl_G43yipj2roEEJoCJoGLhhvEt95DF`** | **Preview (bị gắn cờ)** | **READY** | **`704a3db`** | **2026-12-29 18:58:38** | **`researchos-web-beta-ms7fsteqv-kiwichan-17.vercel.app`** |
+| `dpl_7hPEpaDRAMsb8f71jzgENPD1qH9D` | Production (cũ) | READY | `7d767f2` | 2026-12-29 18:58:23 | `researchos-web-beta-76aeefywx-kiwichan-17.vercel.app` |
+| `dpl_F6TnyCjtakmY3ESMsdKoquNkYHeX` | Production (cũ) | READY | `7d767f2` | 2026-12-29 17:47:13 | `researchos-web-beta-cmzspcxht-kiwichan-17.vercel.app` |
+| `dpl_9WhaLY3n7NuMDVThXnvA6mDZLhrp` | Preview | READY | `7d767f2` | 2026-12-29 17:47:02 | `researchos-web-beta-4645gd9vg-kiwichan-17.vercel.app` |
+| `dpl_Fe6ZTQLo1Snv8iEHKn8A5F9cRJ5N` | Preview | READY | `451e1e5` | 2026-12-29 17:44:44 | `researchos-web-beta-o8gkjn54a-kiwichan-17.vercel.app` |
+| `dpl_wHX8yzZQibdfNhqKr2L9DkLn4reQ` | Production (cũ) | READY | `8f29056` | 2026-12-29 17:34:34 | `researchos-web-beta-j26131dxx-kiwichan-17.vercel.app` |
+
