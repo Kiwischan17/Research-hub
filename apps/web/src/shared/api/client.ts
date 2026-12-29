@@ -223,6 +223,8 @@ export interface TaskItem {
   assignee_id: string | null;
   due_at: string | null;
   is_overdue: boolean;
+  is_archived?: boolean;
+  deleted_at?: string | null;
   input_resources?: TaskLinkedResourceItem[];
   deliverable_resources?: TaskLinkedResourceItem[];
 }
@@ -683,7 +685,8 @@ export const researchApi = {
   listMilestones: (projectId: string) => apiFetch<MilestoneItem[]>(`/projects/${projectId}/milestones`),
   createMilestone: (projectId: string, payload: { title: string; due_at?: string }) =>
     apiFetch<MilestoneItem>(`/projects/${projectId}/milestones`, { method: "POST", body: JSON.stringify(payload) }),
-  listTasks: (projectId: string) => apiFetch<TaskItem[]>(`/projects/${projectId}/tasks`),
+  listTasks: (projectId: string, opts?: { includeArchived?: boolean }) =>
+    apiFetch<TaskItem[]>(`/projects/${projectId}/tasks${opts?.includeArchived ? "?include_archived=1" : ""}`),
   createTask: (
     projectId: string,
     payload: {
@@ -704,8 +707,25 @@ export const researchApi = {
   ) => apiFetch<TaskItem>(`/projects/${projectId}/tasks/${taskId}/resources`, { method: "POST", body: JSON.stringify(payload) }),
   detachTaskResource: (projectId: string, taskId: string, linkId: string) =>
     apiFetch<TaskItem>(`/projects/${projectId}/tasks/${taskId}/resources/${linkId}`, { method: "DELETE" }),
-  updateTask: (projectId: string, taskId: string, payload: { status?: TaskItem["status"]; assignee_id?: string | null }) =>
-    apiFetch<TaskItem>(`/projects/${projectId}/tasks/${taskId}`, { method: "PATCH", body: JSON.stringify(payload) }),
+  updateTask: (
+    projectId: string,
+    taskId: string,
+    payload: {
+      title?: string;
+      description?: string | null;
+      status?: TaskItem["status"];
+      priority?: TaskItem["priority"];
+      size?: TaskItem["size"];
+      assignee_id?: string | null;
+      due_at?: string | null;
+      milestone_id?: string | null;
+      is_archived?: boolean;
+    }
+  ) => apiFetch<TaskItem>(`/projects/${projectId}/tasks/${taskId}`, { method: "PATCH", body: JSON.stringify(payload) }),
+  deleteTask: (projectId: string, taskId: string) =>
+    apiFetch<void>(`/projects/${projectId}/tasks/${taskId}`, { method: "DELETE" }),
+  restoreTask: (projectId: string, taskId: string) =>
+    apiFetch<TaskItem>(`/projects/${projectId}/tasks/${taskId}/restore`, { method: "POST" }),
   listTaskChecklists: (projectId: string, taskId: string) =>
     apiFetch<TaskChecklistItem[]>(`/projects/${projectId}/tasks/${taskId}/checklists`),
   createTaskChecklist: (projectId: string, taskId: string, label: string) =>

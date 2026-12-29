@@ -425,7 +425,9 @@ export function CalendarPage() {
     }
     if (kindFilter.deadline) {
       (tasks.data ?? []).forEach((t) => {
-        if (t.due_at) items.push({ id: `task-${t.id}`, kind: "deadline", title: t.title, startIso: t.due_at });
+        if (t.due_at && !t.deleted_at && !t.is_archived && t.status !== "cancelled") {
+          items.push({ id: `task-${t.id}`, kind: "deadline", title: t.title, startIso: t.due_at });
+        }
       });
     }
     if (kindFilter.milestone) {

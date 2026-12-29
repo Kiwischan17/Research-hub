@@ -283,7 +283,7 @@ export function SystemCorePage() {
     }
     return true;
   });
-  const openTasks = scopedTasks.filter((t) => t.status !== "done" && t.status !== "cancelled");
+  const openTasks = scopedTasks.filter((t) => !t.deleted_at && !t.is_archived && t.status !== "done" && t.status !== "cancelled");
 
   const timelineNodes = openTasks
     .filter((t) => !t.due_at || new Date(t.due_at).getTime() <= rangeEndMs)

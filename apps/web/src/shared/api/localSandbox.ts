@@ -1294,7 +1294,13 @@ export async function handleSandboxFetch<T>(path: string, init: RequestInit = {}
     const tasks = (state.tasks[pid] ?? []) as Array<Record<string, unknown>>;
     return links.some((l) => {
       const task = tasks.find((t) => t.id === l.source_id);
-      return Boolean(task && task.assignee_id === uid);
+      return Boolean(
+        task &&
+          task.assignee_id === uid &&
+          !task.deleted_at &&
+          !task.is_archived &&
+          task.status !== "cancelled"
+      );
     });
   };
   const canViewResourceItem = (r: Record<string, unknown>, pid: string): boolean => {
@@ -1746,7 +1752,12 @@ export async function handleSandboxFetch<T>(path: string, init: RequestInit = {}
     };
 
     if (sub === "/tasks" && method === "GET") {
-      return ((state.tasks[pid] ?? []) as Array<Record<string, unknown>>).map(hydrateTask) as T;
+      const includeArchived = params.get("include_archived") === "1";
+      const all = (state.tasks[pid] ?? []) as Array<Record<string, unknown>>;
+      const visible = includeArchived
+        ? all
+        : all.filter((t) => !t.deleted_at && !t.is_archived);
+      return visible.map(hydrateTask) as T;
     }
     if (sub === "/tasks" && method === "POST") {
       assertCanWriteProject();
@@ -1856,7 +1867,7 @@ export async function handleSandboxFetch<T>(path: string, init: RequestInit = {}
         if ("assignee_id" in body && t.assignee_id && t.assignee_id !== prevAssignee) {
           pushTaskAssignedNotification(t);
         }
-        if (t.status === "done") {
+        if (t.status === "done" || t.status === "cancelled" || t.is_archived) {
           state.notifications.forEach((n) => {
             if (n.target_type === "task" && n.target_id === t.id && !n.resolved_at) {
               n.resolved_at = nowIso(0);
@@ -1866,6 +1877,36 @@ export async function handleSandboxFetch<T>(path: string, init: RequestInit = {}
       }
       saveState(state);
       return t ? (hydrateTask(t) as T) : (t as T);
+    }
+    if (taskPatch && method === "DELETE") {
+      if (currentRole !== "lead") {
+        throw new Error("Chỉ trưởng đề tài mới có quyền xóa nhiệm vụ.");
+      }
+      const list = (state.tasks[pid] ?? []) as Array<Record<string, unknown>>;
+      const t = list.find((x) => x.id === taskPatch[1]);
+      if (!t) throw new Error("Không tìm thấy công việc.");
+      t.deleted_at = nowIso(0);
+      state.notifications.forEach((n) => {
+        if (n.target_type === "task" && n.target_id === t.id && !n.resolved_at) {
+          n.resolved_at = nowIso(0);
+        }
+      });
+      saveState(state);
+      return undefined as T;
+    }
+    const taskRestore = sub.match(/^\/tasks\/([^/]+)\/restore$/);
+    if (taskRestore && method === "POST") {
+      if (currentRole !== "lead") {
+        throw new Error("Chỉ trưởng đề tài mới có quyền khôi phục nhiệm vụ.");
+      }
+      const list = (state.tasks[pid] ?? []) as Array<Record<string, unknown>>;
+      const t = list.find((x) => x.id === taskRestore[1]);
+      if (!t) throw new Error("Không tìm thấy công việc.");
+      t.deleted_at = null;
+      t.is_archived = false;
+      if (t.status === "cancelled") t.status = "todo";
+      saveState(state);
+      return hydrateTask(t) as T;
     }
     const chkList = sub.match(/^\/tasks\/([^/]+)\/checklists$/);
     if (chkList) {
@@ -2040,7 +2081,8 @@ export async function handleSandboxFetch<T>(path: string, init: RequestInit = {}
 
     Object.entries(state.tasks).forEach(([pid, list]) => {
       if (!canAccessProject(pid)) return;
-      (list as Array<{ id: string; title: string; description?: string }>).forEach((t) => {
+      (list as Array<{ id: string; title: string; description?: string; status?: string; is_archived?: boolean; deleted_at?: string | null }>).forEach((t) => {
+        if (t.deleted_at || t.is_archived || t.status === "cancelled") return;
         if (!q || t.title.toLowerCase().includes(q)) {
           hits.push({
             entity_type: "task",
