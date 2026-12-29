@@ -4,23 +4,44 @@ import { useNavigate } from "react-router-dom";
 import { ProjectMember, ProjectSummary, researchApi } from "../../shared/api/client";
 import { CenteredDialog } from "../../shared/ui/EditorialPrimitives";
 import { MaterialIcon } from "../../shared/ui/MaterialIcon";
+import { buildEntityUrl } from "../../shared/lib/deepLinks";
+import { UserAvatar } from "../../shared/ui/UserAvatar";
+import { useToast } from "../../shared/ui/ToastProvider";
 
-type ProjectTab = "projects" | "members" | "resources" | "meetings";
+type ProjectTab = "projects" | "members" | "resources" | "library" | "meetings";
 type ActiveModal = "invite" | "create-project" | "create-workspace" | null;
 
 export function ProjectsPage() {
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const toast = useToast();
 
   const [selectedWsId, setSelectedWsId] = useState<string>("all");
   const [selectedProjectId, setSelectedProjectId] = useState<string | null>(null);
-  const [expandedWs, setExpandedWs] = useState<Record<string, boolean>>({});
+  const [expandedWs, setExpandedWs] = useState<Record<string, boolean>>(() => {
+    try {
+      const raw = localStorage.getItem("ros-pm-expanded-ws");
+      return raw ? (JSON.parse(raw) as Record<string, boolean>) : {};
+    } catch {
+      return {};
+    }
+  });
+  const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem("ros-pm-sidebar-collapsed") === "1";
+    } catch {
+      return false;
+    }
+  });
+  const [sideCreateOpen, setSideCreateOpen] = useState(false);
+  const [sideWsMenuId, setSideWsMenuId] = useState<string | null>(null);
   const [tab, setTab] = useState<ProjectTab>("projects");
   const [treeQuery, setTreeQuery] = useState("");
   const [modal, setModal] = useState<ActiveModal>(null);
   const [inviteTab, setInviteTab] = useState<"email" | "link">("email");
-  const [feedback, setFeedback] = useState<string | null>(null);
+  const [openMenuId, setOpenMenuId] = useState<string | null>(null);
+  const [detailProject, setDetailProject] = useState<ProjectSummary | null>(null);
 
   // Forms
   const [wsName, setWsName] = useState("");
@@ -41,6 +62,7 @@ export function ProjectsPage() {
 
   const activeWsId = selectedWsId === "all" ? (wsList[0]?.id ?? "standalone") : selectedWsId;
   const activeWs = wsList.find((w) => w.id === activeWsId) ?? null;
+  const isWsAdmin = activeWs ? activeWs.my_role === "owner" || activeWs.my_role === "admin" : false;
 
   const scopedProjects =
     activeWsId === "standalone"
@@ -52,7 +74,6 @@ export function ProjectsPage() {
   const activeProject: ProjectSummary | null =
     projectList.find((p) => p.id === selectedProjectId) ?? scopedProjects[0] ?? projectList[0] ?? null;
   const activeId = activeProject?.id ?? "";
-  const pq = activeId ? `?project=${activeId}` : "";
 
   const membersQuery = useQuery({
     queryKey: ["project-members", activeId],
@@ -75,6 +96,26 @@ export function ProjectsPage() {
     retry: false,
   });
 
+  const workspaceLibraryQuery = useQuery({
+    queryKey: ["workspace-library", activeWsId],
+    queryFn: () => researchApi.listWorkspaceLibrary(activeWsId),
+    enabled: Boolean(activeWsId) && activeWsId !== "standalone",
+    retry: false,
+  });
+
+  const wsStorageCfg = useQuery({
+    queryKey: ["storage-config", "workspace", activeWsId],
+    queryFn: () => researchApi.getWorkspaceStorageConfig(activeWsId),
+    enabled: Boolean(activeWsId) && activeWsId !== "standalone",
+    retry: false,
+  });
+
+  const oauthStatus = useQuery({
+    queryKey: ["oauth-google-status"],
+    queryFn: () => researchApi.getGoogleOAuthStatus(),
+    retry: false,
+  });
+
   const taskQueries = useQueries({
     queries: scopedProjects.slice(0, 6).map((p) => ({
       queryKey: ["tasks", p.id],
@@ -91,10 +132,10 @@ export function ProjectsPage() {
       setWsDesc("");
       setSelectedWsId(created.id);
       setModal(null);
-      setFeedback("Đã tạo nhóm nghiên cứu mới.");
+      toast.success("Đã tạo nhóm nghiên cứu mới.");
       queryClient.invalidateQueries({ queryKey: ["workspaces"] });
     },
-    onError: (err: Error) => setFeedback(err.message),
+    onError: (err: Error) => toast.error(err.message),
   });
 
   const createProjMut = useMutation({
@@ -105,10 +146,10 @@ export function ProjectsPage() {
       setProjDesc("");
       setSelectedProjectId(created.id);
       setModal(null);
-      setFeedback("Đã tạo đề tài nghiên cứu mới.");
+      toast.success("Đã tạo đề tài nghiên cứu mới.");
       queryClient.invalidateQueries({ queryKey: ["projects"] });
     },
-    onError: (err: Error) => setFeedback(err.message),
+    onError: (err: Error) => toast.error(err.message),
   });
 
   const inviteMut = useMutation({
@@ -117,29 +158,29 @@ export function ProjectsPage() {
     onSuccess: () => {
       setMemberEmail("");
       setModal(null);
-      setFeedback("Đã gửi lời mời và cập nhật phân quyền.");
+      toast.success("Đã gửi lời mời và cập nhật phân quyền.");
       queryClient.invalidateQueries({ queryKey: ["project-members", activeId] });
     },
-    onError: (err: Error) => setFeedback(err.message),
+    onError: (err: Error) => toast.error(err.message),
   });
 
   const removeMemberMut = useMutation({
     mutationFn: ({ projectId, userId }: { projectId: string; userId: string }) =>
       researchApi.removeProjectMember(projectId, userId),
     onSuccess: () => {
-      setFeedback("Đã thu hồi quyền thành viên.");
+      toast.success("Đã thu hồi quyền thành viên.");
       queryClient.invalidateQueries({ queryKey: ["project-members", activeId] });
     },
-    onError: (err: Error) => setFeedback(err.message),
+    onError: (err: Error) => toast.error(err.message),
   });
 
   const archiveProjMut = useMutation({
     mutationFn: researchApi.archiveProject,
     onSuccess: () => {
-      setFeedback("Đã chuyển đề tài sang trạng thái Lưu trữ.");
+      toast.success("Đã chuyển đề tài sang trạng thái Lưu trữ.");
       queryClient.invalidateQueries({ queryKey: ["projects"] });
     },
-    onError: (err: Error) => setFeedback(err.message),
+    onError: (err: Error) => toast.error(err.message),
   });
 
   function handleCreateWs(e: FormEvent) {
@@ -167,6 +208,7 @@ export function ProjectsPage() {
   const members = membersQuery.data ?? [];
   const resources = resourcesQuery.data ?? [];
   const events = eventsQuery.data ?? [];
+  const workspaceLibrary = workspaceLibraryQuery.data ?? [];
   const pendingTasks = scopedProjects
     .slice(0, 6)
     .flatMap((p, idx) =>
@@ -178,23 +220,101 @@ export function ProjectsPage() {
 
   const shortDate = (d?: string | null) =>
     d ? new Intl.DateTimeFormat("vi-VN", { day: "2-digit", month: "2-digit", year: "numeric" }).format(new Date(d)) : "—";
-  const roleLabel = (r: string) => ({ lead: "Owner", member: "Member", supervisor: "GVHD", viewer: "Chỉ đọc" }[r] ?? r);
-  const avatarColors = ["var(--task-fill)", "var(--data-fill)", "var(--review-fill)", "var(--paper-fill)"];
+  const roleLabel = (r: string) =>
+    ({
+      lead: "Trưởng đề tài",
+      member: "Thành viên",
+      supervisor: "Giảng viên hướng dẫn",
+      viewer: "Người xem",
+    }[r] ?? r);
   const dotColors = ["var(--action-primary)", "var(--data-line)", "var(--review-line)", "var(--paper-line)"];
 
   const qLower = treeQuery.trim().toLowerCase();
   const standaloneProjects = projectList.filter((p) => !p.workspace_id && (!qLower || p.title.toLowerCase().includes(qLower)));
 
+  function toggleWsExpanded(wsId: string, nextOpen: boolean) {
+    setExpandedWs((prev) => {
+      const next = { ...prev, [wsId]: nextOpen };
+      try {
+        localStorage.setItem("ros-pm-expanded-ws", JSON.stringify(next));
+      } catch {
+        // ignore
+      }
+      return next;
+    });
+  }
+
+  function toggleSidebarCollapsed() {
+    setSidebarCollapsed((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem("ros-pm-sidebar-collapsed", next ? "1" : "0");
+      } catch {
+        // ignore
+      }
+      return next;
+    });
+  }
+
   return (
-    <div className="pm-shell">
+    <div className="pm-shell" data-collapsed={sidebarCollapsed}>
       {/* Left Workspace/Project Tree Sidebar */}
       <aside className="pm-sidebar" aria-label="Cây nhóm và đề tài" data-mobile-expanded={mobileNavOpen}>
         <button type="button" className="ros-mobile-nav-toggle" aria-expanded={mobileNavOpen} onClick={() => setMobileNavOpen((value) => !value)}><span>Nhóm và đề tài</span><span aria-hidden="true">{mobileNavOpen ? "−" : "+"}</span></button>
         <div className="pm-side-head">
-          <span>Nhóm của tôi</span>
-          <button type="button" onClick={() => setModal("create-workspace")} title="Tạo nhóm mới" aria-label="Tạo nhóm mới">
-            +
-          </button>
+          <span className="truncate">Nhóm và đề tài</span>
+          <div className="relative flex items-center gap-0.5 shrink-0">
+            <button
+              type="button"
+              className="pm-side-head-btn"
+              onClick={() => setSideCreateOpen((o) => !o)}
+              title="Tạo nhóm hoặc đề tài mới"
+              aria-label="Tạo nhóm hoặc đề tài mới"
+              aria-expanded={sideCreateOpen}
+            >
+              <MaterialIcon name="add" size={16} />
+            </button>
+            <button
+              type="button"
+              className="pm-side-head-btn hidden lg:grid"
+              onClick={toggleSidebarCollapsed}
+              title="Thu gọn sidebar"
+              aria-label="Thu gọn sidebar"
+            >
+              <span className="text-xs leading-none">«</span>
+            </button>
+            {sideCreateOpen && (
+              <div
+                role="menu"
+                className="absolute right-0 top-8 z-30 min-w-[168px] rounded-lg border border-[var(--border-subtle)] bg-[var(--card-bg)] py-1 shadow-sm"
+              >
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-[13px] text-[var(--text-primary)] hover:bg-[var(--surface-muted)]"
+                  onClick={() => {
+                    setSideCreateOpen(false);
+                    setModal("create-workspace");
+                  }}
+                >
+                  <MaterialIcon name="folder" size={14} />
+                  <span>Tạo nhóm mới</span>
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-[13px] text-[var(--text-primary)] hover:bg-[var(--surface-muted)]"
+                  onClick={() => {
+                    setSideCreateOpen(false);
+                    setModal("create-project");
+                  }}
+                >
+                  <MaterialIcon name="workspace" size={14} />
+                  <span>Tạo đề tài mới</span>
+                </button>
+              </div>
+            )}
+          </div>
         </div>
 
         <label className="pm-side-search">
@@ -215,33 +335,97 @@ export function ProjectsPage() {
               (p) => p.workspace_id === ws.id && (!qLower || p.title.toLowerCase().includes(qLower) || ws.name.toLowerCase().includes(qLower))
             );
             if (qLower && !ws.name.toLowerCase().includes(qLower) && wsProjs.length === 0) return null;
+            const isWsActive = ws.id === activeWsId && !selectedProjectId;
             return (
               <div key={ws.id} className="pm-tree-group">
-                <button
-                  type="button"
-                  className="pm-tree-ws"
-                  aria-pressed={ws.id === activeWsId} data-active={ws.id === activeWsId}
-                  onClick={() => {
-                    setSelectedWsId(ws.id);
-                    setExpandedWs((prev) => ({ ...prev, [ws.id]: !isOpen }));
-                  }}
-                >
-                  <span className="pm-caret">{isOpen ? "▾" : "▸"}</span>
-                  <span className="truncate">{ws.name}</span>
-                </button>
+                <div className="pm-tree-row" data-active={isWsActive}>
+                  <button
+                    type="button"
+                    className="pm-tree-caret"
+                    aria-label={isOpen ? `Thu gọn ${ws.name}` : `Mở rộng ${ws.name}`}
+                    onClick={() => toggleWsExpanded(ws.id, !isOpen)}
+                  >
+                    <span className="text-[10px]">{isOpen ? "▾" : "▸"}</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="pm-tree-ws-btn"
+                    title={ws.name}
+                    aria-pressed={ws.id === activeWsId}
+                    onClick={() => {
+                      setSelectedWsId(ws.id);
+                      setSelectedProjectId(null);
+                      toggleWsExpanded(ws.id, true);
+                    }}
+                  >
+                    <MaterialIcon name="folder" size={15} />
+                    <span className="truncate flex-1 min-w-0">{ws.name}</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="pm-tree-more"
+                    aria-label={`Tùy chọn cho ${ws.name}`}
+                    aria-expanded={sideWsMenuId === ws.id}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setSideWsMenuId((prev) => (prev === ws.id ? null : ws.id));
+                    }}
+                  >
+                    <MaterialIcon name="more_horiz" size={14} />
+                  </button>
+                  {sideWsMenuId === ws.id && (
+                    <div
+                      role="menu"
+                      className="absolute right-1 top-8 z-30 min-w-[172px] rounded-lg border border-[var(--border-subtle)] bg-[var(--card-bg)] py-1 shadow-sm"
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-[13px] text-[var(--text-primary)] hover:bg-[var(--surface-muted)]"
+                        onClick={() => {
+                          setSelectedWsId(ws.id);
+                          setSideWsMenuId(null);
+                          setModal("create-project");
+                        }}
+                      >
+                        <MaterialIcon name="add" size={14} />
+                        <span>Tạo đề tài trong nhóm</span>
+                      </button>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-[13px] text-[#303036] hover:bg-[#F0F0F0]"
+                        onClick={() => {
+                          setSelectedWsId(ws.id);
+                          setSideWsMenuId(null);
+                          setTab("library");
+                        }}
+                      >
+                        <MaterialIcon name="library" size={14} />
+                        <span>Xem Thư viện nhóm</span>
+                      </button>
+                    </div>
+                  )}
+                </div>
 
                 {isOpen && (
                   <div className="pm-tree-children">
-                    {wsProjs.map((p, idx) => (
+                    {wsProjs.map((p) => (
                       <button
                         key={p.id}
                         type="button"
                         className="pm-tree-proj"
-                        aria-pressed={p.id === activeId} data-active={p.id === activeId}
-                        onClick={() => setSelectedProjectId(p.id)}
+                        title={`${p.title} (${roleLabel(p.my_role)})`}
+                        aria-pressed={p.id === activeId && Boolean(selectedProjectId)}
+                        data-active={p.id === activeId && Boolean(selectedProjectId)}
+                        onClick={() => {
+                          setSelectedWsId(ws.id);
+                          setSelectedProjectId(p.id);
+                        }}
                       >
-                        <span className="pm-proj-dot" style={{ background: dotColors[idx % dotColors.length] }} />
-                        <span className="truncate">{p.title}</span>
+                        <MaterialIcon name="workspace" size={14} />
+                        <span className="truncate flex-1 min-w-0">{p.title}</span>
                       </button>
                     ))}
                   </div>
@@ -251,30 +435,52 @@ export function ProjectsPage() {
           })}
 
           {standaloneProjects.length > 0 && (
-            <div className="pm-tree-group">
-              <button
-                type="button"
-                className="pm-tree-ws"
-                aria-pressed={activeWsId === "standalone"} data-active={activeWsId === "standalone"}
-                onClick={() => setSelectedWsId("standalone")}
-              >
-                <span className="pm-caret">▾</span>
-                <span className="truncate">Đề tài độc lập</span>
-              </button>
-              <div className="pm-tree-children">
-                {standaloneProjects.map((p, idx) => (
-                  <button
-                    key={p.id}
-                    type="button"
-                    className="pm-tree-proj"
-                    aria-pressed={p.id === activeId} data-active={p.id === activeId}
-                    onClick={() => setSelectedProjectId(p.id)}
-                  >
-                    <span className="pm-proj-dot" style={{ background: dotColors[idx % dotColors.length] }} />
-                    <span className="truncate">{p.title}</span>
-                  </button>
-                ))}
+            <div className="pm-tree-group pm-tree-section-sep">
+              <div className="pm-tree-row" data-active={activeWsId === "standalone" && !selectedProjectId}>
+                <button
+                  type="button"
+                  className="pm-tree-caret"
+                  aria-label="Mở rộng Đề tài độc lập"
+                  onClick={() => toggleWsExpanded("standalone", !(expandedWs["standalone"] ?? true))}
+                >
+                  <span className="text-[10px]">{(expandedWs["standalone"] ?? true) ? "▾" : "▸"}</span>
+                </button>
+                <button
+                  type="button"
+                  className="pm-tree-ws-btn"
+                  title="Đề tài độc lập"
+                  aria-pressed={activeWsId === "standalone"}
+                  onClick={() => {
+                    setSelectedWsId("standalone");
+                    setSelectedProjectId(null);
+                    toggleWsExpanded("standalone", true);
+                  }}
+                >
+                  <MaterialIcon name="folder" size={15} />
+                  <span className="truncate flex-1 min-w-0">Đề tài độc lập</span>
+                </button>
               </div>
+              {(expandedWs["standalone"] ?? true) && (
+                <div className="pm-tree-children">
+                  {standaloneProjects.map((p) => (
+                    <button
+                      key={p.id}
+                      type="button"
+                      className="pm-tree-proj"
+                      title={`${p.title} (${roleLabel(p.my_role)})`}
+                      aria-pressed={p.id === activeId && Boolean(selectedProjectId)}
+                      data-active={p.id === activeId && Boolean(selectedProjectId)}
+                      onClick={() => {
+                        setSelectedWsId("standalone");
+                        setSelectedProjectId(p.id);
+                      }}
+                    >
+                      <MaterialIcon name="workspace" size={14} />
+                      <span className="truncate flex-1 min-w-0">{p.title}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
           )}
         </div>
@@ -282,11 +488,16 @@ export function ProjectsPage() {
 
       {/* Main Content Area */}
       <div className="pm-main">
-        {feedback && (
-          <div className="folio-feedback mb-4" role="status">
-            <span>{feedback}</span>
-            <button onClick={() => setFeedback(null)} aria-label="Đóng thông báo" type="button">
-              <MaterialIcon name="close" size={16} />
+        {sidebarCollapsed && (
+          <div className="mb-2">
+            <button
+              type="button"
+              onClick={toggleSidebarCollapsed}
+              className="inline-flex items-center gap-1.5 rounded-md border border-[#E5E5E5] bg-[#F7F7F7] px-2.5 py-1 text-xs font-medium text-[#303036] hover:bg-[#F0F0F0] cursor-pointer"
+              title="Mở sidebar Nhóm và đề tài"
+            >
+              <span>»</span>
+              <span>Nhóm và đề tài</span>
             </button>
           </div>
         )}
@@ -304,32 +515,36 @@ export function ProjectsPage() {
           <div className="pm-header-actions">
             {members.length > 0 && (
               <div className="pm-avatar-stack" aria-label="Thành viên">
-                {members.slice(0, 3).map((m, idx) => (
-                  <span
+                {members.slice(0, 3).map((m) => (
+                  <UserAvatar
                     key={m.user_id}
-                    className="pm-avatar-chip"
-                    style={{ background: avatarColors[idx % avatarColors.length] }}
-                    title={m.full_name}
-                  >
-                    {m.full_name.slice(0, 2).toUpperCase()}
-                  </span>
+                    name={m.full_name}
+                    avatarUrl={m.avatar_url}
+                    seed={m.user_id || m.email || m.full_name}
+                    size={26}
+                    className="-ml-1.5 first:ml-0 ring-2 ring-[var(--canvas)]"
+                  />
                 ))}
                 {members.length > 3 && <span className="pm-avatar-more">+{members.length - 3}</span>}
               </div>
             )}
-            <button
-              type="button"
-              className="pm-invite-ghost"
-              onClick={() => {
-                setInviteProjectId(activeId);
-                setModal("invite");
-              }}
-            >
-              + Mời thành viên
-            </button>
-            <button type="button" className="pm-invite-btn" onClick={() => setModal("create-project")}>
-              + Tạo đề tài
-            </button>
+            {(activeProject?.my_role === "lead" || isWsAdmin) && (
+              <button
+                type="button"
+                className="pm-invite-ghost"
+                onClick={() => {
+                  setInviteProjectId(activeId);
+                  setModal("invite");
+                }}
+              >
+                + Mời thành viên
+              </button>
+            )}
+            {(activeWs ? isWsAdmin : true) && (
+              <button type="button" className="pm-invite-btn" onClick={() => setModal("create-project")}>
+                + Tạo đề tài
+              </button>
+            )}
           </div>
         </div>
 
@@ -341,6 +556,7 @@ export function ProjectsPage() {
                 { id: "projects", label: "Đề tài" },
                 { id: "members", label: "Thành viên" },
                 { id: "resources", label: "Tài nguyên" },
+                { id: "library", label: "Thư viện" },
                 { id: "meetings", label: "Lịch họp" },
               ] as const
             ).map((t) => (
@@ -369,14 +585,13 @@ export function ProjectsPage() {
                       <th>Đề tài</th>
                       <th>Trạng thái</th>
                       <th>Vai trò</th>
-                      <th>Mã định danh</th>
                       <th />
                     </tr>
                   </thead>
                   <tbody>
                     {scopedProjects.length === 0 ? (
                       <tr>
-                        <td colSpan={5} className="pm-empty-cell">
+                        <td colSpan={4} className="pm-empty-cell">
                           Chưa có đề tài nào trong nhóm này.
                         </td>
                       </tr>
@@ -385,7 +600,11 @@ export function ProjectsPage() {
                         <tr
                           key={p.id}
                           data-selected={p.id === activeId}
-                          onClick={() => setSelectedProjectId(p.id)}
+                          className="cursor-pointer"
+                          onClick={() => {
+                            setOpenMenuId(null);
+                            navigate(`/workspace?project=${p.id}`);
+                          }}
                         >
                           <td>
                             <div className="pm-proj-cell">
@@ -405,22 +624,55 @@ export function ProjectsPage() {
                             </span>
                           </td>
                           <td>{roleLabel(p.my_role)}</td>
-                          <td className="text-[var(--text-muted)]">{p.slug}</td>
                           <td className="text-right">
-                            <div className="inline-flex items-center gap-1.5">
-                              {p.my_role === "lead" && p.status !== "archived" && (
-                                <button
-                                  type="button"
-                                  className="ros-btn-ghost !py-1 !px-2 !text-[11px]"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    if (window.confirm(`Lưu trữ đề tài "${p.title}"? Dữ liệu vẫn được giữ nguyên.`)) {
-                                      archiveProjMut.mutate(p.id);
-                                    }
-                                  }}
+                            <div className="relative inline-flex items-center gap-1">
+                              <button
+                                type="button"
+                                className="ros-icon-btn ros-icon-btn--sm"
+                                aria-label={`Tùy chọn cho ${p.title}`}
+                                aria-expanded={openMenuId === p.id}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setOpenMenuId((prev) => (prev === p.id ? null : p.id));
+                                }}
+                              >
+                                <MaterialIcon name="more_horiz" size={16} />
+                              </button>
+                              {openMenuId === p.id && (
+                                <div
+                                  role="menu"
+                                  className="absolute right-0 top-8 z-20 min-w-[168px] rounded-lg border border-[var(--border-subtle)] bg-[var(--card-bg)] py-1 text-left shadow-sm"
+                                  onClick={(e) => e.stopPropagation()}
                                 >
-                                  Lưu trữ
-                                </button>
+                                  <button
+                                    type="button"
+                                    role="menuitem"
+                                    className="flex w-full items-center gap-2 px-3 py-1.5 text-[13px] text-[var(--text-primary)] hover:bg-[var(--surface-muted)]"
+                                    onClick={() => {
+                                      setOpenMenuId(null);
+                                      setDetailProject(p);
+                                    }}
+                                  >
+                                    <MaterialIcon name="info" size={15} />
+                                    <span>Thông tin chi tiết</span>
+                                  </button>
+                                  {p.my_role === "lead" && p.status !== "archived" && (
+                                    <button
+                                      type="button"
+                                      role="menuitem"
+                                      className="flex w-full items-center gap-2 px-3 py-1.5 text-[13px] text-[var(--text-primary)] hover:bg-[var(--surface-hover)]"
+                                      onClick={() => {
+                                        setOpenMenuId(null);
+                                        if (window.confirm(`Lưu trữ đề tài "${p.title}"? Dữ liệu vẫn được giữ nguyên.`)) {
+                                          archiveProjMut.mutate(p.id);
+                                        }
+                                      }}
+                                    >
+                                      <MaterialIcon name="archive" size={15} />
+                                      <span>Lưu trữ</span>
+                                    </button>
+                                  )}
+                                </div>
                               )}
                               <button
                                 type="button"
@@ -460,7 +712,7 @@ export function ProjectsPage() {
                       </tr>
                     ) : (
                       pendingTasks.map((t) => (
-                        <tr key={t.id} onClick={() => navigate(`/tasks?project=${t.projectId}`)}>
+                        <tr key={t.id} onClick={() => navigate(buildEntityUrl({ entityType: "task", entityId: t.id, projectId: t.projectId }))}>
                           <td>
                             <div className="pm-task-name">
                               <span className="pm-checkbox-box" />
@@ -483,7 +735,7 @@ export function ProjectsPage() {
             {tab === "members" && (
               <>
                 <div className="pm-section-bar">
-                  <span className="text-sm font-medium">Thành viên ({members.length})</span>
+                  <span className="text-sm font-medium">Thành viên</span>
                 </div>
                 <table className="pm-table">
                   <thead>
@@ -502,16 +754,16 @@ export function ProjectsPage() {
                         </td>
                       </tr>
                     ) : (
-                      members.map((m, idx) => (
+                      members.map((m) => (
                         <tr key={m.user_id}>
                           <td>
                             <div className="pm-proj-cell">
-                              <span
-                                className="pm-avatar-chip"
-                                style={{ background: avatarColors[idx % avatarColors.length] }}
-                              >
-                                {m.full_name.slice(0, 1).toUpperCase()}
-                              </span>
+                              <UserAvatar
+                                name={m.full_name}
+                                avatarUrl={m.avatar_url}
+                                seed={m.user_id || m.email || m.full_name}
+                                size={28}
+                              />
                               <strong>{m.full_name}</strong>
                             </div>
                           </td>
@@ -541,34 +793,155 @@ export function ProjectsPage() {
             )}
 
             {tab === "resources" && (
-              <table className="pm-table">
-                <thead>
-                  <tr>
-                    <th>Tài nguyên</th>
-                    <th>Loại</th>
-                    <th>Phạm vi</th>
-                    <th />
-                  </tr>
-                </thead>
-                <tbody>
-                  {resources.length === 0 ? (
+              <div className="space-y-4">
+                {activeWs && (
+                  <section className="rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-panel)] p-4 space-y-2.5 text-xs">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <strong className="text-sm font-semibold text-[var(--text-primary)] block">
+                          Lưu trữ tài nguyên nhóm
+                        </strong>
+                        <span className="text-[11.5px] text-[var(--text-secondary)]">
+                          Chỉ tài nguyên dùng chung mới mặc định lưu vào Drive tập trung. Tài nguyên cá nhân và kết quả công việc tiếp tục dùng Drive cá nhân.
+                        </span>
+                      </div>
+                      <span className={`ros-pill ${wsStorageCfg.data?.connection_status === "connected" ? "ros-pill-mint" : "ros-pill-neutral"}`}>
+                        {wsStorageCfg.data?.connection_status === "connected" ? "Đã kết nối Google Drive" : "Chưa cấu hình Google Drive"}
+                      </span>
+                    </div>
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-[11.5px] text-[var(--text-secondary)]">
+                      <span>
+                        Nguồn hiện tại:{" "}
+                        <strong className="text-[var(--text-primary)]">
+                          {wsStorageCfg.data?.connection_status === "connected"
+                            ? `${wsStorageCfg.data.connected_account_email ?? "Google Drive"}${wsStorageCfg.data.root_folder_name ? ` / ${wsStorageCfg.data.root_folder_name}` : ""}`
+                            : "Kho lưu trữ ResearchOS"}
+                        </strong>
+                        {!oauthStatus.data?.oauth_configured &&
+                          " · Để kết nối Google Drive / Shared Drive của nhóm, quản trị viên cần cấu hình Google OAuth (drive.file) trên máy chủ."}
+                      </span>
+                      {isWsAdmin && oauthStatus.data?.oauth_configured && (
+                        <a
+                          href="/api/v1/storage/oauth/google/authorize?purpose=central"
+                          className="ros-btn-ghost !min-h-[28px] !py-1 !px-3 !text-xs"
+                        >
+                          Kết nối Google Drive
+                        </a>
+                      )}
+                    </div>
+                  </section>
+                )}
+
+                <table className="pm-table">
+                  <thead>
                     <tr>
-                      <td colSpan={4} className="pm-empty-cell">
-                        Chưa có tài nguyên nào.
-                      </td>
+                      <th>Tài nguyên</th>
+                      <th>Loại</th>
+                      <th>Phạm vi</th>
+                      <th />
                     </tr>
-                  ) : (
-                    resources.map((r) => (
-                      <tr key={r.id} onClick={() => navigate(`/workspace${pq}`)}>
-                        <td><strong>{r.title}</strong></td>
-                        <td>{r.resource_type}</td>
-                        <td>{r.share_scope}</td>
-                        <td className="text-right"><span className="pm-row-arrow">→</span></td>
+                  </thead>
+                  <tbody>
+                    {resources.length === 0 ? (
+                      <tr>
+                        <td colSpan={4} className="pm-empty-cell">
+                          Chưa có tài nguyên nào.
+                        </td>
                       </tr>
-                    ))
+                    ) : (
+                      resources.map((r) => (
+                        <tr key={r.id} onClick={() => navigate(buildEntityUrl({ entityType: "resource", entityId: r.id, projectId: r.project_id }))}>
+                          <td><strong>{r.title}</strong></td>
+                          <td>{r.resource_type}</td>
+                          <td>
+                            {({
+                              private: "Riêng tư",
+                              restricted: "Chia sẻ giới hạn",
+                              project: "Dùng chung đề tài",
+                              workspace: "Dùng chung nhóm",
+                              shared_with_supervisor: "Đã chia sẻ GVHD",
+                              lead_only: "Chỉ Trưởng đề tài",
+                            } as Record<string, string>)[r.share_scope] ?? r.share_scope}
+                          </td>
+                          <td className="text-right"><span className="pm-row-arrow">→</span></td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            )}
+
+            {tab === "library" && (
+              <>
+                <div className="pm-section-bar">
+                  {activeWsId === "standalone" ? (
+                    <span className="text-sm font-medium">Thư viện nhóm</span>
+                  ) : (
+                    <button
+                      type="button"
+                      className="text-sm font-medium text-[var(--text-primary)] hover:text-[var(--action-primary)] bg-transparent border-0 p-0 cursor-pointer inline-flex items-center gap-1"
+                      onClick={() => navigate(`/library?workspace=${activeWsId}`)}
+                      title="Mở toàn bộ thư viện nhóm"
+                    >
+                      <span>Thư viện nhóm</span>
+                      <span aria-hidden="true">›</span>
+                    </button>
                   )}
-                </tbody>
-              </table>
+                </div>
+                {activeWsId === "standalone" ? (
+                  <p className="py-6 text-sm text-[var(--text-muted)]">
+                    Các đề tài độc lập sử dụng thư viện riêng bên trong không gian đề tài tương ứng.
+                  </p>
+                ) : (
+                  <table className="pm-table">
+                    <thead>
+                      <tr>
+                        <th>Tài liệu</th>
+                        <th>Tác giả</th>
+                        <th>Năm</th>
+                        <th>Trạng thái</th>
+                        <th />
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {workspaceLibrary.length === 0 ? (
+                        <tr>
+                          <td colSpan={5} className="pm-empty-cell">
+                            Chưa có tài liệu nào trong thư viện nhóm này.
+                          </td>
+                        </tr>
+                      ) : (
+                        workspaceLibrary.map((entry) => (
+                          <tr
+                            key={entry.id}
+                            className="cursor-pointer"
+                            onClick={() => navigate(`/library?workspace=${activeWsId}&entry=${encodeURIComponent(entry.id)}`)}
+                          >
+                            <td>
+                              <strong>{entry.title}</strong>
+                            </td>
+                            <td className="text-[var(--text-muted)]">
+                              {entry.authors?.slice(0, 2).join(", ") || "—"}
+                            </td>
+                            <td>{entry.published_year ?? "—"}</td>
+                            <td>
+                              {entry.reading_status === "synthesized"
+                                ? "Đã tổng hợp"
+                                : entry.reading_status === "reading"
+                                  ? "Đang đọc"
+                                  : "Chưa đọc"}
+                            </td>
+                            <td className="text-right">
+                              <span className="pm-row-arrow">→</span>
+                            </td>
+                          </tr>
+                        ))
+                      )}
+                    </tbody>
+                  </table>
+                )}
+              </>
             )}
 
             {tab === "meetings" && (
@@ -590,7 +963,7 @@ export function ProjectsPage() {
                     </tr>
                   ) : (
                     events.map((ev) => (
-                      <tr key={ev.id} onClick={() => navigate(`/calendar${pq}`)}>
+                      <tr key={ev.id} onClick={() => navigate(buildEntityUrl({ entityType: "event", entityId: ev.id, projectId: ev.project_id }))}>
                         <td><strong>{ev.title}</strong></td>
                         <td>{shortDate(ev.start_at)}</td>
                         <td>{ev.location || "Trực tuyến"}</td>
@@ -719,6 +1092,54 @@ export function ProjectsPage() {
                 </button>
               </div>
             </form>
+        </CenteredDialog>
+      )}
+
+      {/* Modal: Thông tin chi tiết đề tài */}
+      {detailProject && (
+        <CenteredDialog onClose={() => setDetailProject(null)} title="Thông tin đề tài">
+          <div className="pm-modal-head">
+            <h2>{detailProject.title}</h2>
+            <button type="button" onClick={() => setDetailProject(null)} aria-label="Đóng">
+              <MaterialIcon name="close" size={18} />
+            </button>
+          </div>
+          <div className="space-y-3 py-2 text-sm">
+            <div>
+              <div className="text-xs text-[var(--text-muted)]">Mã định danh</div>
+              <div className="font-mono text-[var(--text-primary)]">{detailProject.slug}</div>
+            </div>
+            <div>
+              <div className="text-xs text-[var(--text-muted)]">Trạng thái</div>
+              <div>{detailProject.status === "archived" ? "Lưu trữ" : "Đang thực hiện"}</div>
+            </div>
+            <div>
+              <div className="text-xs text-[var(--text-muted)]">Vai trò của bạn</div>
+              <div>{roleLabel(detailProject.my_role)}</div>
+            </div>
+            {detailProject.description && (
+              <div>
+                <div className="text-xs text-[var(--text-muted)]">Mô tả</div>
+                <div className="text-[var(--text-primary)]">{detailProject.description}</div>
+              </div>
+            )}
+          </div>
+          <div className="pm-modal-foot">
+            <button type="button" className="pm-btn-cancel" onClick={() => setDetailProject(null)}>
+              Đóng
+            </button>
+            <button
+              type="button"
+              className="pm-btn-primary"
+              onClick={() => {
+                const targetId = detailProject.id;
+                setDetailProject(null);
+                navigate(`/workspace?project=${targetId}`);
+              }}
+            >
+              Mở không gian đề tài
+            </button>
+          </div>
         </CenteredDialog>
       )}
 

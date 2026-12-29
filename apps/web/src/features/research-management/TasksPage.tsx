@@ -1,20 +1,41 @@
 import { FormEvent, useEffect, useMemo, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { TaskItem, researchApi } from "../../shared/api/client";
+import { deriveResponsibilityProfile } from "../../shared/lib/responsibilities";
 import { EditorialEmptyState, SlideDrawer, StatusPill } from "../../shared/ui/EditorialPrimitives";
 import { MaterialIcon } from "../../shared/ui/MaterialIcon";
+import { ResourcePicker } from "../../shared/ui/ResourcePicker";
+import { UserAvatar } from "../../shared/ui/UserAvatar";
+import { useToast } from "../../shared/ui/ToastProvider";
 
-type M03View = "overview" | "list" | "board" | "timeline" | "table";
-type ContextMode = "project" | "lead" | "personal";
+type M03PrimaryTab = "tasks" | "progress";
+type M03TaskView = "table" | "list" | "board" | "timeline";
+type ContextMode = "project" | "lead" | "personal" | "supervisor";
 type TimelineScale = "day" | "week" | "month";
 
 const BOARD_STATUSES: Array<{ key: TaskItem["status"]; label: string }> = [
-  { key: "todo", label: "To Do" },
-  { key: "in_progress", label: "In Progress" },
-  { key: "in_review", label: "In Review" },
-  { key: "done", label: "Done" },
+  { key: "todo", label: "Cần làm" },
+  { key: "in_progress", label: "Đang làm" },
+  { key: "in_review", label: "Chờ duyệt" },
+  { key: "done", label: "Hoàn thành" },
 ];
+
+const STATUS_LABELS: Record<string, string> = {
+  todo: "Cần làm",
+  in_progress: "Đang làm",
+  in_review: "Chờ duyệt",
+  done: "Hoàn thành",
+  blocked: "Bị chặn",
+  cancelled: "Đã hủy",
+};
+
+const PRIORITY_LABELS: Record<string, string> = {
+  urgent: "Khẩn cấp",
+  high: "Cao",
+  medium: "Trung bình",
+  low: "Thấp",
+};
 
 const PRIO_ORDER: Record<TaskItem["priority"], number> = { urgent: 0, high: 1, medium: 2, low: 3 };
 
@@ -30,13 +51,19 @@ function isTaskOverdue(t: TaskItem) {
 }
 
 export function TasksPage() {
+  const location = useLocation();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const toast = useToast();
   const me = useQuery({ queryKey: ["me"], queryFn: () => researchApi.getMe(), retry: false });
+  const workspaces = useQuery({ queryKey: ["workspaces"], queryFn: researchApi.listWorkspaces, retry: false });
   const projects = useQuery({ queryKey: ["projects", "all"], queryFn: () => researchApi.listProjects(), retry: false });
 
   const [projectId, setProjectId] = useState("");
-  const [view, setView] = useState<M03View>("overview");
+  const [primaryTab, setPrimaryTab] = useState<M03PrimaryTab>(() =>
+    new URLSearchParams(window.location.search).get("tab") === "progress" ? "progress" : "tasks"
+  );
+  const [view, setView] = useState<M03TaskView>("table");
   const [contextMode, setContextMode] = useState<ContextMode>("project");
   const [memberFilter, setMemberFilter] = useState("all");
   const [searchTerm, setSearchTerm] = useState("");
@@ -44,12 +71,26 @@ export function TasksPage() {
   const [groupBy, setGroupBy] = useState<"none" | "status" | "milestone">("none");
   const [sortBy, setSortBy] = useState<"due" | "priority">("due");
   const [tlScale, setTlScale] = useState<TimelineScale>("week");
-  const [tlGroup, setTlGroup] = useState<"all" | "member" | "milestone">("all");
+  const [tlGroup, setTlGroup] = useState<"all" | "member">("all");
+  const [tlQuickTask, setTlQuickTask] = useState<TaskItem | null>(null);
+  const [tlAnchorDate, setTlAnchorDate] = useState<Date>(() => {
+    const now = new Date();
+    return new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  });
   const [selectedTask, setSelectedTask] = useState<TaskItem | null>(null);
   const [drawer, setDrawer] = useState<"task" | "milestone" | null>(null);
   const [newCheckLabel, setNewCheckLabel] = useState("");
 
   const [title, setTitle] = useState("");
+  const [taskDesc, setTaskDesc] = useState("");
+  const [taskAssigneeId, setTaskAssigneeId] = useState<string>("");
+  const [inputResourceIds, setInputResourceIds] = useState<string[]>([]);
+  const [advancedOpen, setAdvancedOpen] = useState(false);
+  const [attachMode, setAttachMode] = useState<"input" | "deliverable" | null>(null);
+  const [attachPickIds, setAttachPickIds] = useState<string[]>([]);
+  const [deliverableState, setDeliverableState] = useState<"draft" | "submitted">("draft");
+  const [taskSteps, setTaskSteps] = useState<string[]>([]);
+  const [taskStepDraft, setTaskStepDraft] = useState("");
   const [priority, setPriority] = useState<TaskItem["priority"]>("medium");
   const [size, setSize] = useState<NonNullable<TaskItem["size"]>>("M");
   const [milestoneId, setMilestoneId] = useState<string>("");
@@ -70,6 +111,15 @@ export function TasksPage() {
     enabled: Boolean(projectId),
     retry: false,
   });
+  useEffect(() => {
+    const reqTask = new URLSearchParams(location.search).get("task");
+    if (reqTask && tasks.isSuccess) {
+      const found = (tasks.data ?? []).find((t) => t.id === reqTask);
+      if (found) setSelectedTask(found);
+      else toast.warning("Không tìm thấy công việc được yêu cầu hoặc bạn không có quyền truy cập.");
+    }
+  }, [location.search, tasks.isSuccess, tasks.data]);
+
   const milestones = useQuery({
     queryKey: ["milestones", projectId],
     queryFn: () => researchApi.listMilestones(projectId),
@@ -85,7 +135,7 @@ export function TasksPage() {
   const resources = useQuery({
     queryKey: ["resources", projectId],
     queryFn: () => researchApi.listResources(projectId),
-    enabled: Boolean(projectId && Boolean(selectedTask)),
+    enabled: Boolean(projectId && (Boolean(selectedTask) || drawer === "task")),
     retry: false,
   });
   const library = useQuery({
@@ -96,30 +146,54 @@ export function TasksPage() {
   });
 
   const createTaskMut = useMutation({
-    mutationFn: () =>
-      researchApi.createTask(projectId, {
-        title: title.trim(),
+    mutationFn: async (overrideTitle?: string) => {
+      const created = await researchApi.createTask(projectId, {
+        title: (overrideTitle ?? title).trim(),
+        description: taskDesc.trim() || undefined,
+        assignee_id: responsibility.canCoordinate ? (taskAssigneeId || null) : (me.data?.id ?? null),
         priority,
         size,
         milestone_id: milestoneId || null,
         due_at: dueAt ? new Date(dueAt).toISOString() : undefined,
-      }),
+        input_resource_ids: overrideTitle ? [] : inputResourceIds,
+      });
+      if (!overrideTitle && taskSteps.length > 0) {
+        for (const step of taskSteps) {
+          await researchApi.createTaskChecklist(projectId, created.id, step);
+        }
+      }
+      return created;
+    },
     onSuccess: () => {
       setTitle("");
+      setTaskDesc("");
+      setTaskAssigneeId("");
+      setInputResourceIds([]);
+      setAdvancedOpen(false);
+      setTaskSteps([]);
+      setTaskStepDraft("");
       setDueAt("");
       setMilestoneId("");
       setDrawer(null);
-      queryClient.invalidateQueries({ queryKey: ["tasks", projectId] });
+      toast.success(responsibility.canCoordinate ? "Đã giao nhiệm vụ mới và đồng bộ toàn hệ thống." : "Đã tạo nhiệm vụ mới.");
+      queryClient.invalidateQueries({ queryKey: ["tasks"] });
+      queryClient.invalidateQueries({ queryKey: ["resources", projectId] });
     },
+    onError: (err: Error) => toast.error(err.message),
   });
 
   const updateStatusMut = useMutation({
-    mutationFn: ({ taskId, status }: { taskId: string; status: TaskItem["status"] }) =>
-      researchApi.updateTask(projectId, taskId, { status }),
-    onSuccess: (updated) => {
-      queryClient.invalidateQueries({ queryKey: ["tasks", projectId] });
+    mutationFn: ({ taskId, status, assignee_id }: { taskId: string; status?: TaskItem["status"]; assignee_id?: string | null }) =>
+      researchApi.updateTask(projectId, taskId, {
+        ...(status !== undefined ? { status } : {}),
+        ...(assignee_id !== undefined ? { assignee_id } : {}),
+      }),
+    onSuccess: (updated, vars) => {
+      toast.success(vars.assignee_id !== undefined ? "Đã cập nhật người phụ trách." : "Đã cập nhật trạng thái công việc.");
+      queryClient.invalidateQueries({ queryKey: ["tasks"] });
       if (selectedTask?.id === updated.id) setSelectedTask(updated);
     },
+    onError: (err: Error) => toast.error(err.message),
   });
 
   const checklists = useQuery({
@@ -174,6 +248,8 @@ export function TasksPage() {
   const filteredTasks = useMemo(() => {
     const list = (tasks.data ?? []).filter((t) => {
       if (contextMode === "personal" && me.data?.id && t.assignee_id !== me.data.id) return false;
+      if (contextMode === "lead" && !(!t.assignee_id || t.status === "blocked" || t.status === "in_review" || isTaskOverdue(t))) return false;
+      if (contextMode === "supervisor" && !(t.status === "in_review" || isTaskOverdue(t))) return false;
       if (memberFilter !== "all" && t.assignee_id !== memberFilter) return false;
       if (statusFilter !== "all" && t.status !== statusFilter) return false;
       if (searchTerm.trim() && !t.title.toLowerCase().includes(searchTerm.trim().toLowerCase())) return false;
@@ -194,30 +270,6 @@ export function TasksPage() {
       ),
     [filteredTasks]
   );
-
-  // Deadline Landscape: real concentration by due date (next 5 distinct due dates) and member
-  const landscapeDates = useMemo(() => {
-    const dates = new Set<string>();
-    filteredTasks.forEach((t) => {
-      if (t.due_at) dates.add(t.due_at.slice(0, 10));
-    });
-    return Array.from(dates).sort().slice(0, 5);
-  }, [filteredTasks]);
-
-  const timelineSpan = useMemo(() => {
-    const points: number[] = [Date.now()];
-    filteredTasks.forEach((t) => { if (t.due_at) points.push(new Date(t.due_at).getTime()); });
-    (milestones.data ?? []).forEach((m) => { if (m.due_at) points.push(new Date(m.due_at).getTime()); });
-    const min = Math.min(...points) - 86400000 * (tlScale === "day" ? 1 : tlScale === "week" ? 3 : 7);
-    const max = Math.max(...points) + 86400000 * (tlScale === "day" ? 2 : tlScale === "week" ? 5 : 14);
-    return { min, max: Math.max(max, min + 86400000) };
-  }, [filteredTasks, milestones.data, tlScale]);
-
-  const toPct = (iso?: string | null) => {
-    if (!iso) return null;
-    const ms = new Date(iso).getTime();
-    return Math.min(96, Math.max(4, ((ms - timelineSpan.min) / (timelineSpan.max - timelineSpan.min)) * 100));
-  };
 
   function onCreateTask(e: FormEvent) {
     e.preventDefault();
@@ -246,250 +298,439 @@ export function TasksPage() {
 
   const isLoading = projects.isLoading || tasks.isLoading;
   const hasError = projects.isError || tasks.isError;
+  const activeProject = projects.data?.find((p) => p.id === projectId) ?? null;
+  const responsibility = useMemo(
+    () =>
+      deriveResponsibilityProfile(
+        activeProject ? [activeProject.my_role] : [],
+        (workspaces.data ?? []).map((w) => w.my_role)
+      ),
+    [activeProject, workspaces.data]
+  );
+
+  // Responsibility-adaptive scope: remember per project & prevent privilege leakage across projects
+  useEffect(() => {
+    if (!activeProject) return;
+    const saved = localStorage.getItem(`ros-m03-scope-${activeProject.id}`) as ContextMode | null;
+    const allowed = (mode: ContextMode | null): mode is ContextMode => {
+      if (!mode) return false;
+      if (mode === "lead") return responsibility.canCoordinate;
+      if (mode === "supervisor") return responsibility.canSupervise;
+      if (mode === "personal") return responsibility.hasResearchWork;
+      return true;
+    };
+    if (allowed(saved)) {
+      setContextMode(saved);
+    } else if (responsibility.hasResearchWork) {
+      setContextMode("personal");
+    } else if (responsibility.canSupervise) {
+      setContextMode("supervisor");
+    } else {
+      setContextMode("project");
+    }
+    if (
+      new URLSearchParams(window.location.search).get("tab") !== "tasks" &&
+      responsibility.canSupervise &&
+      !responsibility.hasResearchWork
+    ) {
+      setPrimaryTab("progress");
+    }
+  }, [activeProject?.id, responsibility.canCoordinate, responsibility.canSupervise, responsibility.hasResearchWork]);
+
+  function handleScopeChange(next: ContextMode) {
+    setContextMode(next);
+    if (activeProject) localStorage.setItem(`ros-m03-scope-${activeProject.id}`, next);
+  }
+
+  const statusCounts = useMemo(() => {
+    const all = filteredTasks;
+    return {
+      todo: all.filter((t) => t.status === "todo").length,
+      in_progress: all.filter((t) => t.status === "in_progress").length,
+      in_review: all.filter((t) => t.status === "in_review").length,
+      done: all.filter((t) => t.status === "done").length,
+    };
+  }, [filteredTasks]);
+
+  const upcomingDeadlines = useMemo(
+    () =>
+      filteredTasks
+        .filter((t) => t.due_at && t.status !== "done" && t.status !== "cancelled")
+        .sort((a, b) => new Date(a.due_at!).getTime() - new Date(b.due_at!).getTime())
+        .slice(0, 6),
+    [filteredTasks]
+  );
+
+  const memberOpenCounts = useMemo(
+    () =>
+      (members.data ?? []).map((m) => ({
+        ...m,
+        openCount: (tasks.data ?? []).filter((t) => t.assignee_id === m.user_id && t.status !== "done" && t.status !== "cancelled").length,
+      })),
+    [members.data, tasks.data]
+  );
+
+  const formatShortDayMonth = (iso?: string | null) => {
+    if (!iso) return "—";
+    const d = new Date(iso);
+    return `${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")}`;
+  };
 
   return (
-    <div className="ros-work-page space-y-6">
-      <header className="ros-page-header flex flex-wrap items-start justify-between gap-4 border-b border-[var(--border-subtle)] pb-5">
-        <div>
-          <h1 className="font-display text-3xl sm:text-4xl font-bold m-0">
-            Công việc
+    <div className="ros-db-page">
+      {/* Unified Page Header: Breadcrumb + Title + Single Primary Create Button */}
+      <header className="flex flex-wrap items-start justify-between gap-4 pb-1">
+        <div className="space-y-1">
+          <div className="flex items-center gap-1.5 text-xs text-[var(--text-muted)]">
+            <span>Đề tài</span>
+            <span>/</span>
+            <select
+              value={projectId}
+              onChange={(e) => setProjectId(e.target.value)}
+              className="bg-transparent border-0 p-0 text-xs font-medium text-[var(--text-secondary)] cursor-pointer rounded focus-visible:outline-2 focus-visible:outline-[var(--action-primary)] focus-visible:outline-offset-2"
+              aria-label="Chọn đề tài"
+            >
+              {projects.data?.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.title}
+                </option>
+              ))}
+            </select>
+          </div>
+          <h1 className="ros-db-title text-[22px] font-bold tracking-tight text-[var(--text-primary)] m-0">
+            {activeProject?.title ? "Công việc" : "Công việc"}
           </h1>
-          <p className="text-xs text-[var(--text-secondary)] mt-1 mb-0">
-            Theo dõi và phân công nhiệm vụ theo đề tài.
-          </p>
         </div>
 
-        <div className="flex flex-wrap gap-2 items-center">
-          <div className="m02-view-switch" role="group" aria-label="Phạm vi xem">
-            {(["project", "lead", "personal"] as const).map((c) => (
-              <button key={c} type="button" aria-pressed={contextMode === c} data-active={contextMode === c} onClick={() => setContextMode(c)}>
-                {c === "project" ? "Theo đề tài" : c === "lead" ? "Điều phối" : "Việc của tôi"}
-              </button>
-            ))}
-          </div>
-          <select value={projectId} onChange={(e) => setProjectId(e.target.value)} className="ros-input !w-auto min-w-[180px]" aria-label="Chọn đề tài">
-            {projects.data?.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.title}
-              </option>
-            ))}
-          </select>
-          <select value={memberFilter} onChange={(e) => setMemberFilter(e.target.value)} className="ros-input !w-auto" aria-label="Lọc thành viên">
-            <option value="all">Tất cả thành viên</option>
-            {members.data?.map((m) => (
-              <option key={m.user_id} value={m.user_id}>
-                {m.full_name}
-              </option>
-            ))}
-          </select>
-          <button type="button" onClick={() => setDrawer("milestone")} className="ros-btn-ghost">
+        {responsibility.hasResearchWork && (
+          <button
+            type="button"
+            onClick={() => {
+              if (!taskAssigneeId && me.data?.id) setTaskAssigneeId(me.data.id);
+              setDrawer("task");
+            }}
+            className={
+              responsibility.canCoordinate
+                ? "ros-btn-primary"
+                : "inline-flex items-center gap-1.5 rounded-lg bg-[var(--selected-bg)] text-[var(--selected-fg)] hover:bg-[var(--action-primary)] hover:text-[var(--action-on-primary)] transition-colors px-3.5 py-2 text-xs font-semibold border-0 cursor-pointer"
+            }
+          >
             <MaterialIcon name="add" size={15} />
-            <span>Cột mốc</span>
+            <span>{responsibility.canCoordinate ? "Giao việc" : "Tạo công việc"}</span>
           </button>
-          <button type="button" onClick={() => setDrawer("task")} className="ros-btn-primary">
-            <MaterialIcon name="add" size={15} />
-            <span>Nhiệm vụ mới</span>
-          </button>
-        </div>
+        )}
       </header>
 
-      {/* View Switcher (1A Overview · 2B List / Board / Table · 4B Timeline) */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="m02-view-switch" role="group" aria-label="Cách hiển thị công việc">
-          {(
-            [
-              { id: "overview", label: "Tổng quan" },
-              { id: "list", label: "Danh sách" },
-              { id: "board", label: "Kanban" },
-              { id: "timeline", label: "Lịch trình" },
-              { id: "table", label: "Bảng" },
-            ] as const
-          ).map((v) => (
-            <button key={v.id} type="button" aria-pressed={view === v.id} data-active={view === v.id} onClick={() => setView(v.id)}>
-              {v.label}
+      {/* Primary Level Tabs: Chỉ giữ 2 tab cấp chính (Công việc | Tiến độ) dạng chữ gạch chân nhẹ */}
+      <nav className="flex items-center gap-6 border-b border-[var(--border-subtle)]" role="tablist" aria-label="Phân khu công việc">
+        {(
+          [
+            { id: "tasks", label: "Công việc" },
+            { id: "progress", label: "Tiến độ" },
+          ] as const
+        ).map((t) => {
+          const active = primaryTab === t.id;
+          return (
+            <button
+              key={t.id}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              onClick={() => setPrimaryTab(t.id)}
+              className={`relative pb-2.5 pt-1 text-[13.5px] bg-transparent border-0 cursor-pointer transition-colors ${
+                active ? "font-semibold text-[var(--text-primary)]" : "font-normal text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+              }`}
+            >
+              {t.label}
+              {active && <span className="absolute left-0 right-0 bottom-0 h-[2px] rounded-full bg-[var(--action-primary)]" />}
             </button>
-          ))}
-        </div>
+          );
+        })}
+      </nav>
 
-        {(view === "list" || view === "table" || view === "board") && (
+      {/* Compact Toolbar inside Công việc tab: View selector, Scope, Search, Filter, Sort */}
+      {primaryTab === "tasks" && (
+        <div className="flex flex-wrap items-center justify-between gap-2.5 py-2 border-b border-[var(--border-subtle)]">
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="inline-flex items-center rounded-md bg-[var(--surface-panel)] p-0.5 border border-[var(--border-subtle)]" role="group" aria-label="Chế độ xem">
+              {(
+                [
+                  { id: "table", label: "Bảng" },
+                  { id: "list", label: "Danh sách" },
+                  { id: "board", label: "Kanban" },
+                  { id: "timeline", label: "Dòng thời gian" },
+                ] as const
+              ).map((v) => (
+                <button
+                  key={v.id}
+                  type="button"
+                  aria-pressed={view === v.id}
+                  onClick={() => setView(v.id)}
+                  className={`px-2.5 py-1 rounded text-xs border-0 cursor-pointer transition-colors ${
+                    view === v.id
+                      ? "bg-[var(--card-bg)] text-[var(--text-primary)] font-semibold shadow-2xs"
+                      : "bg-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                  }`}
+                >
+                  {v.label}
+                </button>
+              ))}
+            </div>
+
+            <select
+              value={contextMode}
+              onChange={(e) => handleScopeChange(e.target.value as ContextMode)}
+              className="ros-input !w-auto !min-h-[30px] !py-1 !px-2 !text-xs"
+              aria-label="Phạm vi công việc"
+            >
+              {responsibility.hasResearchWork && <option value="personal">Phạm vi: Việc của tôi</option>}
+              <option value="project">Phạm vi: Cả đề tài</option>
+              {responsibility.canCoordinate && <option value="lead">Phạm vi: Cần điều phối</option>}
+              {responsibility.canSupervise && <option value="supervisor">Phạm vi: Chờ hướng dẫn</option>}
+            </select>
+          </div>
+
           <div className="flex flex-wrap items-center gap-2">
             <input
               type="search"
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
               placeholder="Tìm nhiệm vụ..."
-              className="ros-input !w-[180px] !py-1 !text-xs"
+              className="ros-input !w-[160px] !min-h-[30px] !py-1 !px-2.5 !text-xs"
               aria-label="Tìm nhiệm vụ"
             />
-            <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className="ros-input !w-auto !py-1 !text-xs" aria-label="Lọc trạng thái">
+            <select
+              value={memberFilter}
+              onChange={(e) => setMemberFilter(e.target.value)}
+              className="ros-input !w-auto !min-h-[30px] !py-1 !px-2 !text-xs"
+              aria-label="Lọc thành viên"
+            >
+              <option value="all">Mọi thành viên</option>
+              {members.data?.map((m) => (
+                <option key={m.user_id} value={m.user_id}>
+                  {m.full_name}
+                </option>
+              ))}
+            </select>
+            <select
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value)}
+              className="ros-input !w-auto !min-h-[30px] !py-1 !px-2 !text-xs"
+              aria-label="Lọc trạng thái"
+            >
               <option value="all">Mọi trạng thái</option>
               {BOARD_STATUSES.map((s) => (
                 <option key={s.key} value={s.key}>{s.label}</option>
               ))}
-              <option value="blocked">Blocked</option>
+              <option value="blocked">Bị chặn</option>
             </select>
             {view === "list" && (
-              <>
-                <select value={groupBy} onChange={(e) => setGroupBy(e.target.value as typeof groupBy)} className="ros-input !w-auto !py-1 !text-xs" aria-label="Nhóm theo">
-                  <option value="none">Không nhóm</option>
-                  <option value="status">Nhóm: Trạng thái</option>
-                  <option value="milestone">Nhóm: Cột mốc</option>
-                </select>
-                <select value={sortBy} onChange={(e) => setSortBy(e.target.value as typeof sortBy)} className="ros-input !w-auto !py-1 !text-xs" aria-label="Sắp xếp">
-                  <option value="due">Xếp: Hạn nộp</option>
-                  <option value="priority">Xếp: Ưu tiên</option>
-                </select>
-              </>
+              <select value={groupBy} onChange={(e) => setGroupBy(e.target.value as typeof groupBy)} className="ros-input !w-auto !min-h-[30px] !py-1 !px-2 !text-xs" aria-label="Nhóm theo">
+                <option value="none">Không nhóm</option>
+                <option value="status">Theo trạng thái</option>
+                <option value="milestone">Theo cột mốc</option>
+              </select>
             )}
-          </div>
-        )}
-      </div>
-
-      {isLoading && <div className="ros-card p-6 text-xs text-[var(--text-secondary)]">Đang tải dữ liệu nhiệm vụ &amp; cột mốc...</div>}
-      {hasError && <div className="ros-card p-6 text-xs text-[var(--review-text)]" role="alert">Không thể tải dữ liệu nhiệm vụ hoặc bạn chưa có quyền truy cập đề tài này.</div>}
-
-      {/* 1A — SPATIAL EDITORIAL MANAGEMENT OVERVIEW */}
-      {!isLoading && !hasError && view === "overview" && (
-        <div className="space-y-6">
-          <form onSubmit={onCreateTask} className="m03-quick-bar">
-            <input
-              required
-              placeholder="Tạo nhanh nhiệm vụ nghiên cứu mới..."
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              className="ros-input flex-1 min-w-[200px]"
-            />
-            <select value={priority} onChange={(e) => setPriority(e.target.value as TaskItem["priority"])} className="ros-input !w-auto">
-              <option value="high">High</option>
-              <option value="medium">Medium</option>
-              <option value="low">Low</option>
-              <option value="urgent">Urgent</option>
+            <select value={sortBy} onChange={(e) => setSortBy(e.target.value as typeof sortBy)} className="ros-input !w-auto !min-h-[30px] !py-1 !px-2 !text-xs" aria-label="Sắp xếp">
+              <option value="due">Xếp: Hạn nộp</option>
+              <option value="priority">Xếp: Ưu tiên</option>
             </select>
-            <input type="date" value={dueAt} onChange={(e) => setDueAt(e.target.value)} className="ros-input !w-auto font-technical" aria-label="Hạn nộp" />
-            <button type="submit" disabled={createTaskMut.isPending} className="ros-btn-primary">
-              {createTaskMut.isPending ? "Đang tạo..." : "+ Tạo nhanh"}
-            </button>
-          </form>
-
-          <div className="m03-overview-grid">
-            <div className="space-y-6">
-              {/* Current Research Milestones */}
-              <section className="ros-card p-5">
-                <div className="m03-sec-head">
-                  <span>Cột mốc nghiên cứu</span>
-                  <span className="font-technical">{milestones.data?.length ?? 0} cột mốc</span>
-                </div>
-                {milestones.data && milestones.data.length > 0 ? (
-                  <div className="m03-ms-track">
-                    {milestones.data.map((m) => (
-                      <div key={m.id} className="m03-ms-node">
-                        <span className="m03-ms-dot" />
-                        <strong className="text-xs">{m.title}</strong>
-                        <span className="font-technical text-[11px] text-[var(--text-secondary)]">
-                          {m.due_at ? new Date(m.due_at).toLocaleDateString("vi-VN") : m.status}
-                        </span>
-                      </div>
-                    ))}
-                  </div>
-                ) : (
-                  <p className="text-xs text-[var(--text-secondary)] m-0">Chưa thiết lập cột mốc cho đề tài này.</p>
-                )}
-              </section>
-
-              {/* Tasks Requiring Attention */}
-              <section className="ros-card p-5">
-                <div className="m03-sec-head">
-                  <span>Nhiệm vụ cần chú ý (Quá hạn · Chờ duyệt · Blocked)</span>
-                  <span className="font-technical">{attentionTasks.length} mục</span>
-                </div>
-                {attentionTasks.length === 0 ? (
-                  <p className="text-xs text-[var(--text-secondary)] m-0">Không có nhiệm vụ nào bị chặn, quá hạn hoặc chờ duyệt.</p>
-                ) : (
-                  <div className="ros-hairline-list">
-                    {attentionTasks.slice(0, 8).map((t) => {
-                      const overdue = isTaskOverdue(t);
-                      const assigneeName = t.assignee_id ? memberMap.get(t.assignee_id) : null;
-                      return (
-                        <button
-                          key={t.id}
-                          type="button"
-                          className="ros-hairline-row w-full text-left flex items-center justify-between gap-3 cursor-pointer"
-                          onClick={() => setSelectedTask(t)}
-                        >
-                          <span className="min-w-0 flex items-center gap-2">
-                            {overdue && <StatusPill value="urgent" label="Quá hạn" />}
-                            {t.status === "blocked" && <StatusPill value="blocked" label="Blocked" />}
-                            {t.status === "in_review" && <StatusPill value="in_review" label="Chờ duyệt" />}
-                            <strong className="text-xs truncate">{t.title}</strong>
-                          </span>
-                          <span className="flex items-center gap-2 shrink-0">
-                            <span className="font-technical text-[11px] text-[var(--text-secondary)]">
-                              {t.due_at ? new Date(t.due_at).toLocaleDateString("vi-VN") : "—"}
-                            </span>
-                            <span className="m03-avatar" title={assigneeName ?? "Chưa giao"}>{initials(assigneeName)}</span>
-                          </span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                )}
-              </section>
-            </div>
-
-            <div className="space-y-5">
-              {/* Deadline Landscape */}
-              <section className="ros-card p-5 space-y-3">
-                <div className="m03-sec-head">
-                  <span>Mật độ hạn nộp</span>
-                  <span className="font-technical">{landscapeDates.length} mốc ngày</span>
-                </div>
-                {landscapeDates.length === 0 ? (
-                  <p className="text-xs text-[var(--text-secondary)] m-0">Chưa có nhiệm vụ gắn hạn nộp (`due_at`) để dựng ma trận.</p>
-                ) : (
-                  <div className="m03-dl-matrix" style={{ gridTemplateColumns: `110px repeat(${landscapeDates.length}, 1fr)` }}>
-                    <span />
-                    {landscapeDates.map((d) => (
-                      <span key={d} className="font-technical text-[10.5px] text-center text-[var(--text-secondary)]">
-                        {d.slice(5)}
-                      </span>
-                    ))}
-                    {(members.data ?? []).slice(0, 5).map((m) => (
-                      <div key={m.user_id} className="contents">
-                        <span className="text-xs font-medium truncate">{m.full_name}</span>
-                        {landscapeDates.map((d) => {
-                          const cnt = filteredTasks.filter((t) => t.assignee_id === m.user_id && t.due_at?.slice(0, 10) === d).length;
-                          return (
-                            <span key={d} className="m03-dl-cell" data-count={Math.min(cnt, 3)}>
-                              {cnt || "·"}
-                            </span>
-                          );
-                        })}
-                      </div>
-                    ))}
-                  </div>
-                )}
-                <p className="text-[11px] text-[var(--text-secondary)] m-0">
-                  Chỉ thể hiện số đầu việc có hạn nộp thật theo ngày — không đánh giá năng suất cá nhân.
-                </p>
-              </section>
-
-              {/* Cross-Module Integration */}
-              <section className="ros-card p-5 space-y-2">
-                <div className="m03-sec-head"><span>Liên kết phân hệ</span></div>
-                <div className="flex flex-wrap gap-2">
-                  <button type="button" className="ros-btn-ghost !text-xs" onClick={() => navigate("/library")}>Thư viện</button>
-                  <button type="button" className="ros-btn-ghost !text-xs" onClick={() => navigate(`/workspace?project=${projectId}`)}>Tài nguyên</button>
-                  <button type="button" className="ros-btn-ghost !text-xs" onClick={() => navigate("/calendar")}>Lịch họp</button>
-                  <button type="button" className="ros-btn-ghost !text-xs" onClick={() => navigate("/notifications")}>Hộp thư</button>
-                </div>
-              </section>
-            </div>
           </div>
         </div>
       )}
 
+      {isLoading && <div className="ros-card p-6 text-xs text-[var(--text-secondary)]">Đang tải dữ liệu nhiệm vụ &amp; cột mốc...</div>}
+      {hasError && <div className="ros-card p-6 text-xs text-[var(--review-text)]" role="alert">Không thể tải dữ liệu nhiệm vụ hoặc bạn chưa có quyền truy cập đề tài này.</div>}
+
+      {/* PROGRESS WORKSPACE (Tab 2: Tiến độ) */}
+      {!isLoading && !hasError && primaryTab === "progress" && (
+        <div className="space-y-4 pt-1">
+          {/* Tình hình công việc: 4 cột phẳng với thanh pastel mỏng bên dưới */}
+          <section className="space-y-2.5 pb-4 border-b border-[var(--border-subtle)]">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-[13.5px] font-semibold text-[var(--text-primary)] m-0">Tình hình công việc</h2>
+              <select
+                value={contextMode}
+                onChange={(e) => handleScopeChange(e.target.value as ContextMode)}
+                className="ros-input !w-auto !min-h-[28px] !py-0.5 !px-2 !text-xs"
+                aria-label="Phạm vi tiến độ"
+              >
+                {responsibility.hasResearchWork && <option value="personal">Phạm vi: Việc của tôi</option>}
+                <option value="project">Phạm vi: Cả đề tài</option>
+                {responsibility.canCoordinate && <option value="lead">Phạm vi: Cần điều phối</option>}
+                {responsibility.canSupervise && <option value="supervisor">Phạm vi: Chờ hướng dẫn</option>}
+              </select>
+            </div>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-6">
+              <div>
+                <div className="text-xl font-medium text-[var(--pastel-stone-fg)] tabular-nums">{statusCounts.todo}</div>
+                <div className="text-xs text-[var(--text-muted)] mt-0.5">Chưa làm</div>
+                <div className="h-[3px] w-full rounded-full bg-[var(--pastel-stone-bg)] mt-2" />
+              </div>
+              <div>
+                <div className="text-xl font-medium text-[var(--pastel-blue-fg)] tabular-nums">{statusCounts.in_progress}</div>
+                <div className="text-xs text-[var(--text-muted)] mt-0.5">Đang làm</div>
+                <div className="h-[3px] w-full rounded-full bg-[var(--pastel-blue-bg)] mt-2" />
+              </div>
+              <div>
+                <div className="text-xl font-medium text-[var(--pastel-butter-fg)] tabular-nums">{statusCounts.in_review}</div>
+                <div className="text-xs text-[var(--text-muted)] mt-0.5">Chờ duyệt</div>
+                <div className="h-[3px] w-full rounded-full bg-[var(--pastel-butter-bg)] mt-2" />
+              </div>
+              <div>
+                <div className="text-xl font-medium text-[var(--pastel-sage-fg)] tabular-nums">{statusCounts.done}</div>
+                <div className="text-xs text-[var(--text-muted)] mt-0.5">Hoàn thành</div>
+                <div className="h-[3px] w-full rounded-full bg-[var(--pastel-sage-bg)] mt-2" />
+              </div>
+            </div>
+          </section>
+
+          {/* Cột mốc sắp tới & Hạn nộp sắp tới cạnh nhau trên màn hình rộng */}
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 pb-4 border-b border-[var(--border-subtle)]">
+            <section className="space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-[13.5px] font-semibold text-[var(--text-primary)] m-0">Cột mốc sắp tới</h2>
+                {responsibility.canCoordinate && (
+                  <button
+                    type="button"
+                    onClick={() => setDrawer("milestone")}
+                    className="ros-btn-ghost !min-h-[26px] !py-0.5 !px-2 !text-xs"
+                    title="Thêm cột mốc"
+                    aria-label="Thêm cột mốc"
+                  >
+                    <MaterialIcon name="add" size={14} />
+                    <span>Cột mốc</span>
+                  </button>
+                )}
+              </div>
+              {milestones.data && milestones.data.length > 0 ? (
+                <div className="space-y-2.5">
+                  {milestones.data.map((m) => (
+                    <div key={m.id} className="flex items-center justify-between gap-4 text-[13px]">
+                      <span className="inline-flex items-center gap-2 text-[var(--text-primary)] min-w-0">
+                        <MaterialIcon name="calendar" size={15} />
+                        <span className="truncate">{m.title}</span>
+                      </span>
+                      <span className="text-xs text-[var(--text-muted)] tabular-nums shrink-0">
+                        {m.due_at ? formatShortDayMonth(m.due_at) : m.status}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p className="text-xs text-[var(--text-muted)] m-0">Chưa thiết lập cột mốc cho đề tài này.</p>
+              )}
+            </section>
+
+            <section className="space-y-2.5">
+              <h2 className="text-[13.5px] font-semibold text-[var(--text-primary)] m-0">Hạn nộp sắp tới</h2>
+              {upcomingDeadlines.length === 0 ? (
+                <p className="text-xs text-[var(--text-muted)] m-0">Không có nhiệm vụ sắp đến hạn.</p>
+              ) : (
+                <div className="space-y-2.5">
+                  {upcomingDeadlines.map((t) => (
+                    <button
+                      key={t.id}
+                      type="button"
+                      onClick={() => setSelectedTask(t)}
+                      className="w-full flex items-center justify-between gap-4 text-left bg-transparent border-0 p-0 cursor-pointer hover:opacity-80 text-[13px]"
+                    >
+                      <span className="inline-flex items-center gap-2 text-[var(--text-primary)] min-w-0">
+                        <span className="truncate">{t.title}</span>
+                        {isTaskOverdue(t) && <StatusPill value="urgent" label="Quá hạn" />}
+                        {t.status === "blocked" && <StatusPill value="blocked" label="Bị chặn" />}
+                      </span>
+                      <span className="text-xs font-medium text-[var(--pastel-butter-fg)] tabular-nums shrink-0">
+                        {formatShortDayMonth(t.due_at)}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </section>
+          </div>
+
+          {/* Phân công (bấm trực tiếp để lọc công việc của thành viên) */}
+          <section className="space-y-2.5 pb-4 border-b border-[var(--border-subtle)]">
+            <h2 className="text-[13.5px] font-semibold text-[var(--text-primary)] m-0">Phân công</h2>
+            {memberOpenCounts.length === 0 ? (
+              <p className="text-xs text-[var(--text-muted)] m-0">Chưa có thành viên trong đề tài.</p>
+            ) : (
+              <div className="space-y-1.5">
+                {memberOpenCounts.map((m) => (
+                  <button
+                    key={m.user_id}
+                    type="button"
+                    onClick={() => {
+                      handleScopeChange("project");
+                      setMemberFilter(m.user_id);
+                      setPrimaryTab("tasks");
+                    }}
+                    className="w-full flex items-center justify-between gap-4 text-left bg-transparent border-0 py-1.5 px-1.5 rounded-md cursor-pointer hover:bg-[var(--surface-muted)] transition-colors text-[13px]"
+                    title={`Xem công việc của ${m.full_name}`}
+                  >
+                    <span className="inline-flex items-center gap-2.5 min-w-0">
+                      <span className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-[var(--selected-bg)] text-[var(--selected-fg)] text-[11px] font-semibold shrink-0">
+                        {initials(m.full_name)}
+                      </span>
+                      <span className="text-[var(--text-primary)] truncate">{m.full_name}</span>
+                    </span>
+                    <span className="inline-flex items-center gap-2 text-xs text-[var(--text-muted)] tabular-nums shrink-0">
+                      <span>{m.openCount} việc chưa hoàn thành</span>
+                      <span aria-hidden="true">›</span>
+                    </span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </section>
+
+          {/* Nhiệm vụ cần chú ý */}
+          <section className="space-y-2.5">
+            <div className="flex items-center justify-between">
+              <h2 className="text-[13.5px] font-semibold text-[var(--text-primary)] m-0">Nhiệm vụ cần chú ý</h2>
+              <span className="text-xs text-[var(--text-muted)]">{attentionTasks.length} nhiệm vụ</span>
+            </div>
+            {attentionTasks.length === 0 ? (
+              <p className="text-xs text-[var(--text-muted)] m-0">Không có nhiệm vụ nào bị chặn, quá hạn hoặc chờ duyệt.</p>
+            ) : (
+              <div className="divide-y divide-[var(--border-subtle)]">
+                {attentionTasks.slice(0, 6).map((t) => {
+                  const overdue = isTaskOverdue(t);
+                  const assigneeName = t.assignee_id ? memberMap.get(t.assignee_id) : null;
+                  return (
+                    <button
+                      key={t.id}
+                      type="button"
+                      className="w-full py-2.5 text-left flex items-center justify-between gap-3 bg-transparent border-0 cursor-pointer hover:bg-[var(--surface-muted)] rounded px-1.5 transition-colors"
+                      onClick={() => setSelectedTask(t)}
+                    >
+                      <span className="min-w-0 flex items-center gap-2">
+                        {overdue && <StatusPill value="urgent" label="Quá hạn" />}
+                        {t.status === "blocked" && <StatusPill value="blocked" label="Bị chặn" />}
+                        {t.status === "in_review" && <StatusPill value="in_review" label="Chờ duyệt" />}
+                        <span className="text-xs font-medium truncate text-[var(--text-primary)]">{t.title}</span>
+                      </span>
+                      <span className="flex items-center gap-2 shrink-0 text-xs text-[var(--text-muted)]">
+                        <span className="tabular-nums">{formatShortDayMonth(t.due_at)}</span>
+                        <UserAvatar
+                          name={assigneeName ?? "Chưa giao"}
+                          avatarUrl={t.assignee_id ? (members.data ?? []).find((m) => m.user_id === t.assignee_id)?.avatar_url : null}
+                          seed={t.assignee_id || assigneeName || "unassigned"}
+                          size={22}
+                        />
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+        </div>
+      )}
+
       {/* 2B — LINEAR LIST VIEW */}
-      {!isLoading && !hasError && view === "list" && (
+      {!isLoading && !hasError && primaryTab === "tasks" && view === "list" && (
         <section className="ros-card overflow-hidden p-0">
           {filteredTasks.length === 0 ? (
             <div className="p-5">
@@ -532,7 +773,12 @@ export function TasksPage() {
                         <span className="font-technical text-[11px] text-[var(--text-secondary)]">
                           {t.due_at ? new Date(t.due_at).toLocaleDateString("vi-VN") : "—"}
                         </span>
-                        <span className="m03-avatar" title={assigneeName ?? "Chưa giao"}>{initials(assigneeName)}</span>
+                        <UserAvatar
+                          name={assigneeName ?? "Chưa giao"}
+                          avatarUrl={t.assignee_id ? (members.data ?? []).find((m) => m.user_id === t.assignee_id)?.avatar_url : null}
+                          seed={t.assignee_id || assigneeName || "unassigned"}
+                          size={22}
+                        />
                       </div>
                     );
                   })}
@@ -544,7 +790,7 @@ export function TasksPage() {
       )}
 
       {/* 2B — BOARD VIEW */}
-      {!isLoading && !hasError && view === "board" && (
+      {!isLoading && !hasError && primaryTab === "tasks" && view === "board" && (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 items-start">
           {BOARD_STATUSES.map((col) => {
             const colTasks = filteredTasks.filter((t) => t.status === col.key);
@@ -578,121 +824,455 @@ export function TasksPage() {
         </div>
       )}
 
-      {/* 4B — ARCHITECTURAL TIMELINE */}
-      {!isLoading && !hasError && view === "timeline" && (
-        <section className="ros-card p-5 space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <strong className="text-sm">Tiến độ theo thời gian</strong>
-              <p className="text-[11.5px] text-[var(--text-secondary)] m-0">
-                Hiển thị mốc hạn nộp thực tế (`due_at`) và cột mốc nghiên cứu (không tự suy diễn ngày bắt đầu hay phụ thuộc giả).
-              </p>
-            </div>
-            <div className="flex gap-2">
-              <div className="m02-view-switch">
-                {(["day", "week", "month"] as const).map((s) => (
-                  <button key={s} type="button" aria-pressed={tlScale === s} data-active={tlScale === s} onClick={() => setTlScale(s)}>
-                    {s === "day" ? "Ngày" : s === "week" ? "Tuần" : "Tháng"}
-                  </button>
-                ))}
+      {/* 4B — PROFESSIONAL RESEARCH TIMELINE */}
+      {!isLoading && !hasError && primaryTab === "tasks" && view === "timeline" && (() => {
+        const dayNames = ["CN", "T2", "T3", "T4", "T5", "T6", "T7"];
+        const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
+        const todayMs = startOfDay(new Date()).getTime();
+        let gridStart = startOfDay(tlAnchorDate);
+        let colCount = 7;
+        if (tlScale === "day") {
+          gridStart = new Date(gridStart.getTime() - 86400000);
+          colCount = 3;
+        } else {
+          const dow = (gridStart.getDay() + 6) % 7;
+          gridStart = new Date(gridStart.getTime() - dow * 86400000);
+          colCount = tlScale === "month" ? 14 : 7;
+        }
+        const tlDays = Array.from({ length: colCount }, (_, i) => {
+          const d = new Date(gridStart.getTime() + i * 86400000);
+          const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+          return {
+            date: d,
+            key,
+            wd: dayNames[d.getDay()],
+            num: String(d.getDate()).padStart(2, "0"),
+            isToday: d.getTime() === todayMs,
+          };
+        });
+        const gridEnd = tlDays[tlDays.length - 1].date;
+        const rangeText = `${formatShortDayMonth(gridStart.toISOString())} – ${formatShortDayMonth(gridEnd.toISOString())}`;
+        const toDayKey = (iso?: string | null) => {
+          if (!iso) return null;
+          const d = new Date(iso);
+          return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+        };
+        const shiftTl = (dir: -1 | 1) => {
+          const step = tlScale === "day" ? 3 : tlScale === "week" ? 7 : 14;
+          setTlAnchorDate((prev) => new Date(prev.getTime() + dir * step * 86400000));
+        };
+        const gridCols = `240px repeat(${colCount}, minmax(84px, 1fr))`;
+
+        return (
+          <div className="space-y-3 pt-1">
+            {/* Compact Timeline Toolbar */}
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <strong className="text-[14px] font-semibold text-[var(--text-primary)]">Tiến độ nghiên cứu</strong>
+                <span className="text-xs text-[var(--text-secondary)] tabular-nums">{rangeText}</span>
               </div>
-              <select value={tlGroup} onChange={(e) => setTlGroup(e.target.value as typeof tlGroup)} className="ros-input !w-auto !py-1 !text-xs">
-                <option value="all">Tất cả</option>
-                <option value="member">Theo thành viên</option>
-                <option value="milestone">Theo cột mốc</option>
-              </select>
-            </div>
-          </div>
-
-          <div className="m03-tl-canvas">
-            <div className="m03-tl-today" style={{ left: `${toPct(new Date().toISOString())}%` }} title="Hôm nay" />
-            {(milestones.data ?? []).map((m) => {
-              const pct = toPct(m.due_at);
-              return pct !== null ? (
-                <div key={m.id} className="m03-tl-ms-line" style={{ left: `${pct}%` }} title={`Cột mốc: ${m.title}`}>
-                  <span>{m.title}</span>
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="inline-flex items-center gap-1">
+                  <button type="button" onClick={() => shiftTl(-1)} className="ros-icon-btn ros-icon-btn--sm" aria-label="Khoảng trước" title="Khoảng trước">‹</button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const n = new Date();
+                      setTlAnchorDate(new Date(n.getFullYear(), n.getMonth(), n.getDate()));
+                    }}
+                    className="ros-btn-ghost !min-h-[28px] !py-0.5 !px-2.5 !text-xs"
+                  >
+                    Hôm nay
+                  </button>
+                  <button type="button" onClick={() => shiftTl(1)} className="ros-icon-btn ros-icon-btn--sm" aria-label="Khoảng sau" title="Khoảng sau">›</button>
                 </div>
-              ) : null;
-            })}
-
-            <div className="space-y-2 relative z-[2]">
-              {filteredTasks.map((t) => {
-                const pct = toPct(t.due_at);
-                const subLabel =
-                  tlGroup === "member"
-                    ? memberMap.get(t.assignee_id ?? "") ?? "Chưa giao"
-                    : tlGroup === "milestone"
-                      ? milestoneMap.get(t.milestone_id ?? "") ?? "—"
-                      : t.due_at
-                        ? new Date(t.due_at).toLocaleDateString("vi-VN")
-                        : "Chưa có hạn";
-                return (
-                  <div key={t.id} className="m03-tl-row">
-                    <button type="button" className="m03-tl-label" onClick={() => setSelectedTask(t)}>
-                      <span className="truncate font-medium">{t.title}</span>
-                      <small className="font-technical text-[10px] text-[var(--text-secondary)]">{subLabel}</small>
+                <div className="m02-view-switch" role="group" aria-label="Đơn vị thời gian">
+                  {(["day", "week", "month"] as const).map((s) => (
+                    <button key={s} type="button" aria-pressed={tlScale === s} data-active={tlScale === s} onClick={() => setTlScale(s)}>
+                      {s === "day" ? "Ngày" : s === "week" ? "Tuần" : "Tháng"}
                     </button>
-                    <div className="m03-tl-track">
-                      {pct !== null ? (
+                  ))}
+                </div>
+                <select value={tlGroup} onChange={(e) => setTlGroup(e.target.value as typeof tlGroup)} className="ros-input !w-auto !min-h-[28px] !py-0.5 !px-2 !text-xs" aria-label="Nhóm dòng thời gian">
+                  <option value="all">Theo công việc</option>
+                  <option value="member">Theo người phụ trách</option>
+                </select>
+              </div>
+            </div>
+
+            {/* Flat Two-Column Scrollable Timeline Grid */}
+            <div className="m03-gtl-wrap relative">
+              <div className="m03-gtl-table" style={{ minWidth: `${240 + colCount * 84}px` }}>
+                {/* Header Row */}
+                <div className="m03-gtl-row m03-gtl-head-row" style={{ gridTemplateColumns: gridCols }}>
+                  <div className="m03-gtl-sticky-cell m03-gtl-head-label">
+                    {tlGroup === "member" ? "Người phụ trách" : "Công việc & Cột mốc"}
+                  </div>
+                  {tlDays.map((d) => (
+                    <div key={d.key} className="m03-gtl-day-head" data-today={d.isToday}>
+                      <span className="text-[10.5px] font-semibold uppercase tracking-wide">{d.wd}</span>
+                      <span className="text-[13px] font-semibold tabular-nums">{d.num}</span>
+                    </div>
+                  ))}
+                </div>
+
+                {/* Milestones Row */}
+                {(milestones.data ?? []).length > 0 && (
+                  <div className="m03-gtl-row" style={{ gridTemplateColumns: gridCols }}>
+                    <div className="m03-gtl-sticky-cell">
+                      <span className="text-xs font-semibold text-[var(--review-text)]">Cột mốc nghiên cứu</span>
+                    </div>
+                    {tlDays.map((d) => {
+                      const dayMilestones = (milestones.data ?? []).filter((m) => toDayKey(m.due_at) === d.key);
+                      return (
+                        <div key={`ms-${d.key}`} className="m03-gtl-cell" data-today={d.isToday}>
+                          {d.isToday && <span className="m03-gtl-today-line" aria-hidden="true" />}
+                          {dayMilestones.map((m) => (
+                            <div key={m.id} className="m03-gtl-ms-chip" title={`${m.title} (${formatShortDayMonth(m.due_at)})`}>
+                              <span className="m03-gtl-diamond" aria-hidden="true" />
+                              <span className="truncate">{m.title}</span>
+                            </div>
+                          ))}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+
+                {/* Member Lanes Mode (Visitly-inspired: Avatar + Member Name -> Tasks on Date Axis) */}
+                {tlGroup === "member" ? (
+                  (() => {
+                    const memberLanes = [
+                      ...(members.data ?? []).map((m) => ({
+                        id: m.user_id,
+                        name: m.full_name,
+                        items: filteredTasks.filter((t) => t.assignee_id === m.user_id),
+                      })),
+                      ...(filteredTasks.some((t) => !t.assignee_id)
+                        ? [{ id: "unassigned", name: "Chưa phân công", items: filteredTasks.filter((t) => !t.assignee_id) }]
+                        : []),
+                    ];
+                    if (memberLanes.length === 0) {
+                      return <div className="p-6 text-center text-xs text-[var(--text-secondary)]">Chưa có thành viên trong đề tài.</div>;
+                    }
+                    return memberLanes.map((lane) => (
+                      <div key={lane.id} className="m03-gtl-row" style={{ gridTemplateColumns: gridCols }}>
+                        <div className="m03-gtl-sticky-cell">
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <span className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-[var(--selected-bg)] text-[var(--selected-fg)] text-[11px] font-semibold shrink-0">
+                              {lane.id === "unassigned" ? "—" : initials(lane.name)}
+                            </span>
+                            <span className="text-[13px] font-medium text-[var(--text-primary)] truncate" title={lane.name}>
+                              {lane.name}
+                            </span>
+                          </div>
+                        </div>
+
+                        {tlDays.map((d) => {
+                          const dayItems = lane.items.filter((t) => {
+                            const startIso = (t as TaskItem & { start_at?: string | null }).start_at ?? null;
+                            const sKey = toDayKey(startIso);
+                            const dKey = toDayKey(t.due_at);
+                            if (sKey && dKey) return d.key >= sKey && d.key <= dKey;
+                            return dKey === d.key;
+                          });
+                          return (
+                            <div
+                              key={`${lane.id}-${d.key}`}
+                              className={`m03-gtl-cell flex-col !items-stretch gap-1 ${dayItems.length >= 2 ? "bg-[var(--pastel-butter-bg)]/40" : ""}`}
+                              data-today={d.isToday}
+                              title={dayItems.length >= 2 ? `${dayItems.length} công việc trong ngày này` : undefined}
+                            >
+                              {d.isToday && <span className="m03-gtl-today-line" aria-hidden="true" />}
+                              {dayItems.map((t) => {
+                                const overdue = isTaskOverdue(t);
+                                const hasSpan = Boolean((t as TaskItem & { start_at?: string | null }).start_at && t.due_at);
+                                return (
+                                  <button
+                                    key={t.id}
+                                    type="button"
+                                    onClick={() => setTlQuickTask(t)}
+                                    data-selected={tlQuickTask?.id === t.id}
+                                    className={hasSpan ? "m03-gtl-bar" : "m03-gtl-due-marker !w-full"}
+                                    data-state={t.status === "done" ? "done" : overdue ? "overdue" : "normal"}
+                                    title={`${t.title} · ${STATUS_LABELS[t.status] ?? t.status}`}
+                                  >
+                                    {!hasSpan && <span className="m03-gtl-due-dot" aria-hidden="true" />}
+                                    <span className={hasSpan ? "truncate" : "m03-gtl-due-pill truncate max-w-full"}>
+                                      {t.title}
+                                    </span>
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    ));
+                  })()
+                ) : filteredTasks.length === 0 ? (
+                  <div className="p-6 text-center text-xs text-[var(--text-secondary)]">
+                    Chưa có nhiệm vụ phù hợp bộ lọc hiện tại.
+                  </div>
+                ) : (
+                  filteredTasks.map((t) => {
+                    const dueKey = toDayKey(t.due_at);
+                    const startIso = (t as TaskItem & { start_at?: string | null }).start_at ?? null;
+                    const startKey = toDayKey(startIso);
+                    const startIdx = startKey ? tlDays.findIndex((d) => d.key === startKey) : -1;
+                    const dueIdx = dueKey ? tlDays.findIndex((d) => d.key === dueKey) : -1;
+                    const overdue = isTaskOverdue(t);
+                    const subLabel = t.due_at
+                      ? `Hạn nộp ${formatShortDayMonth(t.due_at)}`
+                      : "Chưa đặt hạn";
+
+                    return (
+                      <div key={t.id} className="m03-gtl-row" style={{ gridTemplateColumns: gridCols }}>
                         <button
                           type="button"
-                          className="m03-tl-diamond"
-                          data-overdue={isTaskOverdue(t)}
-                          style={{ left: `${pct}%` }}
-                          title={`${t.title} · Hạn ${new Date(t.due_at!).toLocaleDateString("vi-VN")}`}
-                          onClick={() => setSelectedTask(t)}
-                        />
-                      ) : (
-                        <span className="text-[10.5px] text-[var(--text-secondary)] px-2">Chưa đặt hạn</span>
-                      )}
-                    </div>
-                  </div>
-                );
-              })}
+                          onClick={() => setTlQuickTask(t)}
+                          className="m03-gtl-sticky-cell m03-gtl-task-btn"
+                          title={t.title}
+                        >
+                          <div className="flex items-center gap-2 min-w-0">
+                            <span className="lin-status-icon shrink-0" data-status={t.status} aria-hidden="true" />
+                            <span className={`text-[13px] font-medium truncate ${t.status === "done" ? "line-through text-[var(--text-secondary)]" : "text-[var(--text-primary)]"}`}>
+                              {t.title}
+                            </span>
+                          </div>
+                          <span className={`text-[11px] truncate pl-5 ${overdue ? "text-[var(--review-text)] font-medium" : "text-[var(--text-secondary)]"}`}>
+                            {subLabel}
+                          </span>
+                        </button>
+
+                        {tlDays.map((d, idx) => {
+                          const hasDuration = startIdx >= 0 && dueIdx >= startIdx;
+                          const inBar = hasDuration && idx >= startIdx && idx <= dueIdx;
+                          const isDueCol = dueIdx === idx;
+                          return (
+                            <div key={`${t.id}-${d.key}`} className="m03-gtl-cell" data-today={d.isToday}>
+                              {d.isToday && <span className="m03-gtl-today-line" aria-hidden="true" />}
+                              {hasDuration ? (
+                                inBar && (
+                                  <button
+                                    type="button"
+                                    onClick={() => setTlQuickTask(t)}
+                                    className="m03-gtl-bar"
+                                    data-start={idx === startIdx}
+                                    data-end={idx === dueIdx}
+                                    title={`${t.title} (${formatShortDayMonth(startIso)} – ${formatShortDayMonth(t.due_at)})`}
+                                  >
+                                    {idx === startIdx ? (STATUS_LABELS[t.status] ?? t.status) : ""}
+                                  </button>
+                                )
+                              ) : isDueCol ? (
+                                <button
+                                  type="button"
+                                  onClick={() => setTlQuickTask(t)}
+                                  className="m03-gtl-due-marker"
+                                  data-state={t.status === "done" ? "done" : overdue ? "overdue" : "normal"}
+                                  title={`${t.title} · Hạn nộp ${formatShortDayMonth(t.due_at)}`}
+                                >
+                                  <span className="m03-gtl-due-dot" aria-hidden="true" />
+                                  <span className="m03-gtl-due-pill">{t.status === "done" ? "Hoàn thành" : overdue ? "Quá hạn" : "Hạn nộp"}</span>
+                                </button>
+                              ) : idx === 0 && !t.due_at ? (
+                                <span className="text-[11px] text-[var(--text-secondary)] opacity-70 whitespace-nowrap">Chưa đặt hạn</span>
+                              ) : idx === 0 && t.due_at && dueIdx === -1 ? (
+                                <button
+                                  type="button"
+                                  onClick={() => setTlQuickTask(t)}
+                                  className="text-[11px] text-[var(--text-secondary)] bg-transparent border-0 p-0 cursor-pointer hover:underline whitespace-nowrap"
+                                  title={`Hạn nộp ngoài khung đang xem: ${new Date(t.due_at).toLocaleDateString("vi-VN")}`}
+                                >
+                                  → {formatShortDayMonth(t.due_at)}
+                                </button>
+                              ) : null}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+            </div>
+
+            {/* Visitly-inspired Contextual Quick Info Bar (non-blocking, opens full drawer on demand) */}
+            {tlQuickTask && (
+              <div
+                role="region"
+                aria-label="Thông tin nhanh công việc"
+                className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-panel)] px-4 py-2.5 text-xs"
+              >
+                <div className="flex flex-wrap items-center gap-3 min-w-0">
+                  <StatusPill value={tlQuickTask.status} label={STATUS_LABELS[tlQuickTask.status] ?? tlQuickTask.status} />
+                  <strong className="text-[13px] text-[var(--text-primary)] truncate">{tlQuickTask.title}</strong>
+                  <span className="text-[var(--text-secondary)]">
+                    Phụ trách: {tlQuickTask.assignee_id ? memberMap.get(tlQuickTask.assignee_id) ?? "—" : "Chưa giao"}
+                  </span>
+                  <span className="text-[var(--text-secondary)] tabular-nums">
+                    Hạn nộp: {tlQuickTask.due_at ? formatShortDayMonth(tlQuickTask.due_at) : "Chưa đặt"}
+                  </span>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const target = tlQuickTask;
+                      setTlQuickTask(null);
+                      setSelectedTask(target);
+                    }}
+                    className="ros-btn-primary !min-h-[28px] !py-1 !px-3 !text-xs"
+                  >
+                    Mở chi tiết →
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setTlQuickTask(null)}
+                    className="ros-icon-btn ros-icon-btn--sm"
+                    aria-label="Đóng thông tin nhanh"
+                    title="Đóng"
+                  >
+                    <MaterialIcon name="close" size={16} />
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* Clean Legend */}
+            <div className="flex flex-wrap items-center gap-5 text-[11.5px] text-[var(--text-secondary)] pt-1">
+              <span className="inline-flex items-center gap-1.5">
+                <span className="m03-gtl-due-dot" data-state="normal" aria-hidden="true" />
+                <span>Hạn nộp</span>
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="m03-gtl-diamond" aria-hidden="true" />
+                <span>Cột mốc</span>
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="inline-block w-4 h-2.5 rounded-sm bg-[var(--pastel-blue-bg)] border border-[var(--pastel-blue-fg)]/20" aria-hidden="true" />
+                <span>Thời gian thực hiện</span>
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="inline-block w-0.5 h-3.5 bg-[var(--action-primary)]" aria-hidden="true" />
+                <span>Hôm nay</span>
+              </span>
             </div>
           </div>
-        </section>
-      )}
+        );
+      })()}
 
-      {/* 2B — TABLE VIEW */}
-      {!isLoading && !hasError && view === "table" && (
-        <section className="ros-card p-4 overflow-x-auto">
-          <table className="pm-table">
+      {/* 2B — HIGH-DENSITY NOTION TABLE VIEW */}
+      {!isLoading && !hasError && primaryTab === "tasks" && view === "table" && (
+        <section className="ros-db-table-wrap">
+          <table className="ros-db-table">
             <thead>
               <tr>
                 <th>Nhiệm vụ</th>
                 <th>Trạng thái</th>
                 <th>Ưu tiên</th>
-                <th>Size</th>
                 <th>Phụ trách</th>
                 <th>Cột mốc</th>
                 <th>Hạn nộp</th>
+                <th>Mức</th>
               </tr>
             </thead>
             <tbody>
-              {filteredTasks.map((t) => (
-                <tr key={t.id} onClick={() => setSelectedTask(t)} className="cursor-pointer">
-                  <td><strong>{t.title}</strong></td>
-                  <td><StatusPill value={t.status} /></td>
-                  <td><StatusPill value={t.priority} /></td>
-                  <td className="font-technical text-xs">{t.size ?? "—"}</td>
-                  <td className="text-xs">{t.assignee_id ? memberMap.get(t.assignee_id) ?? "—" : "—"}</td>
-                  <td className="text-xs">{t.milestone_id ? milestoneMap.get(t.milestone_id) ?? "—" : "—"}</td>
-                  <td className="font-technical text-xs">{t.due_at ? new Date(t.due_at).toLocaleDateString("vi-VN") : "—"}</td>
+              {filteredTasks.map((t) => {
+                const assigneeName = t.assignee_id ? memberMap.get(t.assignee_id) ?? "—" : "Chưa giao";
+                const overdue = isTaskOverdue(t);
+                return (
+                  <tr key={t.id} onClick={() => setSelectedTask(t)} className="cursor-pointer">
+                    <td className="font-medium max-w-[360px]">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span className="lin-status-icon shrink-0" data-status={t.status} aria-hidden="true" />
+                        <span className={`truncate ${t.status === "done" ? "line-through text-[var(--text-secondary)]" : ""}`}>{t.title}</span>
+                      </div>
+                    </td>
+                    <td onClick={(e) => e.stopPropagation()}>
+                      <StatusPill value={t.status} label={STATUS_LABELS[t.status] ?? t.status} />
+                    </td>
+                    <td>
+                      <StatusPill value={t.priority} label={PRIORITY_LABELS[t.priority] ?? t.priority} />
+                    </td>
+                    <td className="text-xs" onClick={(e) => responsibility.canCoordinate && e.stopPropagation()}>
+                      {responsibility.canCoordinate ? (
+                        <div className="inline-flex items-center gap-1.5">
+                          <UserAvatar
+                            name={assigneeName}
+                            avatarUrl={t.assignee_id ? (members.data ?? []).find((m) => m.user_id === t.assignee_id)?.avatar_url : null}
+                            seed={t.assignee_id || assigneeName || "unassigned"}
+                            size={20}
+                          />
+                          <select
+                            aria-label={`Phân công cho ${t.title}`}
+                            value={t.assignee_id ?? ""}
+                            onChange={(e) => updateStatusMut.mutate({ taskId: t.id, assignee_id: e.target.value || null })}
+                            className="bg-transparent border-0 text-xs text-[var(--text-primary)] cursor-pointer py-0.5 pr-1 rounded focus-visible:outline-2 focus-visible:outline-[var(--action-primary)] focus-visible:outline-offset-2"
+                          >
+                            <option value="">Chưa giao</option>
+                            {(members.data ?? [])
+                              .filter((m) => m.role === "lead" || m.role === "member")
+                              .map((m) => (
+                                <option key={m.user_id} value={m.user_id}>
+                                  {m.full_name}
+                                </option>
+                              ))}
+                          </select>
+                        </div>
+                      ) : (
+                        <span className="inline-flex items-center gap-1.5">
+                          <UserAvatar
+                            name={assigneeName}
+                            avatarUrl={t.assignee_id ? (members.data ?? []).find((m) => m.user_id === t.assignee_id)?.avatar_url : null}
+                            seed={t.assignee_id || assigneeName || "unassigned"}
+                            size={20}
+                          />
+                          <span className="text-[var(--text-primary)]">{assigneeName}</span>
+                        </span>
+                      )}
+                    </td>
+                    <td className="text-xs text-[var(--text-secondary)]">
+                      {t.milestone_id ? milestoneMap.get(t.milestone_id) ?? "—" : "—"}
+                    </td>
+                    <td className="text-xs tabular-nums whitespace-nowrap">
+                      {t.due_at ? (
+                        <span className="inline-flex items-center gap-1.5">
+                          <span>{new Date(t.due_at).toLocaleDateString("vi-VN")}</span>
+                          {overdue && <StatusPill value="urgent" label="Quá hạn" />}
+                        </span>
+                      ) : (
+                        "—"
+                      )}
+                    </td>
+                    <td className="text-xs text-[var(--text-secondary)] tabular-nums">{t.size ?? "—"}</td>
+                  </tr>
+                );
+              })}
+              {filteredTasks.length === 0 && (
+                <tr>
+                  <td colSpan={7} className="py-8 text-center text-xs text-[var(--text-secondary)]">
+                    Chưa có nhiệm vụ phù hợp.
+                  </td>
                 </tr>
-              ))}
+              )}
             </tbody>
           </table>
         </section>
       )}
 
-      {/* 3A — TASK WORKSPACE DRAWER */}
+      {/* 3A — TASK WORKSPACE DRAWER (Adapted to Responsibility) */}
       <SlideDrawer
         open={Boolean(selectedTask)}
         onClose={() => setSelectedTask(null)}
-        eyebrow="Chi tiết công việc"
+        eyebrow={responsibility.canSupervise && !responsibility.hasResearchWork ? "Rà soát nhiệm vụ" : "Chi tiết công việc"}
         title={selectedTask?.title ?? ""}
-        description="Cập nhật trạng thái, các bước thực hiện và tài nguyên liên quan."
+        description={
+          responsibility.canSupervise && !responsibility.hasResearchWork
+            ? "Thông tin ngữ cảnh nhiệm vụ và tài nguyên đã chia sẻ với GVHD."
+            : "Cập nhật trạng thái, các bước thực hiện và tài nguyên liên quan."
+        }
       >
         {selectedTask && (
           <div className="space-y-4 text-xs">
@@ -709,119 +1289,496 @@ export function TasksPage() {
             </div>
 
             <div className="grid grid-cols-2 gap-3 p-3 rounded-lg border border-[var(--border-subtle)]">
-              <div><span className="text-[var(--text-secondary)] block">Phụ trách</span><strong>{selectedTask.assignee_id ? memberMap.get(selectedTask.assignee_id) ?? "—" : "Chưa giao"}</strong></div>
+              <div>
+                <span className="text-[var(--text-secondary)] block">Phụ trách</span>
+                {responsibility.canCoordinate ? (
+                  <select
+                    aria-label="Phân công người phụ trách"
+                    value={selectedTask.assignee_id ?? ""}
+                    onChange={(e) => updateStatusMut.mutate({ taskId: selectedTask.id, assignee_id: e.target.value || null })}
+                    className="ros-input !py-1 !text-xs mt-1"
+                  >
+                    <option value="">Chưa giao</option>
+                    {(members.data ?? [])
+                      .filter((m) => m.role === "lead" || m.role === "member")
+                      .map((m) => (
+                        <option key={m.user_id} value={m.user_id}>
+                          {m.full_name}
+                        </option>
+                      ))}
+                  </select>
+                ) : (
+                  <strong>{selectedTask.assignee_id ? memberMap.get(selectedTask.assignee_id) ?? "—" : "Chưa giao"}</strong>
+                )}
+              </div>
               <div><span className="text-[var(--text-secondary)] block">Hạn nộp</span><strong>{selectedTask.due_at ? new Date(selectedTask.due_at).toLocaleDateString("vi-VN") : "—"}</strong></div>
               <div><span className="text-[var(--text-secondary)] block">Cột mốc</span><strong>{selectedTask.milestone_id ? milestoneMap.get(selectedTask.milestone_id) ?? "—" : "—"}</strong></div>
               <div>
-                <span className="text-[var(--text-secondary)] block">Cập nhật trạng thái</span>
-                <select
-                  value={selectedTask.status}
-                  onChange={(e) => updateStatusMut.mutate({ taskId: selectedTask.id, status: e.target.value as TaskItem["status"] })}
-                  className="ros-input !py-1 !text-xs mt-1"
-                >
-                  {BOARD_STATUSES.map((s) => <option key={s.key} value={s.key}>{s.label}</option>)}
-                  <option value="blocked">Blocked</option>
-                </select>
+                <span className="text-[var(--text-secondary)] block">Trạng thái</span>
+                {responsibility.hasResearchWork ? (
+                  <select
+                    aria-label="Cập nhật trạng thái"
+                    value={selectedTask.status}
+                    onChange={(e) => updateStatusMut.mutate({ taskId: selectedTask.id, status: e.target.value as TaskItem["status"] })}
+                    className="ros-input !py-1 !text-xs mt-1"
+                  >
+                    {BOARD_STATUSES.map((s) => <option key={s.key} value={s.key}>{s.label}</option>)}
+                    <option value="blocked">Blocked</option>
+                  </select>
+                ) : (
+                  <div className="mt-1"><StatusPill value={selectedTask.status} /></div>
+                )}
               </div>
             </div>
 
-            <div className="space-y-2 border-t border-[var(--border-subtle)] pt-3">
-              <strong className="block">Các bước thực hiện</strong>
-              <div className="space-y-1.5">
-                {(checklists.data ?? []).map((item) => (
-                  <label key={item.id} className="flex items-center gap-2 text-xs cursor-pointer">
+            {responsibility.hasResearchWork ? (
+              <>
+                <div className="space-y-2 border-t border-[var(--border-subtle)] pt-3">
+                  <strong className="block">Các bước thực hiện</strong>
+                  <div className="space-y-1.5">
+                    {(checklists.data ?? []).map((item) => (
+                      <label key={item.id} className="flex items-center gap-2 text-xs cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={item.is_done}
+                          onChange={(e) => toggleChecklistMut.mutate({ itemId: item.id, is_done: e.target.checked })}
+                        />
+                        <span className={item.is_done ? "line-through text-[var(--text-muted)]" : ""}>{item.label}</span>
+                      </label>
+                    ))}
+                  </div>
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      if (newCheckLabel.trim()) addChecklistMut.mutate();
+                    }}
+                    className="flex gap-2 pt-1"
+                  >
                     <input
-                      type="checkbox"
-                      checked={item.is_done}
-                      onChange={(e) => toggleChecklistMut.mutate({ itemId: item.id, is_done: e.target.checked })}
+                      value={newCheckLabel}
+                      onChange={(e) => setNewCheckLabel(e.target.value)}
+                      placeholder="Thêm bước kiểm tra…"
+                      className="ros-input flex-1 !py-1 !text-xs"
                     />
-                    <span className={item.is_done ? "line-through text-[var(--text-muted)]" : ""}>{item.label}</span>
-                  </label>
-                ))}
-              </div>
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  if (newCheckLabel.trim()) addChecklistMut.mutate();
-                }}
-                className="flex gap-2 pt-1"
-              >
-                <input
-                  value={newCheckLabel}
-                  onChange={(e) => setNewCheckLabel(e.target.value)}
-                  placeholder="Thêm bước kiểm tra…"
-                  className="ros-input flex-1 !py-1 !text-xs"
-                />
-                <button type="submit" disabled={addChecklistMut.isPending} className="ros-btn-ghost !py-1 !px-2.5 !text-xs">
-                  + Thêm
-                </button>
-              </form>
-            </div>
+                    <button type="submit" disabled={addChecklistMut.isPending} className="ros-btn-ghost !py-1 !px-2.5 !text-xs">
+                      + Thêm
+                    </button>
+                  </form>
+                </div>
 
-            <div className="space-y-1.5">
-              <strong className="block">Tài nguyên của đề tài</strong>
-              <p className="text-[var(--text-secondary)] m-0">
-                M01: {(library.data ?? []).length} bài báo · M02: {(resources.data ?? []).length} tài nguyên được phép truy cập.
-              </p>
-              <div className="flex gap-2 pt-1">
-                <button type="button" className="ros-btn-ghost !text-xs" onClick={() => navigate("/library")}>Mở thư viện</button>
-                <button type="button" className="ros-btn-ghost !text-xs" onClick={() => navigate(`/workspace?project=${projectId}`)}>Mở tài nguyên</button>
+                  <div className="space-y-4">
+                    {/* Tài nguyên đầu vào */}
+                    <div className="space-y-2 border-t border-[var(--border-subtle)] pt-3">
+                      <div className="flex items-center justify-between gap-2">
+                        <strong className="text-xs text-[var(--text-primary)]">Tài nguyên đầu vào</strong>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setAttachMode(attachMode === "input" ? null : "input");
+                            setAttachPickIds([]);
+                          }}
+                          className="text-[11.5px] font-medium text-[var(--action-primary)] bg-transparent border-0 cursor-pointer p-0 hover:underline"
+                        >
+                          + Gắn tài nguyên
+                        </button>
+                      </div>
+                      {(selectedTask.input_resources ?? []).length === 0 ? (
+                        <p className="text-[11.5px] text-[var(--text-secondary)] m-0">Chưa có tài nguyên đầu vào.</p>
+                      ) : (
+                        <div className="space-y-1.5">
+                          {(selectedTask.input_resources ?? []).map((item) => (
+                            <div key={item.link_id} className="flex items-center justify-between gap-2 p-2 rounded-md border border-[var(--border-subtle)] bg-[var(--surface-panel)]">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setSelectedTask(null);
+                                  navigate(`/workspace?project=${encodeURIComponent(projectId)}&room=files&resource=${encodeURIComponent(item.resource_id)}`);
+                                }}
+                                className="min-w-0 text-left bg-transparent border-0 p-0 cursor-pointer flex items-center gap-2 text-xs text-[var(--text-primary)] hover:text-[var(--action-primary)]"
+                              >
+                                <MaterialIcon name="folder" size={14} />
+                                <span className="truncate">{item.title}</span>
+                              </button>
+                              <button
+                                type="button"
+                                className="ros-icon-btn ros-icon-btn--sm"
+                                title="Gỡ liên kết (không xóa tệp gốc)"
+                                aria-label={`Gỡ ${item.title}`}
+                                onClick={async () => {
+                                  try {
+                                    const updated = await researchApi.detachTaskResource(projectId, selectedTask.id, item.link_id);
+                                    setSelectedTask(updated);
+                                    queryClient.invalidateQueries({ queryKey: ["tasks"] });
+                                    toast.info("Đã gỡ liên kết khỏi công việc (tệp gốc vẫn được giữ).");
+                                  } catch (e) {
+                                    toast.error((e as Error).message);
+                                  }
+                                }}
+                              >
+                                <MaterialIcon name="close" size={14} />
+                              </button>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Kết quả thực hiện */}
+                    <div className="space-y-2 border-t border-[var(--border-subtle)] pt-3">
+                      <div className="flex items-center justify-between gap-2">
+                        <strong className="text-xs text-[var(--text-primary)]">Kết quả thực hiện</strong>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setAttachMode(attachMode === "deliverable" ? null : "deliverable");
+                            setAttachPickIds([]);
+                          }}
+                          className="text-[11.5px] font-medium text-[var(--action-primary)] bg-transparent border-0 cursor-pointer p-0 hover:underline"
+                        >
+                          + Lưu nháp / Nộp kết quả
+                        </button>
+                      </div>
+                      {(selectedTask.deliverable_resources ?? []).length === 0 ? (
+                        <p className="text-[11.5px] text-[var(--text-secondary)] m-0">
+                          Chưa có kết quả nào. Tải tệp hoặc gắn kết quả để lưu nháp hoặc nộp duyệt.
+                        </p>
+                      ) : (
+                        <div className="space-y-1.5">
+                          {(selectedTask.deliverable_resources ?? []).map((item) => (
+                            <div key={item.link_id} className="flex items-center justify-between gap-2 p-2 rounded-md border border-[var(--border-subtle)] bg-[var(--surface-panel)]">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setSelectedTask(null);
+                                  navigate(`/workspace?project=${encodeURIComponent(projectId)}&room=files&resource=${encodeURIComponent(item.resource_id)}`);
+                                }}
+                                className="min-w-0 text-left bg-transparent border-0 p-0 cursor-pointer flex items-center gap-2 text-xs text-[var(--text-primary)] hover:text-[var(--action-primary)]"
+                              >
+                                <MaterialIcon name="workspace" size={14} />
+                                <span className="truncate">{item.title}</span>
+                              </button>
+                              <div className="flex items-center gap-1.5 shrink-0">
+                                <StatusPill
+                                  value={item.submission_state === "submitted" ? "in_review" : "neutral"}
+                                  label={item.submission_state === "submitted" ? "Đã nộp" : "Bản nháp"}
+                                />
+                                <button
+                                  type="button"
+                                  className="ros-icon-btn ros-icon-btn--sm"
+                                  title="Gỡ liên kết"
+                                  aria-label={`Gỡ ${item.title}`}
+                                  onClick={async () => {
+                                    try {
+                                      const updated = await researchApi.detachTaskResource(projectId, selectedTask.id, item.link_id);
+                                      setSelectedTask(updated);
+                                      queryClient.invalidateQueries({ queryKey: ["tasks"] });
+                                    } catch (e) {
+                                      toast.error((e as Error).message);
+                                    }
+                                  }}
+                                >
+                                  <MaterialIcon name="close" size={14} />
+                                </button>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+
+                    {attachMode && (
+                      <div className="p-3 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-panel)] space-y-2.5">
+                        <ResourcePicker
+                          projectId={projectId}
+                          selectedIds={attachPickIds}
+                          onChange={setAttachPickIds}
+                          relationLabel={attachMode === "deliverable" ? "Chọn hoặc đăng ký kết quả" : "Chọn hoặc đăng ký tài nguyên đầu vào"}
+                          defaultKind={attachMode === "deliverable" ? "result" : "resource"}
+                          defaultShareScope="restricted"
+                        />
+                        {attachMode === "deliverable" && (
+                          <div className="flex items-center gap-3 text-xs pt-1">
+                            <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                              <input
+                                type="radio"
+                                checked={deliverableState === "draft"}
+                                onChange={() => setDeliverableState("draft")}
+                              />
+                              <span>Lưu nháp</span>
+                            </label>
+                            <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                              <input
+                                type="radio"
+                                checked={deliverableState === "submitted"}
+                                onChange={() => setDeliverableState("submitted")}
+                              />
+                              <span>Nộp kết quả (chia sẻ cho người duyệt)</span>
+                            </label>
+                          </div>
+                        )}
+                        <div className="flex justify-end gap-2">
+                          <button type="button" className="ros-btn-ghost !min-h-[30px] !py-1 !px-3 !text-xs" onClick={() => setAttachMode(null)}>
+                            Hủy
+                          </button>
+                          <button
+                            type="button"
+                            disabled={attachPickIds.length === 0}
+                            className="ros-btn-primary !min-h-[30px] !py-1 !px-3 !text-xs"
+                            onClick={async () => {
+                              try {
+                                let latest = selectedTask;
+                                for (const rid of attachPickIds) {
+                                  latest = await researchApi.attachTaskResource(projectId, selectedTask.id, {
+                                    resource_id: rid,
+                                    relation: attachMode,
+                                    submission_state: attachMode === "deliverable" ? deliverableState : "draft",
+                                  });
+                                }
+                                setSelectedTask(latest);
+                                setAttachMode(null);
+                                setAttachPickIds([]);
+                                queryClient.invalidateQueries({ queryKey: ["tasks"] });
+                                toast.success(
+                                  attachMode === "deliverable" && deliverableState === "submitted"
+                                    ? "Đã nộp kết quả cho công việc."
+                                    : "Đã gắn tài nguyên vào công việc."
+                                );
+                              } catch (e) {
+                                toast.error((e as Error).message);
+                              }
+                            }}
+                          >
+                            Xác nhận
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+              </>
+            ) : (
+              <div className="space-y-3 border-t border-[var(--border-subtle)] pt-3">
+                <div className="p-3 rounded-lg bg-[var(--surface-panel)] border border-[var(--border-subtle)] space-y-1.5">
+                  <strong className="block text-[var(--text-primary)]">Ngữ cảnh hướng dẫn chuyên môn</strong>
+                  <p className="text-[var(--text-secondary)] m-0 leading-relaxed">
+                    Nhiệm vụ này chưa gắn trực tiếp mã yêu cầu hướng dẫn riêng. Để xem câu hỏi khoa học, phương án cân nhắc và gửi ý kiến hướng dẫn, hãy mở mục Hướng dẫn &amp; phản biện của đề tài.
+                  </p>
+                  <p className="text-[11px] text-[var(--text-secondary)] m-0">
+                    Lưu ý: Gửi ý kiến hướng dẫn không tự động đánh dấu hoàn thành nhiệm vụ của sinh viên.
+                  </p>
+                </div>
+                <div className="space-y-1.5">
+                  <strong className="block">Tài nguyên đã chia sẻ với GVHD</strong>
+                  <p className="text-[var(--text-secondary)] m-0">
+                    {(resources.data ?? []).filter((r) => r.share_scope === "shared_with_supervisor").length} tài nguyên được chia sẻ · {(library.data ?? []).length} tài liệu đề tài.
+                  </p>
+                </div>
+                <div className="flex flex-wrap gap-2 pt-3">
+                  <button
+                    type="button"
+                    className="ros-btn-primary !text-xs"
+                    onClick={() => {
+                      setSelectedTask(null);
+                      navigate(`/workspace?project=${encodeURIComponent(projectId)}&room=guidance`);
+                    }}
+                  >
+                    Mở Hướng dẫn &amp; phản biện
+                  </button>
+                  <button
+                    type="button"
+                    className="ros-btn-ghost !text-xs"
+                    onClick={() => navigate(projectId ? `/library?project=${encodeURIComponent(projectId)}` : "/library")}
+                  >
+                    Thư viện đề tài
+                  </button>
+                </div>
               </div>
-            </div>
+            )}
           </div>
         )}
       </SlideDrawer>
 
-      {/* Create Task Drawer */}
-      <SlideDrawer
-        open={drawer === "task"}
-        onClose={() => setDrawer(null)}
-        eyebrow="Công việc"
-        title="Giao nhiệm vụ nghiên cứu"
-        description="Chọn người thực hiện, hạn nộp và cột mốc (nếu có)."
-      >
-        <form onSubmit={onCreateTask} className="space-y-4">
-          <label className="block space-y-1.5 text-xs font-semibold">
-            <span>Tên nhiệm vụ</span>
-            <input required placeholder="Vd: Kiểm định đa cộng tuyến VIF và chạy biến trễ" value={title} onChange={(e) => setTitle(e.target.value)} className="ros-input" />
-          </label>
-          <div className="grid grid-cols-2 gap-3">
-            <label className="block space-y-1.5 text-xs font-semibold">
-              <span>Mức độ ưu tiên</span>
-              <select value={priority} onChange={(e) => setPriority(e.target.value as TaskItem["priority"])} className="ros-input">
-                <option value="low">low</option>
-                <option value="medium">medium</option>
-                <option value="high">high</option>
-                <option value="urgent">urgent</option>
-              </select>
-            </label>
-            <label className="block space-y-1.5 text-xs font-semibold">
-              <span>Quy mô (Size)</span>
-              <select value={size} onChange={(e) => setSize(e.target.value as NonNullable<TaskItem["size"]>)} className="ros-input font-technical">
-                <option value="XS">XS</option>
-                <option value="S">S</option>
-                <option value="M">M</option>
-                <option value="L">L</option>
-                <option value="XL">XL</option>
-              </select>
-            </label>
+      {/* Create / Assign Task Centered Modal (640-720px) */}
+      {drawer === "task" && (
+        <div className="pm-modal-backdrop" onClick={() => setDrawer(null)}>
+          <div
+            className="pm-modal !max-w-[700px] max-h-[90dvh] overflow-y-auto"
+            role="dialog"
+            aria-label={responsibility.canCoordinate ? "Giao công việc" : "Tạo công việc mới"}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="pm-modal-head">
+              <div>
+                <h2>{responsibility.canCoordinate ? "Giao công việc" : "Tạo công việc mới"}</h2>
+                {activeProject && (
+                  <p className="text-xs text-[var(--text-secondary)] m-0 mt-0.5">Đề tài: {activeProject.title}</p>
+                )}
+              </div>
+              <button type="button" onClick={() => setDrawer(null)} aria-label="Đóng">
+                <MaterialIcon name="close" size={18} />
+              </button>
+            </div>
+
+            <form onSubmit={onCreateTask} className="space-y-4">
+              <label className="block space-y-1.5 text-xs font-semibold">
+                <span>Tên công việc</span>
+                <input required placeholder="Nhập tên nhiệm vụ..." value={title} onChange={(e) => setTitle(e.target.value)} className="ros-input" />
+              </label>
+
+              <label className="block space-y-1.5 text-xs font-semibold">
+                <span>Nội dung và yêu cầu</span>
+                <textarea
+                  rows={3}
+                  placeholder="Mô tả yêu cầu, kết quả cần đạt..."
+                  value={taskDesc}
+                  onChange={(e) => setTaskDesc(e.target.value)}
+                  className="ros-input resize-y"
+                />
+              </label>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {responsibility.canCoordinate ? (
+                  <label className="block space-y-1.5 text-xs font-semibold">
+                    <span>Người phụ trách</span>
+                    <select value={taskAssigneeId} onChange={(e) => setTaskAssigneeId(e.target.value)} className="ros-input">
+                      <option value="">Chưa giao</option>
+                      {(members.data ?? [])
+                        .filter((m) => m.role === "lead" || m.role === "member")
+                        .map((m) => (
+                          <option key={m.user_id} value={m.user_id}>
+                            {m.full_name}
+                            {m.user_id === me.data?.id ? " (Tôi)" : ""}
+                          </option>
+                        ))}
+                    </select>
+                  </label>
+                ) : (
+                  <div className="block space-y-1.5 text-xs font-semibold">
+                    <span>Người phụ trách</span>
+                    <div className="ros-input flex items-center text-[var(--text-secondary)]">
+                      {me.data?.full_name ?? "Bản thân"}
+                    </div>
+                  </div>
+                )}
+                <label className="block space-y-1.5 text-xs font-semibold">
+                  <span>Hạn nộp (dd/mm/yyyy)</span>
+                  <input type="date" value={dueAt} onChange={(e) => setDueAt(e.target.value)} className="ros-input font-technical" />
+                </label>
+              </div>
+
+              {projectId && (
+                <ResourcePicker
+                  projectId={projectId}
+                  selectedIds={inputResourceIds}
+                  onChange={setInputResourceIds}
+                  relationLabel="Tài nguyên đầu vào"
+                  defaultKind="resource"
+                  defaultShareScope="restricted"
+                />
+              )}
+
+              <div className="border-t border-[var(--border-subtle)] pt-3">
+                <button
+                  type="button"
+                  onClick={() => setAdvancedOpen((v) => !v)}
+                  aria-expanded={advancedOpen}
+                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--text-secondary)] hover:text-[var(--text-primary)] bg-transparent border-0 p-0 cursor-pointer"
+                >
+                  <span aria-hidden="true">{advancedOpen ? "▾" : "▸"}</span>
+                  <span>Thiết lập bổ sung (ưu tiên, cột mốc, quy mô, các bước thực hiện)</span>
+                </button>
+
+                {advancedOpen && (
+                  <div className="mt-3 space-y-3">
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                      <label className="block space-y-1.5 text-xs font-semibold">
+                        <span>Mức độ ưu tiên</span>
+                        <select value={priority} onChange={(e) => setPriority(e.target.value as TaskItem["priority"])} className="ros-input">
+                          <option value="low">Thấp</option>
+                          <option value="medium">Trung bình</option>
+                          <option value="high">Cao</option>
+                          <option value="urgent">Khẩn cấp</option>
+                        </select>
+                      </label>
+                      <label className="block space-y-1.5 text-xs font-semibold">
+                        <span>Cột mốc</span>
+                        <select value={milestoneId} onChange={(e) => setMilestoneId(e.target.value)} className="ros-input">
+                          <option value="">— Không gắn cột mốc —</option>
+                          {milestones.data?.map((m) => <option key={m.id} value={m.id}>{m.title}</option>)}
+                        </select>
+                      </label>
+                      <label className="block space-y-1.5 text-xs font-semibold">
+                        <span>Quy mô</span>
+                        <select value={size} onChange={(e) => setSize(e.target.value as NonNullable<TaskItem["size"]>)} className="ros-input font-technical">
+                          <option value="XS">XS</option>
+                          <option value="S">S</option>
+                          <option value="M">M</option>
+                          <option value="L">L</option>
+                          <option value="XL">XL</option>
+                        </select>
+                      </label>
+                    </div>
+
+                    <div className="space-y-2">
+                      <span className="block text-xs font-semibold">Các bước thực hiện</span>
+                      {taskSteps.length > 0 && (
+                        <ul className="space-y-1 m-0 pl-4 text-xs text-[var(--text-primary)]">
+                          {taskSteps.map((s, idx) => (
+                            <li key={idx} className="flex items-center justify-between gap-2">
+                              <span>{s}</span>
+                              <button
+                                type="button"
+                                className="text-[11px] text-[var(--text-secondary)] bg-transparent border-0 cursor-pointer"
+                                onClick={() => setTaskSteps((prev) => prev.filter((_, i) => i !== idx))}
+                              >
+                                Xóa
+                              </button>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                      <div className="flex gap-2">
+                        <input
+                          value={taskStepDraft}
+                          onChange={(e) => setTaskStepDraft(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter" && taskStepDraft.trim()) {
+                              e.preventDefault();
+                              setTaskSteps((prev) => [...prev, taskStepDraft.trim()]);
+                              setTaskStepDraft("");
+                            }
+                          }}
+                          placeholder="Thêm bước thực hiện..."
+                          className="ros-input flex-1 !py-1.5 !text-xs"
+                        />
+                        <button
+                          type="button"
+                          className="ros-btn-ghost !py-1 !px-2.5 !text-xs"
+                          onClick={() => {
+                            if (!taskStepDraft.trim()) return;
+                            setTaskSteps((prev) => [...prev, taskStepDraft.trim()]);
+                            setTaskStepDraft("");
+                          }}
+                        >
+                          + Thêm
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              <div className="pm-modal-foot pt-2 border-t border-[var(--border-subtle)]">
+                <button type="button" className="pm-btn-cancel" onClick={() => setDrawer(null)}>
+                  Hủy
+                </button>
+                <button type="submit" disabled={createTaskMut.isPending} className="ros-btn-primary">
+                  {createTaskMut.isPending ? "Đang lưu..." : responsibility.canCoordinate ? "Giao việc" : "Tạo công việc"}
+                </button>
+              </div>
+            </form>
           </div>
-          <label className="block space-y-1.5 text-xs font-semibold">
-            <span>Thuộc cột mốc (tùy chọn)</span>
-            <select value={milestoneId} onChange={(e) => setMilestoneId(e.target.value)} className="ros-input">
-              <option value="">— Không gắn cột mốc —</option>
-              {milestones.data?.map((m) => <option key={m.id} value={m.id}>{m.title}</option>)}
-            </select>
-          </label>
-          <label className="block space-y-1.5 text-xs font-semibold">
-            <span>Hạn hoàn thành (tùy chọn)</span>
-            <input type="date" value={dueAt} onChange={(e) => setDueAt(e.target.value)} className="ros-input font-technical" />
-          </label>
-          <button type="submit" disabled={createTaskMut.isPending} className="ros-btn-primary w-full">
-            {createTaskMut.isPending ? "Đang tạo..." : "Tạo nhiệm vụ"}
-          </button>
-        </form>
-      </SlideDrawer>
+        </div>
+      )}
 
       {/* Create Milestone Drawer */}
       <SlideDrawer

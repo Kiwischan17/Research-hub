@@ -9,6 +9,13 @@ from sqlalchemy.orm import Session
 
 from core.errors import ProblemDetailException
 from core.security import AuthenticatedUser, get_current_user, get_db_session, require_project_role
+from modules.m00_core.models import ProjectMember
+from modules.m02_workspace.federated_service import (
+    grant_resource_permission,
+    resolve_resource_access,
+    revoke_source_permissions,
+)
+from modules.m02_workspace.models import Resource, ResourceLink, ResourceVersion
 from modules.m03_management.models import Milestone, Task, TaskChecklist
 
 router = APIRouter(tags=["M03 Research Management"])
@@ -38,6 +45,7 @@ class TaskCreate(BaseModel):
     size: Literal["XS", "S", "M", "L", "XL"] | None = None
     assignee_id: UUID | None = None
     due_at: datetime | None = None
+    input_resource_ids: list[UUID] = Field(default_factory=list)
 
 
 class TaskUpdate(BaseModel):
@@ -46,6 +54,24 @@ class TaskUpdate(BaseModel):
     size: Literal["XS", "S", "M", "L", "XL"] | None = None
     assignee_id: UUID | None = None
     due_at: datetime | None = None
+
+
+class TaskLinkedResourceOut(BaseModel):
+    link_id: UUID
+    resource_id: UUID
+    title: str
+    resource_type: str
+    relation: str
+    storage_provider: str = "researchos"
+    external_url: str | None = None
+    availability_status: str = "available"
+    submission_state: str | None = None
+
+
+class TaskAttachResourceIn(BaseModel):
+    resource_id: UUID
+    relation: Literal["input", "deliverable"] = "input"
+    submission_state: Literal["draft", "submitted"] = "draft"
 
 
 class TaskOut(BaseModel):
@@ -61,15 +87,51 @@ class TaskOut(BaseModel):
     assignee_id: UUID | None = None
     due_at: datetime | None = None
     is_overdue: bool
+    input_resources: list[TaskLinkedResourceOut] = Field(default_factory=list)
+    deliverable_resources: list[TaskLinkedResourceOut] = Field(default_factory=list)
 
 
-def _to_task_out(task: Task) -> TaskOut:
+def _to_task_out(task: Task, db: Session | None = None, user_id: UUID | None = None) -> TaskOut:
     now = datetime.now(timezone.utc)
     is_overdue = bool(
         task.due_at is not None
         and task.due_at < now
         and task.status not in ("done", "cancelled")
     )
+    input_resources: list[TaskLinkedResourceOut] = []
+    deliverable_resources: list[TaskLinkedResourceOut] = []
+    if db is not None and user_id is not None:
+        links = db.execute(
+            select(ResourceLink).where(
+                ResourceLink.source_type == "task",
+                ResourceLink.source_id == task.id,
+                ResourceLink.target_type == "resource",
+            )
+        ).scalars().all()
+        for lnk in links:
+            res = db.get(Resource, lnk.target_id)
+            if res is None or res.archived_at is not None:
+                continue
+            can_view, *_ = resolve_resource_access(db, res, user_id)
+            if not can_view:
+                continue
+            ver = db.get(ResourceVersion, res.current_version_id) if res.current_version_id else None
+            item = TaskLinkedResourceOut(
+                link_id=lnk.id,
+                resource_id=res.id,
+                title=res.title,
+                resource_type=res.resource_type,
+                relation=lnk.relation,
+                storage_provider=res.storage_provider,
+                external_url=res.external_url,
+                availability_status=res.availability_status,
+                submission_state=ver.submission_state if ver else None,
+            )
+            if lnk.relation == "deliverable":
+                deliverable_resources.append(item)
+            else:
+                input_resources.append(item)
+
     return TaskOut(
         id=task.id,
         project_id=task.project_id,
@@ -83,6 +145,8 @@ def _to_task_out(task: Task) -> TaskOut:
         assignee_id=task.assignee_id,
         due_at=task.due_at,
         is_overdue=is_overdue,
+        input_resources=input_resources,
+        deliverable_resources=deliverable_resources,
     )
 
 
@@ -129,7 +193,7 @@ def list_project_tasks(
 ) -> list[TaskOut]:
     require_project_role(db, project_id, user.user_id)
     rows = db.execute(select(Task).where(Task.project_id == project_id).order_by(Task.created_at.desc())).scalars().all()
-    return [_to_task_out(t) for t in rows]
+    return [_to_task_out(t, db, user.user_id) for t in rows]
 
 
 @router.post("/projects/{project_id}/tasks", response_model=TaskOut, status_code=201)
@@ -153,9 +217,40 @@ def create_project_task(
         created_by=user.user_id,
     )
     db.add(task)
+    db.flush()
+
+    for rid in body.input_resource_ids:
+        res = db.get(Resource, rid)
+        if res is None or res.archived_at is not None:
+            continue
+        can_view, *_ = resolve_resource_access(db, res, user.user_id)
+        if not can_view:
+            continue
+        db.add(
+            ResourceLink(
+                project_id=project_id,
+                source_type="task",
+                source_id=task.id,
+                target_type="resource",
+                target_id=res.id,
+                relation="input",
+                created_by=user.user_id,
+            )
+        )
+        if task.assignee_id is not None:
+            grant_resource_permission(
+                db,
+                resource_id=res.id,
+                user_id=task.assignee_id,
+                permission="view",
+                grant_source="task_assignee",
+                source_entity_id=task.id,
+                granted_by=user.user_id,
+            )
+
     db.commit()
     db.refresh(task)
-    return _to_task_out(task)
+    return _to_task_out(task, db, user.user_id)
 
 
 class ChecklistItemCreate(BaseModel):
@@ -240,6 +335,7 @@ def update_project_task(
     if task is None or task.project_id != project_id:
         raise ProblemDetailException(404, "Not Found", "Task not found.")
 
+    old_assignee = task.assignee_id
     if body.status is not None:
         task.status = body.status
         task.completed_at = datetime.now(timezone.utc) if body.status == "done" else None
@@ -249,12 +345,147 @@ def update_project_task(
         task.size = body.size
     if body.assignee_id is not None:
         task.assignee_id = body.assignee_id
+        if old_assignee != body.assignee_id:
+            if old_assignee is not None:
+                revoke_source_permissions(
+                    db,
+                    source_entity_id=task.id,
+                    grant_source="task_assignee",
+                    revoked_by=user.user_id,
+                    user_id=old_assignee,
+                )
+            input_links = db.execute(
+                select(ResourceLink).where(
+                    ResourceLink.source_type == "task",
+                    ResourceLink.source_id == task.id,
+                    ResourceLink.target_type == "resource",
+                    ResourceLink.relation == "input",
+                )
+            ).scalars().all()
+            for lnk in input_links:
+                grant_resource_permission(
+                    db,
+                    resource_id=lnk.target_id,
+                    user_id=body.assignee_id,
+                    permission="view",
+                    grant_source="task_assignee",
+                    source_entity_id=task.id,
+                    granted_by=user.user_id,
+                )
     if body.due_at is not None:
         task.due_at = body.due_at
 
     db.commit()
     db.refresh(task)
-    return _to_task_out(task)
+    return _to_task_out(task, db, user.user_id)
+
+
+@router.post("/projects/{project_id}/tasks/{task_id}/resources", response_model=TaskOut)
+def attach_task_resource(
+    project_id: UUID,
+    task_id: UUID,
+    body: TaskAttachResourceIn,
+    user: AuthenticatedUser = Depends(get_current_user),
+    db: Session = Depends(get_db_session),
+) -> TaskOut:
+    require_project_role(db, project_id, user.user_id, allowed_roles=("lead", "member"))
+    task = db.get(Task, task_id)
+    if task is None or task.project_id != project_id:
+        raise ProblemDetailException(404, "Not Found", "Task not found.")
+    res = db.get(Resource, body.resource_id)
+    if res is None or res.archived_at is not None:
+        raise ProblemDetailException(404, "Not Found", "Resource not found.")
+    can_view, *_ = resolve_resource_access(db, res, user.user_id)
+    if not can_view:
+        raise ProblemDetailException(403, "Forbidden", "You do not have access to this resource.")
+
+    existing = db.execute(
+        select(ResourceLink).where(
+            ResourceLink.source_type == "task",
+            ResourceLink.source_id == task.id,
+            ResourceLink.target_type == "resource",
+            ResourceLink.target_id == res.id,
+            ResourceLink.relation == body.relation,
+        )
+    ).scalar_one_or_none()
+    if existing is None:
+        db.add(
+            ResourceLink(
+                project_id=project_id,
+                source_type="task",
+                source_id=task.id,
+                target_type="resource",
+                target_id=res.id,
+                relation=body.relation,
+                created_by=user.user_id,
+            )
+        )
+
+    if body.relation == "input" and task.assignee_id is not None:
+        grant_resource_permission(
+            db,
+            resource_id=res.id,
+            user_id=task.assignee_id,
+            permission="view",
+            grant_source="task_assignee",
+            source_entity_id=task.id,
+            granted_by=user.user_id,
+        )
+    elif body.relation == "deliverable":
+        if res.current_version_id:
+            ver = db.get(ResourceVersion, res.current_version_id)
+            if ver is not None:
+                ver.submission_state = body.submission_state
+        if body.submission_state == "submitted":
+            # Grant view access to project leads (reviewers) without auto-completing task
+            lead_ids = db.execute(
+                select(ProjectMember.user_id).where(
+                    ProjectMember.project_id == project_id,
+                    ProjectMember.role == "lead",
+                )
+            ).scalars().all()
+            for lid in lead_ids:
+                grant_resource_permission(
+                    db,
+                    resource_id=res.id,
+                    user_id=lid,
+                    permission="view",
+                    grant_source="review_request",
+                    source_entity_id=task.id,
+                    granted_by=user.user_id,
+                )
+
+    db.commit()
+    db.refresh(task)
+    return _to_task_out(task, db, user.user_id)
+
+
+@router.delete("/projects/{project_id}/tasks/{task_id}/resources/{link_id}", response_model=TaskOut)
+def detach_task_resource(
+    project_id: UUID,
+    task_id: UUID,
+    link_id: UUID,
+    user: AuthenticatedUser = Depends(get_current_user),
+    db: Session = Depends(get_db_session),
+) -> TaskOut:
+    require_project_role(db, project_id, user.user_id, allowed_roles=("lead", "member"))
+    task = db.get(Task, task_id)
+    link = db.get(ResourceLink, link_id)
+    if task is None or task.project_id != project_id or link is None or link.source_id != task.id:
+        raise ProblemDetailException(404, "Not Found", "Task resource link not found.")
+    if link.relation == "input":
+        revoke_source_permissions(
+            db,
+            source_entity_id=task.id,
+            grant_source="task_assignee",
+            revoked_by=user.user_id,
+            resource_id=link.target_id,
+        )
+    # Unlinking NEVER deletes the underlying source resource
+    db.delete(link)
+    db.commit()
+    db.refresh(task)
+    return _to_task_out(task, db, user.user_id)
 
 
 class ChecklistItemCreate(BaseModel):

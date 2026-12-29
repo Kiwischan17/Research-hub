@@ -2,12 +2,15 @@ import { FormEvent, useLayoutEffect, useRef, useState } from "react";
 import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { ProjectMember, ProjectSummary, researchApi } from "../../shared/api/client";
+import { deriveResponsibilityProfile, projectRoleLabel } from "../../shared/lib/responsibilities";
+import { buildEntityUrl } from "../../shared/lib/deepLinks";
+import { useToast } from "../../shared/ui/ToastProvider";
 import { CopyChip, SlideDrawer, StatusPill } from "../../shared/ui/EditorialPrimitives";
 import { MaterialIcon } from "../../shared/ui/MaterialIcon";
 
 type WorkspaceFilter = "all" | "standalone" | string;
 type ActiveDrawer = "manage" | "project" | "workspace" | "member" | null;
-type RolePov = "lead" | "member" | "supervisor";
+type WorkLens = "my" | "all" | "coordinate" | "supervise";
 type TimeHorizon = "day" | "week" | "month";
 
 interface InspectorItem {
@@ -21,11 +24,12 @@ interface InspectorItem {
 
 export function SystemCorePage() {
   const queryClient = useQueryClient();
+  const toast = useToast();
   const [wsFilter, setWsFilter] = useState<WorkspaceFilter>("all");
   const [projectScope, setProjectScope] = useState<string>("all");
   const [selectedProject, setSelectedProject] = useState<ProjectSummary | null>(null);
   const [drawer, setDrawer] = useState<ActiveDrawer>(null);
-  const [pov, setPov] = useState<RolePov>("lead");
+  const [workLens, setWorkLens] = useState<WorkLens>("my");
   const [horizon, setHorizon] = useState<TimeHorizon>("week");
   const [viewMode, setViewMode] = useState<"graph" | "list">("graph");
   const [anchorDate, setAnchorDate] = useState<Date>(() => {
@@ -49,7 +53,6 @@ export function SystemCorePage() {
   const [projDesc, setProjDesc] = useState("");
   const [memberEmail, setMemberEmail] = useState("");
   const [memberRole, setMemberRole] = useState<ProjectMember["role"]>("member");
-  const [feedback, setFeedback] = useState<string | null>(null);
 
   const [pinnedIds, setPinnedIds] = useState<string[]>(() => {
     try {
@@ -136,10 +139,10 @@ export function SystemCorePage() {
       setWsSlug("");
       setWsDesc("");
       setDrawer("manage");
-      setFeedback("Đã khởi tạo nhóm nghiên cứu mới.");
+      toast.success("Đã khởi tạo nhóm nghiên cứu mới.");
       queryClient.invalidateQueries({ queryKey: ["workspaces"] });
     },
-    onError: (err: Error) => setFeedback(err.message),
+    onError: (err: Error) => toast.error(err.message),
   });
 
   const createProjectMut = useMutation({
@@ -150,10 +153,10 @@ export function SystemCorePage() {
       setProjDesc("");
       setSelectedProject(created);
       setDrawer("manage");
-      setFeedback("Đã khởi tạo đề tài nghiên cứu.");
+      toast.success("Đã khởi tạo đề tài nghiên cứu.");
       queryClient.invalidateQueries({ queryKey: ["projects"] });
     },
-    onError: (err: Error) => setFeedback(err.message),
+    onError: (err: Error) => toast.error(err.message),
   });
 
   const upsertMemberMut = useMutation({
@@ -162,20 +165,20 @@ export function SystemCorePage() {
     onSuccess: () => {
       setMemberEmail("");
       setDrawer("manage");
-      setFeedback("Đã cập nhật phân quyền thành viên.");
+      toast.success("Đã cập nhật phân quyền thành viên.");
       queryClient.invalidateQueries({ queryKey: ["project-members", activeId] });
     },
-    onError: (err: Error) => setFeedback(err.message),
+    onError: (err: Error) => toast.error(err.message),
   });
 
   const removeMemberMut = useMutation({
     mutationFn: ({ projectId, userId }: { projectId: string; userId: string }) =>
       researchApi.removeProjectMember(projectId, userId),
     onSuccess: () => {
-      setFeedback("Đã thu hồi quyền thành viên khỏi đề tài.");
+      toast.success("Đã thu hồi quyền thành viên khỏi đề tài.");
       queryClient.invalidateQueries({ queryKey: ["project-members", activeId] });
     },
-    onError: (err: Error) => setFeedback(err.message),
+    onError: (err: Error) => toast.error(err.message),
   });
 
   function onCreateWorkspace(e: FormEvent) {
@@ -210,6 +213,23 @@ export function SystemCorePage() {
   const rangeEndMs = rangeEnd.getTime() + 86400000 - 1;
 
   const activeIdx = projectList.findIndex((p) => p.id === activeId);
+  const responsibility = deriveResponsibilityProfile(
+    scopedProject ? [scopedProject.my_role] : projectList.map((p) => p.my_role),
+    (workspaces.data ?? []).map((w) => w.my_role)
+  );
+  const effectiveLens: WorkLens =
+    workLens === "coordinate" && !responsibility.canCoordinate
+      ? responsibility.hasResearchWork
+        ? "my"
+        : "all"
+      : workLens === "supervise" && !responsibility.canSupervise
+        ? "all"
+        : workLens === "my" && !responsibility.hasResearchWork
+          ? responsibility.canSupervise
+            ? "supervise"
+            : "all"
+          : workLens;
+
   const projectTasks =
     projectScope === "all"
       ? projectList.flatMap((_, idx) => taskQueries[idx]?.data ?? [])
@@ -218,10 +238,20 @@ export function SystemCorePage() {
         : [];
   const projectMilestones = activeIdx >= 0 ? milestoneQueries[activeIdx]?.data ?? [] : [];
 
-  const scopedTasks =
-    pov === "member" && profile.data
-      ? projectTasks.filter((t) => t.assignee_id === profile.data?.id || t.assignee_id === null)
-      : projectTasks;
+  const scopedTasks = projectTasks.filter((t) => {
+    if (effectiveLens === "my" && profile.data) {
+      return t.assignee_id === profile.data.id || t.assignee_id === null;
+    }
+    if (effectiveLens === "coordinate") {
+      const overdue = Boolean(t.due_at && new Date(t.due_at).getTime() < Date.now() && t.status !== "done" && t.status !== "cancelled");
+      return !t.assignee_id || t.status === "blocked" || t.status === "in_review" || overdue;
+    }
+    if (effectiveLens === "supervise") {
+      const overdue = Boolean(t.due_at && new Date(t.due_at).getTime() < Date.now() && t.status !== "done" && t.status !== "cancelled");
+      return t.status === "in_review" || overdue;
+    }
+    return true;
+  });
   const openTasks = scopedTasks.filter((t) => t.status !== "done" && t.status !== "cancelled");
 
   const timelineNodes = openTasks
@@ -231,15 +261,17 @@ export function SystemCorePage() {
 
   const allResources = focusResources.data ?? [];
   const visibleResources =
-    pov === "supervisor" ? allResources.filter((r) => r.share_scope === "shared_with_supervisor") : allResources;
+    effectiveLens === "supervise" || (!responsibility.hasResearchWork && responsibility.canSupervise)
+      ? allResources.filter((r) => r.share_scope === "shared_with_supervisor")
+      : allResources;
   const papers = focusLibrary.data ?? [];
   const allIssues = focusIssues.data ?? [];
   const feedbackIssues =
-    pov === "supervisor"
+    effectiveLens === "supervise" || (!responsibility.hasResearchWork && responsibility.canSupervise)
       ? allIssues.filter((i) => i.status === "waiting_supervisor" || i.status === "discussing")
       : allIssues;
 
-  const roleName = (role: string) => ({ lead: "Leader", member: "Member", supervisor: "Mentor", viewer: "Chỉ đọc" }[role] ?? role);
+  const roleName = projectRoleLabel;
   const shortDay = (date: string) => new Intl.DateTimeFormat("vi-VN", { day: "2-digit", month: "2-digit" }).format(new Date(date));
   const pad2 = (n: number) => String(n).padStart(2, "0");
 
@@ -277,7 +309,7 @@ export function SystemCorePage() {
       glyph: "workspace" as const,
       title: r.title,
       subtitle: `${r.resource_type} · ${r.share_scope}`,
-      to: `/workspace${pq}`,
+      to: buildEntityUrl({ entityType: "resource", entityId: r.id, projectId: activeId }),
       actionLabel: "Mở trong Workspace",
     })),
     ...papers.slice(0, 1).map((p) => ({
@@ -287,7 +319,7 @@ export function SystemCorePage() {
       glyph: "library" as const,
       title: p.title,
       subtitle: p.doi ? `DOI: ${p.doi}` : `${p.published_year ?? "Thư viện DOI"}`,
-      to: `/library${pq}`,
+      to: buildEntityUrl({ entityType: "library_entry", entityId: p.id, projectId: activeId }),
       actionLabel: "Mở bảng tổng quan tài liệu",
     })),
     ...feedbackIssues.slice(0, 1).map((iss) => ({
@@ -297,7 +329,7 @@ export function SystemCorePage() {
       glyph: "notifications" as const,
       title: iss.title,
       subtitle: `${iss.code} · ${iss.status}`,
-      to: `/workspace${pq}`,
+      to: buildEntityUrl({ entityType: "issue", entityId: iss.id, projectId: activeId }),
       actionLabel: "Mở luồng phản biện",
     })),
   ];
@@ -311,7 +343,7 @@ export function SystemCorePage() {
       glyph: "workspace" as const,
       title: r.title,
       subtitle: `${r.resource_type} · Phiên bản liên kết`,
-      to: `/workspace${pq}`,
+      to: buildEntityUrl({ entityType: "resource", entityId: r.id, projectId: activeId }),
       actionLabel: "Mở tài nguyên",
     })),
     ...projectMilestones.slice(0, Math.max(0, 2 - Math.max(0, visibleResources.length - 2))).map((m) => ({
@@ -321,7 +353,7 @@ export function SystemCorePage() {
       glyph: "tasks" as const,
       title: m.title,
       subtitle: m.due_at ? `Cột mốc · ${shortDay(m.due_at)}` : `Cột mốc · ${m.status}`,
-      to: `/tasks${pq}`,
+      to: buildEntityUrl({ entityType: "milestone", entityId: m.id, projectId: activeId }),
       actionLabel: "Xem cột mốc",
     })),
   ];
@@ -395,15 +427,15 @@ export function SystemCorePage() {
     const ro = new ResizeObserver(draw);
     ro.observe(canvas);
     return () => ro.disconnect();
-  }, [activeId, projectScope, pov, horizon, viewMode, zoom, activeTask?.id, timelineNodes.length, level1Branches.length, level2Branches.length]);
+  }, [activeId, projectScope, effectiveLens, horizon, viewMode, zoom, activeTask?.id, timelineNodes.length, level1Branches.length, level2Branches.length]);
 
   return (
     <div className="mp-shell">
       <div className="ros-home-heading"><h1 className="font-display">My Space</h1><span>Công việc và tài nguyên của bạn</span></div>
-      {/* Row 2 Filter Bar (exact match to design) */}
-      <div className="mp-subbar">
+      {/* Compact Single-Row 3-Group Toolbar */}
+      <div className="mp-subbar" role="toolbar" aria-label="Thanh công cụ My Space">
         <div className="mp-subbar-left">
-          <div className="mp-pill-select">
+          <div className="mp-pill-select" title="Chọn đề tài nghiên cứu">
             <MaterialIcon name="folder" size={14} />
             <select
               aria-label="Chọn đề tài nghiên cứu"
@@ -413,7 +445,7 @@ export function SystemCorePage() {
                 setFocusedTaskId(null);
               }}
             >
-              <option value="all">Tất cả đề tài ({projectList.length})</option>
+              <option value="all">Tất cả đề tài</option>
               {projectList.map((p) => (
                 <option key={p.id} value={p.id}>
                   {p.title}
@@ -422,42 +454,25 @@ export function SystemCorePage() {
             </select>
           </div>
 
-          <div className="mp-pill-select">
-            <MaterialIcon name="workspace" size={14} />
-            <select aria-label="Chọn góc nhìn vai trò" value={pov} onChange={(e) => setPov(e.target.value as RolePov)}>
-              <option value="lead">Trưởng nhóm</option>
-              <option value="member">Thành viên</option>
-              <option value="supervisor">Giảng viên hướng dẫn</option>
+          <div className="mp-pill-select" title="Phạm vi công việc theo trách nhiệm">
+            <select
+              aria-label="Chọn phạm vi công việc"
+              value={effectiveLens}
+              onChange={(e) => setWorkLens(e.target.value as WorkLens)}
+            >
+              {responsibility.hasResearchWork && <option value="my">Việc của tôi</option>}
+              <option value="all">Cả đề tài</option>
+              {responsibility.canCoordinate && <option value="coordinate">Cần điều phối</option>}
+              {responsibility.canSupervise && <option value="supervise">Chờ hướng dẫn</option>}
             </select>
           </div>
-
-          <Link
-            to="/projects"
-            className="mp-manage-icon-btn"
-            title={`Quản lý dự án (${projectList.length})`}
-            aria-label={`Quản lý dự án (${projectList.length})`}
-          >
-            <MaterialIcon name="folder" size={16} />
-          </Link>
         </div>
 
-        <div className="mp-subbar-right">
+        <div className="mp-subbar-center">
           <div className="mp-date-wrap">
             <div className="mp-date-nav">
-              <button type="button" onClick={() => shiftRange(-1)} aria-label="Khoảng trước">
+              <button type="button" onClick={() => shiftRange(-1)} aria-label="Khoảng trước" title="Khoảng trước">
                 ‹
-              </button>
-              <button
-                type="button"
-                className="mp-today-btn"
-                onClick={() => {
-                  const now = new Date();
-                  const todayClean = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-                  setAnchorDate(todayClean);
-                  setCalMonth(new Date(now.getFullYear(), now.getMonth(), 1));
-                }}
-              >
-                Hôm nay
               </button>
               <button
                 type="button"
@@ -467,13 +482,25 @@ export function SystemCorePage() {
                   setCalOpen((o) => !o);
                 }}
                 aria-expanded={calOpen}
-                title="Mở lịch chọn ngày"
+                title="Chọn ngày trên lịch"
               >
-                <MaterialIcon name="calendar" size={14} />
                 <span>{rangeLabel}</span>
               </button>
-              <button type="button" onClick={() => shiftRange(1)} aria-label="Khoảng sau">
+              <button type="button" onClick={() => shiftRange(1)} aria-label="Khoảng sau" title="Khoảng sau">
                 ›
+              </button>
+              <button
+                type="button"
+                className="mp-today-btn"
+                title="Quay về hôm nay"
+                onClick={() => {
+                  const now = new Date();
+                  const todayClean = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+                  setAnchorDate(todayClean);
+                  setCalMonth(new Date(now.getFullYear(), now.getMonth(), 1));
+                }}
+              >
+                Hôm nay
               </button>
             </div>
 
@@ -545,34 +572,40 @@ export function SystemCorePage() {
               </div>
             )}
           </div>
+        </div>
 
-          <div className="mp-pill-select">
-            <select aria-label="Khung thời gian" value={horizon} onChange={(e) => setHorizon(e.target.value as TimeHorizon)}>
+        <div className="mp-subbar-right">
+          <div className="mp-pill-select" title="Khoảng thời gian hiển thị">
+            <MaterialIcon name="calendar" size={14} />
+            <select aria-label="Khoảng thời gian hiển thị" value={horizon} onChange={(e) => setHorizon(e.target.value as TimeHorizon)}>
               <option value="day">Ngày</option>
               <option value="week">Tuần</option>
               <option value="month">Tháng</option>
             </select>
           </div>
 
-          <button
-            type="button"
-            className="mp-view-btn"
-            onClick={() => setViewMode((v) => (v === "graph" ? "list" : "graph"))}
-            title="Chuyển giữa chế độ đồ thị và danh sách"
-          >
-            {viewMode === "graph" ? "Danh sách" : "Đồ thị"}
-          </button>
+          <div className="mp-view-seg" role="group" aria-label="Hình thức hiển thị">
+            <button
+              type="button"
+              data-active={viewMode === "graph"}
+              aria-pressed={viewMode === "graph"}
+              onClick={() => setViewMode("graph")}
+              title="Hiển thị dạng đồ thị ngữ cảnh"
+            >
+              Đồ thị
+            </button>
+            <button
+              type="button"
+              data-active={viewMode === "list"}
+              aria-pressed={viewMode === "list"}
+              onClick={() => setViewMode("list")}
+              title="Hiển thị dạng danh sách"
+            >
+              Danh sách
+            </button>
+          </div>
         </div>
       </div>
-
-      {feedback && (
-        <div className="folio-feedback" role="status">
-          <span>{feedback}</span>
-          <button onClick={() => setFeedback(null)} aria-label="Đóng thông báo" type="button">
-            <MaterialIcon name="close" size={16} />
-          </button>
-        </div>
-      )}
 
       {/* Main Dot-Grid Timeline Canvas */}
       <section className="mp-canvas" aria-label="Dòng thời gian nghiên cứu theo ngữ cảnh">
@@ -611,7 +644,7 @@ export function SystemCorePage() {
                       title: t.title,
                       subtitle: `${t.is_overdue ? "Quá hạn" : t.due_at ? shortDay(t.due_at) : "Chưa đặt hạn"} · Ưu tiên ${t.priority}`,
                       detail: t.description || "Mở bảng nhiệm vụ để cập nhật tiến độ và tài nguyên liên quan.",
-                      to: `/tasks${pq}`,
+                      to: buildEntityUrl({ entityType: "task", entityId: t.id, projectId: t.project_id || activeId }),
                       actionLabel: "Mở công việc",
                     })
                   }
@@ -649,7 +682,7 @@ export function SystemCorePage() {
                               title: t.title,
                               subtitle: `${t.is_overdue ? "Quá hạn" : t.due_at ? shortDay(t.due_at) : "Chưa đặt hạn"} · Ưu tiên ${t.priority}`,
                               detail: t.description || "Bấm nút bên dưới để cập nhật tiến độ, checklist và phụ thuộc công việc.",
-                              to: `/tasks${pq}`,
+                              to: buildEntityUrl({ entityType: "task", entityId: t.id, projectId: t.project_id || activeId }),
                               actionLabel: "Mở công việc",
                             });
                           } else {

@@ -1,62 +1,79 @@
-import { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useEffect, useMemo, useState } from "react";
+import { useNavigate, useOutletContext } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { NotificationItem, NotificationPreferences, researchApi } from "../../shared/api/client";
-import { EditorialEmptyState, StatusPill } from "../../shared/ui/EditorialPrimitives";
+import { NotificationItem, researchApi } from "../../shared/api/client";
+import { EditorialEmptyState } from "../../shared/ui/EditorialPrimitives";
+import { SettingsTab } from "../../shared/ui/SettingsModal";
+import { MaterialIcon } from "../../shared/ui/MaterialIcon";
+import { buildEntityUrl } from "../../shared/lib/deepLinks";
+import { UserAvatar } from "../../shared/ui/UserAvatar";
+import { useToast } from "../../shared/ui/ToastProvider";
 
-type M05Mode = "inbox" | "newspaper" | "preferences";
+type M05Tab = "inbox" | "newspaper";
+type InboxFilter = "pending" | "unread" | "all" | "resolved";
 
-const ENTITY_LINK: Record<string, string> = {
-  paper: "/library",
-  library_entry: "/library",
-  resource: "/workspace",
-  issue: "/workspace",
-  task: "/tasks",
-  event: "/calendar",
+const EVENT_TYPE_LABELS: Record<string, string> = {
+  review_requested: "Yêu cầu phản biện",
+  revision_requested: "Yêu cầu chỉnh sửa",
+  task_assigned: "Phân công công việc",
+  deadline_soon: "Sắp đến hạn",
+  milestone_updated: "Cập nhật cột mốc",
+  meeting_scheduled: "Lịch họp mới",
+  mention: "Nhắc đến bạn",
+  library_edit_requested: "Xin quyền chỉnh sửa tài liệu",
+  library_edit_approved: "Đã cấp quyền chỉnh sửa",
+  library_edit_rejected: "Từ chối quyền chỉnh sửa",
+  library_edit_revoked: "Thu hồi quyền chỉnh sửa",
 };
+
+const ENTITY_CTA_LABELS: Record<string, string> = {
+  issue: "Xem yêu cầu phản biện",
+  review: "Xem yêu cầu phản biện",
+  task: "Xem công việc",
+  event: "Xem cuộc họp",
+  paper: "Mở tài liệu",
+  library_entry: "Mở tài liệu",
+  resource: "Xem tài nguyên",
+};
+
+function extractSender(n: NotificationItem): { name: string; initials: string } {
+  const title = n.title.trim();
+  const honorific = title.match(/^((?:PGS\.TS|TS\.|ThS\.)\s+[^\s]+(?:\s+[^\s]+)?)/);
+  if (honorific) {
+    const name = honorific[1];
+    const parts = name.split(/\s+/).filter(Boolean);
+    const initials = parts.slice(-2).map((w) => w[0]?.toUpperCase() ?? "").join("") || "HT";
+    return { name, initials };
+  }
+  return { name: "Hệ thống ResearchOS", initials: "RO" };
+}
+
+function cleanText(text: string): string {
+  return text.replace(/Review Studio/gi, "Không gian phản biện");
+}
 
 export function NotificationsPage() {
   const navigate = useNavigate();
+  const toast = useToast();
+  const outletCtx = useOutletContext<{ openSettings?: (tab?: SettingsTab) => void } | null>();
   const queryClient = useQueryClient();
-  const [mode, setMode] = useState<M05Mode>("inbox");
-  const [category, setCategory] = useState<"inbox_action" | "update">("inbox_action");
+  const [activeTab, setActiveTab] = useState<M05Tab>("inbox");
+  const [inboxFilter, setInboxFilter] = useState<InboxFilter>("pending");
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState("");
   const [selected, setSelected] = useState<NotificationItem | null>(null);
   const [digestFreq, setDigestFreq] = useState<"day" | "week">("week");
 
   const items = useQuery({
-    queryKey: ["notifications", category],
-    queryFn: () => researchApi.listNotifications(category),
+    queryKey: ["notifications", "all"],
+    queryFn: () => researchApi.listNotifications(),
     retry: false,
   });
   const projects = useQuery({
     queryKey: ["projects", "all"],
     queryFn: () => researchApi.listProjects(),
-    enabled: mode === "newspaper",
     retry: false,
   });
-  const prefs = useQuery({
-    queryKey: ["notification-preferences"],
-    queryFn: researchApi.getNotificationPreferences,
-    enabled: mode === "preferences",
-    retry: false,
-  });
-  const updatePrefsMut = useMutation({
-    mutationFn: researchApi.updateNotificationPreferences,
-    onSuccess: (updated) => {
-      queryClient.setQueryData(["notification-preferences"], updated);
-    },
-  });
-
-  function patchPref(patch: Partial<NotificationPreferences>) {
-    const current: NotificationPreferences = prefs.data ?? {
-      email_enabled: true,
-      push_enabled: false,
-      digest_frequency: "daily",
-      quiet_hours_start: "22:00:00",
-      quiet_hours_end: "07:30:00",
-    };
-    updatePrefsMut.mutate({ ...current, ...patch });
-  }
 
   const markReadMut = useMutation({
     mutationFn: researchApi.markNotificationRead,
@@ -74,329 +91,444 @@ export function NotificationsPage() {
     },
   });
 
-  const pushPermission =
-    typeof window !== "undefined" && "Notification" in window ? Notification.permission : "unsupported";
+  const editReqDetail = useQuery({
+    queryKey: ["library-edit-request", selected?.target_id],
+    queryFn: () => researchApi.getLibraryEditRequest(selected!.target_id!),
+    enabled: selected?.target_type === "library_edit_request" && Boolean(selected?.target_id),
+    retry: false,
+  });
+
+  const approveEditMut = useMutation({
+    mutationFn: (requestId: string) => researchApi.approveLibraryEditRequest(requestId),
+    onSuccess: () => {
+      toast.success("Đã chấp thuận quyền chỉnh sửa tài liệu.");
+      queryClient.invalidateQueries({ queryKey: ["notifications"] });
+      queryClient.invalidateQueries({ queryKey: ["library"] });
+      queryClient.invalidateQueries({ queryKey: ["library-edit-request"] });
+    },
+    onError: (err: Error) => toast.error(err.message),
+  });
+
+  const rejectEditMut = useMutation({
+    mutationFn: (requestId: string) => researchApi.rejectLibraryEditRequest(requestId),
+    onSuccess: () => {
+      toast.info("Đã từ chối yêu cầu chỉnh sửa.");
+      queryClient.invalidateQueries({ queryKey: ["notifications"] });
+      queryClient.invalidateQueries({ queryKey: ["library-edit-request"] });
+    },
+    onError: (err: Error) => toast.error(err.message),
+  });
+
+  const projectMap = useMemo(() => {
+    const map = new Map<string, string>();
+    (projects.data ?? []).forEach((p) => map.set(p.id, p.title));
+    return map;
+  }, [projects.data]);
+
+  const filteredItems = useMemo(() => {
+    const list = items.data ?? [];
+    const q = searchQuery.trim().toLowerCase();
+    return list.filter((n) => {
+      if (inboxFilter === "pending" && n.resolved_at) return false;
+      if (inboxFilter === "unread" && n.read_at) return false;
+      if (inboxFilter === "resolved" && !n.resolved_at) return false;
+      if (q && !n.title.toLowerCase().includes(q) && !(n.body ?? "").toLowerCase().includes(q)) return false;
+      return true;
+    });
+  }, [items.data, inboxFilter, searchQuery]);
+
+  // Auto-select first item on desktop when opening Thông báo tab
+  useEffect(() => {
+    if (activeTab !== "inbox") return;
+    if (typeof window !== "undefined" && window.innerWidth <= 900) return;
+    if (!selected && filteredItems.length > 0) {
+      setSelected(filteredItems[0]);
+    } else if (selected && !filteredItems.some((x) => x.id === selected.id)) {
+      setSelected(filteredItems[0] ?? null);
+    }
+  }, [activeTab, filteredItems, selected]);
+
+  const todayStr = new Date().toDateString();
+  const todayItems = filteredItems.filter((n) => new Date(n.created_at).toDateString() === todayStr);
+  const earlierItems = filteredItems.filter((n) => new Date(n.created_at).toDateString() !== todayStr);
+  const groups = [
+    { key: "today", label: "Hôm nay", list: todayItems },
+    { key: "earlier", label: "Trước đó", list: earlierItems },
+  ].filter((g) => g.list.length > 0);
 
   return (
-    <div className="ros-work-page space-y-6">
-      <header className="ros-page-header flex flex-wrap items-start justify-between gap-4 border-b border-[var(--border-subtle)] pb-5">
-        <div>
-          <h1 className="font-display text-3xl sm:text-4xl font-bold m-0">
-            Hộp thư
-          </h1>
-          <p className="text-xs text-[var(--text-secondary)] mt-1 mb-0">
-            Xem thông báo và quản lý cách nhận tin.
-          </p>
-        </div>
+    <div className="m05-shell">
+      {/* Unified Header: Hộp thư + 2 small tabs (Thông báo | Bản tin) + Settings gear */}
+      <header className="m05-header">
+        <div className="m05-header-top">
+          <h1 className="ros-db-title">Hộp thư</h1>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="m02-view-switch" role="group" aria-label="Mục Hộp thư">
-            <button type="button" aria-pressed={mode === "inbox"} data-active={mode === "inbox"} onClick={() => setMode("inbox")}>
-              Thông báo
-            </button>
-            <button type="button" aria-pressed={mode === "newspaper"} data-active={mode === "newspaper"} onClick={() => setMode("newspaper")}>
-              Bản tin
-            </button>
-            <button type="button" aria-pressed={mode === "preferences"} data-active={mode === "preferences"} onClick={() => setMode("preferences")}>
-              Cài đặt
+          <div className="flex items-center gap-1.5">
+            {activeTab === "inbox" && searchOpen && (
+              <input
+                type="search"
+                autoFocus
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Tìm thông báo..."
+                className="ros-input !h-8 !py-1 !px-2.5 !text-xs !w-44 sm:!w-56"
+              />
+            )}
+            {activeTab === "inbox" && (
+              <button
+                type="button"
+                className="m04-icon-btn"
+                onClick={() => setSearchOpen((v) => !v)}
+                aria-label="Tìm kiếm thông báo"
+                aria-expanded={searchOpen}
+                title="Tìm kiếm"
+              >
+                <MaterialIcon name="search" size={18} />
+              </button>
+            )}
+            <button
+              type="button"
+              className="m04-icon-btn"
+              onClick={() => outletCtx?.openSettings?.("notifications")}
+              aria-label="Cài đặt thông báo"
+              title="Cài đặt thông báo"
+            >
+              <MaterialIcon name="settings" size={18} />
             </button>
           </div>
-
-          {mode === "inbox" && (
-            <div className="m02-view-switch">
-              {(["inbox_action", "update"] as const).map((cat) => (
-                <button key={cat} type="button" aria-pressed={category === cat} data-active={category === cat} onClick={() => { setCategory(cat); setSelected(null); }}>
-                  {cat === "inbox_action" ? "Cần xử lý" : "Cập nhật"}
-                </button>
-              ))}
-            </div>
-          )}
         </div>
+
+        <nav className="ros-db-tabs" role="tablist" aria-label="Chế độ Hộp thư">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === "inbox"}
+            data-active={activeTab === "inbox"}
+            className="ros-db-tab"
+            onClick={() => setActiveTab("inbox")}
+          >
+            <MaterialIcon name="notifications" size={15} />
+            <span>Thông báo</span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === "newspaper"}
+            data-active={activeTab === "newspaper"}
+            className="ros-db-tab"
+            onClick={() => setActiveTab("newspaper")}
+          >
+            <MaterialIcon name="library" size={15} />
+            <span>Bản tin</span>
+          </button>
+        </nav>
       </header>
 
-      {/* 1A UNIFIED INBOX + 2B CONTEXTUAL PANEL */}
-      {mode === "inbox" && (
-        <div className={`m05-inbox-grid ${selected ? "is-open" : ""}`}>
-          <section className="min-w-0">
+      {/* TAB 1: THÔNG BÁO (Full-Height Split-Pane) */}
+      {activeTab === "inbox" && (
+        <div className={`m05-split ${selected ? "is-open" : ""}`}>
+          <section className="m05-list-pane" aria-label="Danh sách thông báo">
+            <div className="px-4 py-2.5 border-b border-[var(--border-subtle)] flex items-center gap-2">
+              <select
+                value={inboxFilter}
+                onChange={(e) => setInboxFilter(e.target.value as InboxFilter)}
+                aria-label="Lọc thông báo"
+                className="ros-input !min-h-[32px] !py-1 !px-3 !text-xs !rounded-full font-medium"
+              >
+                <option value="pending">Cần xử lý</option>
+                <option value="unread">Chưa đọc</option>
+                <option value="all">Tất cả</option>
+                <option value="resolved">Đã xử lý</option>
+              </select>
+            </div>
+
             {items.isLoading && <p className="text-xs text-[var(--text-secondary)] p-5 m-0">Đang tải thông báo...</p>}
             {items.isError && <p className="text-xs text-[var(--review-text)] p-5 m-0" role="alert">Không thể tải hộp thư.</p>}
-            {items.data && items.data.length === 0 ? (
-              <div className="p-5">
+            {!items.isLoading && !items.isError && filteredItems.length === 0 ? (
+              <div className="p-6">
                 <EditorialEmptyState
                   variant="orbit"
                   title="Hộp thư đã gọn gàng"
                   description={
-                    category === "inbox_action"
-                      ? "Không còn yêu cầu phản biện, lời mời hay đầu việc quá hạn nào đang chờ bạn xử lý."
-                      : "Chưa có cập nhật mới nào từ các đề tài bạn tham gia."
+                    inboxFilter === "pending"
+                      ? "Không còn yêu cầu phản biện hay đầu việc nào đang chờ bạn xử lý."
+                      : "Chưa có thông báo nào phù hợp bộ lọc hiện tại."
                   }
                 />
               </div>
             ) : (
-              (() => {
-                const todayStr = new Date().toDateString();
-                const all = items.data ?? [];
-                const todayItems = all.filter((n) => new Date(n.created_at).toDateString() === todayStr);
-                const earlierItems = all.filter((n) => new Date(n.created_at).toDateString() !== todayStr);
-                const groups = [
-                  { key: "today", label: "Hôm nay", list: todayItems },
-                  { key: "earlier", label: "Trước đó", list: earlierItems },
-                ].filter((g) => g.list.length > 0);
-                return groups.map((grp) => (
-                  <div key={grp.key}>
-                    <div className="lin-group-head">
-                      <span>{grp.label}</span>
-                      <span className="font-technical text-[11px] text-[var(--text-secondary)]">{grp.list.length}</span>
-                    </div>
-                    <div className="ros-hairline-list px-3">
-                      {grp.list.map((n) => (
-                        <button
-                          key={n.id}
-                          type="button"
-                          onClick={() => setSelected(n)}
-                          data-active={selected?.id === n.id}
-                          className="ros-hairline-row w-full text-left flex flex-wrap items-center justify-between gap-3 cursor-pointer"
-                        >
-                          <div className="min-w-0 flex-1">
-                            <div className="flex items-center gap-2 flex-wrap">
-                              {!n.read_at && <span className="w-2 h-2 rounded-full bg-[#E23D8B] shrink-0" />}
-                              <span className={`text-sm ${n.read_at ? "font-medium text-[var(--text-muted)]" : "font-semibold text-[var(--text)]"}`}>
-                                {n.title}
-                              </span>
-                              <StatusPill value={n.resolved_at ? "resolved" : n.event_type} />
-                            </div>
-                            {n.body && <p className="text-xs text-[var(--text-muted)] mt-1 mb-0 truncate">{n.body}</p>}
+              groups.map((grp) => (
+                <div key={grp.key}>
+                  <div className="m05-group-label">{grp.label}</div>
+                  {grp.list.map((n) => {
+                    const sender = extractSender(n);
+                    const projectTitle = n.project_id ? projectMap.get(n.project_id) : null;
+                    const shortDate = new Date(n.created_at).toLocaleDateString("vi-VN", { day: "2-digit", month: "2-digit" });
+                    return (
+                      <button
+                        key={n.id}
+                        type="button"
+                        onClick={() => setSelected(n)}
+                        data-active={selected?.id === n.id}
+                        className="m05-item-row"
+                      >
+                        <UserAvatar name={sender.name} seed={sender.name} size={30} decorative />
+                        <div className="min-w-0 space-y-0.5">
+                          <div className="flex items-center gap-1.5 text-xs">
+                            <span className="font-semibold text-[var(--text-primary)] truncate">{sender.name}</span>
+                            <span className="text-[11px] text-[var(--text-secondary)] shrink-0">{shortDate}</span>
                           </div>
-                          <span className="font-technical text-[11px] text-[var(--text-secondary)] shrink-0">
-                            {new Date(n.created_at).toLocaleDateString("vi-VN")}
-                          </span>
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                ));
-              })()
+                          <div className={`text-[13px] leading-snug truncate ${n.read_at ? "font-normal text-[var(--text-secondary)]" : "font-semibold text-[var(--text-primary)]"}`}>
+                            {cleanText(n.title)}
+                          </div>
+                          {projectTitle && (
+                            <div className="text-[11.5px] text-[var(--text-secondary)] truncate">{projectTitle}</div>
+                          )}
+                        </div>
+                        {!n.read_at ? <span className="m05-unread-dot" aria-label="Chưa đọc" /> : <span />}
+                      </button>
+                    );
+                  })}
+                </div>
+              ))
             )}
           </section>
 
-          {selected && (
-            <aside className="p-5 space-y-4 border-l border-[var(--border-subtle)] bg-[var(--surface-panel)]" aria-label="2B Contextual Panel">
-              <div className="flex items-center justify-between gap-2 border-b border-[var(--border-subtle)] pb-2.5">
-                <StatusPill value={selected.resolved_at ? "resolved" : selected.event_type} />
-                <button type="button" className="ros-btn-ghost !py-1 !px-2 !text-xs" onClick={() => setSelected(null)}>
-                  Đóng
-                </button>
-              </div>
-              <strong className="text-base block">{selected.title}</strong>
-              {selected.body && <p className="text-xs text-[var(--text-secondary)] m-0 leading-relaxed">{selected.body}</p>}
-              <div className="font-technical text-[11px] text-[var(--text-secondary)]">
-                Trạng thái: {selected.read_at ? "Đã đọc" : "Chưa đọc"} · {selected.resolved_at ? "Đã xử lý" : "Chưa xử lý"}
-              </div>
-              <div className="flex flex-wrap gap-2">
-                {!selected.read_at && (
-                  <button type="button" onClick={() => markReadMut.mutate(selected.id)} className="ros-btn-ghost !text-xs">
-                    Đánh dấu đã đọc
-                  </button>
-                )}
-                {!selected.resolved_at && category === "inbox_action" && (
-                  <button type="button" onClick={() => resolveMut.mutate(selected.id)} className="ros-btn-primary !text-xs">
-                    Xử lý xong
-                  </button>
-                )}
-                {selected.target_type && (
-                  <button
-                    type="button"
-                    className="ros-btn-ghost !text-xs"
-                    onClick={() => navigate(ENTITY_LINK[selected.target_type!] ?? "/workspace")}
-                  >
-                    Mở đối tượng nguồn →
-                  </button>
-                )}
-              </div>
-            </aside>
-          )}
+          {selected && (() => {
+            const sender = extractSender(selected);
+            const typeLabel = EVENT_TYPE_LABELS[selected.event_type] ?? "Cập nhật nghiên cứu";
+            const ctaLabel = selected.target_type ? (ENTITY_CTA_LABELS[selected.target_type] ?? "Xem chi tiết") : null;
+            const projectTitle = selected.project_id ? projectMap.get(selected.project_id) : null;
+            const fullDate = new Intl.DateTimeFormat("vi-VN", { day: "2-digit", month: "long", year: "numeric" }).format(new Date(selected.created_at));
+            return (
+              <aside className="m05-detail-pane" aria-label="Chi tiết thông báo">
+                <div className="flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setSelected(null)}
+                      className="md:hidden ros-btn-ghost !min-h-[28px] !py-1 !px-2 !text-xs"
+                    >
+                      ← Quay lại
+                    </button>
+                    <span className="text-xs font-medium text-[var(--text-secondary)]">
+                      {typeLabel}{selected.resolved_at ? " · Đã xử lý" : ""}
+                    </span>
+                  </div>
+
+                  <div className="flex items-center gap-1">
+                    {!selected.read_at && (
+                      <button
+                        type="button"
+                        className="m04-icon-btn"
+                        onClick={() => markReadMut.mutate(selected.id)}
+                        aria-label="Đánh dấu đã đọc"
+                        title="Đánh dấu đã đọc"
+                      >
+                        <MaterialIcon name="check" size={17} />
+                      </button>
+                    )}
+                    {!selected.resolved_at && (
+                      <button
+                        type="button"
+                        className="m04-icon-btn"
+                        onClick={() => resolveMut.mutate(selected.id)}
+                        aria-label="Đánh dấu đã xử lý"
+                        title="Xử lý xong"
+                      >
+                        <MaterialIcon name="tasks" size={17} />
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      className="m04-icon-btn"
+                      onClick={() => setSelected(null)}
+                      aria-label="Đóng chi tiết thông báo"
+                      title="Đóng"
+                    >
+                      <MaterialIcon name="close" size={17} />
+                    </button>
+                  </div>
+                </div>
+
+                <div className="space-y-4">
+                  <h2 className="text-2xl font-bold m-0 leading-snug text-[var(--text-primary)]">
+                    {cleanText(selected.title)}
+                  </h2>
+
+                  <div className="flex items-center gap-3 pb-4 border-b border-[var(--border-subtle)]">
+                    <UserAvatar name={sender.name} seed={sender.name} size={34} decorative />
+                    <div className="min-w-0">
+                      <strong className="text-sm font-semibold block text-[var(--text-primary)]">{sender.name}</strong>
+                      <span className="text-xs text-[var(--text-secondary)]">{fullDate}</span>
+                    </div>
+                  </div>
+
+                  {selected.body && (
+                    <p className="text-sm text-[var(--text-primary)] m-0 leading-relaxed">
+                      {cleanText(selected.body)}
+                    </p>
+                  )}
+
+                  {projectTitle && (
+                    <div className="inline-flex items-center gap-2 text-xs text-[var(--text-secondary)]">
+                      <MaterialIcon name="folder" size={15} />
+                      <span>{projectTitle}</span>
+                    </div>
+                  )}
+
+                  {selected.target_type === "library_edit_request" && editReqDetail.data && (
+                    <div className="p-4 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-panel)] space-y-3 text-xs">
+                      <div className="space-y-1">
+                        <div className="text-[11px] font-medium text-[var(--text-secondary)]">
+                          {editReqDetail.data.scope_label}
+                        </div>
+                        <strong className="text-sm text-[var(--text-primary)] block">
+                          {editReqDetail.data.paper_title}
+                        </strong>
+                        {editReqDetail.data.reason && (
+                          <p className="m-0 text-[var(--text-secondary)]">
+                            Lý do: {editReqDetail.data.reason}
+                          </p>
+                        )}
+                      </div>
+
+                      {editReqDetail.data.can_decide ? (
+                        <>
+                          <div className="p-2.5 rounded-md bg-[var(--pastel-butter-bg)] text-[var(--pastel-butter-fg)] leading-relaxed">
+                            Lưu ý: Khi chấp thuận, <strong>{editReqDetail.data.requester_name}</strong> sẽ có quyền chỉnh sửa và <strong>quyền xóa tài liệu này</strong> khỏi phạm vi thư viện tương ứng.
+                          </div>
+                          <div className="flex flex-wrap items-center gap-2 pt-1">
+                            <button
+                              type="button"
+                              disabled={approveEditMut.isPending || rejectEditMut.isPending}
+                              onClick={() => approveEditMut.mutate(editReqDetail.data!.id)}
+                              className="ros-btn-primary !min-h-[34px] !py-1.5 !px-4 !text-xs"
+                            >
+                              {approveEditMut.isPending ? "Đang xử lý…" : "Chấp thuận"}
+                            </button>
+                            <button
+                              type="button"
+                              disabled={approveEditMut.isPending || rejectEditMut.isPending}
+                              onClick={() => rejectEditMut.mutate(editReqDetail.data!.id)}
+                              className="ros-btn-ghost !min-h-[34px] !py-1.5 !px-4 !text-xs"
+                            >
+                              Từ chối
+                            </button>
+                          </div>
+                        </>
+                      ) : (
+                        <div className="text-xs font-medium text-[var(--text-secondary)]">
+                          Trạng thái:{" "}
+                          {editReqDetail.data.status === "approved"
+                            ? "Đã chấp thuận"
+                            : editReqDetail.data.status === "rejected"
+                              ? "Đã từ chối"
+                              : editReqDetail.data.status === "cancelled"
+                                ? "Người gửi đã hủy"
+                                : "Đang chờ"}
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {ctaLabel && selected.target_type && selected.target_type !== "library_edit_request" && (
+                    <div className="pt-2">
+                      <button
+                        type="button"
+                        className="ros-btn-primary w-full sm:w-auto sm:min-w-[260px]"
+                        onClick={() => {
+                          navigate(
+                            buildEntityUrl({
+                              entityType: selected.target_type,
+                              entityId: selected.target_id,
+                              projectId: selected.project_id,
+                            })
+                          );
+                        }}
+                      >
+                        <span>{ctaLabel}</span>
+                        <MaterialIcon name="diagonal" size={15} />
+                      </button>
+                    </div>
+                  )}
+                </div>
+              </aside>
+            );
+          })()}
         </div>
       )}
 
-      {/* Bản tin tóm tắt */}
-      {mode === "newspaper" && (
-        <section className="space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <span className="text-xs text-[var(--text-secondary)]">
-              Bản tin chỉ gồm hoạt động bạn có quyền xem.
-            </span>
-            <div className="m02-view-switch">
-              <button type="button" aria-pressed={digestFreq === "day"} data-active={digestFreq === "day"} onClick={() => setDigestFreq("day")}>Hôm nay</button>
-              <button type="button" aria-pressed={digestFreq === "week"} data-active={digestFreq === "week"} onClick={() => setDigestFreq("week")}>Tuần này</button>
+      {/* TAB 2: BẢN TIN (Minimal Research Digest) */}
+      {activeTab === "newspaper" && (
+        <div className="flex-1 min-h-0 overflow-y-auto px-6 sm:px-10 py-6">
+          <div className="w-full max-w-[1140px] mx-auto space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-4 pb-3.5 border-b border-[var(--border-subtle)]">
+              <div>
+                <h2 className="text-lg font-bold m-0 text-[var(--text-primary)]">
+                  Bản tin nghiên cứu {digestFreq === "day" ? "hôm nay" : "tuần này"}
+                </h2>
+                <span className="text-xs text-[var(--text-secondary)]">
+                  Tổng hợp hoạt động thực tế trong các đề tài bạn tham gia.
+                </span>
+              </div>
+              <div className="m02-view-switch" role="group" aria-label="Kỳ bản tin">
+                <button type="button" aria-pressed={digestFreq === "day"} data-active={digestFreq === "day"} onClick={() => setDigestFreq("day")}>
+                  Hôm nay
+                </button>
+                <button type="button" aria-pressed={digestFreq === "week"} data-active={digestFreq === "week"} onClick={() => setDigestFreq("week")}>
+                  Tuần này
+                </button>
+              </div>
             </div>
-          </div>
 
-          <div className="m05-paper-grid">
-            <article className="ros-card p-6 space-y-3">
-              <h2 className="font-display text-2xl font-bold m-0 leading-tight">
-                Hoạt động {digestFreq === "day" ? "hôm nay" : "tuần này"}
-              </h2>
-              <p className="text-xs text-[var(--text-secondary)] m-0">
-                {items.data?.length ?? 0} thông báo · {projects.data?.length ?? 0} đề tài đang tham gia.
-              </p>
-              <div className="ros-hairline-list pt-1">
-                {(items.data ?? []).length === 0 ? (
-                  <p className="text-xs text-[var(--text-secondary)] py-4 m-0">Chưa có hoạt động mới trong khoảng thời gian này.</p>
-                ) : (
-                  (items.data ?? []).slice(0, 6).map((n) => (
+            {(items.data ?? []).length === 0 ? (
+              <p className="text-xs text-[var(--text-secondary)] m-0">Chưa có hoạt động mới trong kỳ bản tin này.</p>
+            ) : (
+              <div className="divide-y divide-[var(--border-subtle)]">
+                {(items.data ?? []).map((n) => {
+                  const projectTitle = n.project_id ? projectMap.get(n.project_id) : null;
+                  const typeLabel = EVENT_TYPE_LABELS[n.event_type] ?? "Cập nhật nghiên cứu";
+                  return (
                     <button
                       key={n.id}
                       type="button"
-                      onClick={() => navigate(n.target_type ? (ENTITY_LINK[n.target_type] ?? "/workspace") : "/workspace")}
-                      className="ros-hairline-row w-full text-left flex items-center justify-between gap-3 text-xs cursor-pointer"
+                      onClick={() =>
+                        navigate(
+                          buildEntityUrl({
+                            entityType: n.target_type,
+                            entityId: n.target_id,
+                            projectId: n.project_id,
+                          })
+                        )
+                      }
+                      className="w-full text-left py-4 px-0 bg-transparent border-0 hover:bg-[var(--surface-hover)] rounded-md transition-colors cursor-pointer flex items-center justify-between gap-6"
                     >
-                      <span className="font-medium truncate">{n.title}</span>
-                      <span className="font-technical text-[11px] text-[var(--text-secondary)] shrink-0">
-                        {new Date(n.created_at).toLocaleDateString("vi-VN")} →
+                      <div className="min-w-0 space-y-1">
+                        <div className="text-[11.5px] font-medium text-[var(--text-secondary)]">
+                          {typeLabel}{projectTitle ? ` · ${projectTitle}` : ""}
+                        </div>
+                        <strong className="text-sm font-semibold text-[var(--text-primary)] block truncate">
+                          {cleanText(n.title)}
+                        </strong>
+                        {n.body && (
+                          <p className="text-xs text-[var(--text-secondary)] m-0 leading-relaxed">{cleanText(n.body)}</p>
+                        )}
+                      </div>
+                      <span className="inline-flex items-center gap-1.5 text-xs text-[var(--text-secondary)] tabular-nums shrink-0">
+                        <span>{new Date(n.created_at).toLocaleDateString("vi-VN")}</span>
+                        <span aria-hidden="true">→</span>
                       </span>
                     </button>
-                  ))
-                )}
+                  );
+                })}
               </div>
-            </article>
-
-            <aside className="ros-card p-5 space-y-3">
-              <strong className="text-sm block border-b border-[var(--border-subtle)] pb-2">
-                Đề tài của bạn
-              </strong>
-              <div className="ros-hairline-list">
-                {(projects.data ?? []).length === 0 ? (
-                  <p className="text-xs text-[var(--text-secondary)] py-3 m-0">Chưa có đề tài nào.</p>
-                ) : (
-                  (projects.data ?? []).map((p) => (
-                    <button
-                      key={p.id}
-                      type="button"
-                      onClick={() => navigate(`/workspace?project=${p.id}`)}
-                      className="ros-hairline-row w-full text-left flex items-center justify-between gap-2 text-xs cursor-pointer"
-                    >
-                      <span className="font-medium truncate">{p.title}</span>
-                      <span className="font-technical text-[11px] text-[var(--action-primary)] shrink-0">Mở →</span>
-                    </button>
-                  ))
-                )}
-              </div>
-            </aside>
+            )}
           </div>
-        </section>
+        </div>
       )}
 
-      {/* 4A — PREFERENCE CENTER */}
-      {mode === "preferences" && (
-        <section className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          <div className="ros-card p-5 space-y-3">
-            <strong className="text-sm block">Kênh nhận thông báo</strong>
-            <label className="flex items-center justify-between text-xs py-1 border-b border-[var(--border-subtle)]">
-              <span>In-app Inbox (Mặc định bật)</span>
-              <input type="checkbox" className="ros-switch" checked disabled />
-            </label>
-            <label className="flex items-center justify-between text-xs py-1 border-b border-[var(--border-subtle)]">
-              <span>Bản tin qua email</span>
-              <input
-                type="checkbox"
-                className="ros-switch"
-                checked={prefs.data?.email_enabled ?? true}
-                disabled={prefs.isLoading || updatePrefsMut.isPending}
-                onChange={(e) => patchPref({ email_enabled: e.target.checked })}
-              />
-            </label>
-            <div className="flex items-center justify-between gap-2 text-xs py-1">
-              <span>PWA Push (<strong className="font-technical">{pushPermission}</strong>)</span>
-              {pushPermission === "granted" ? (
-                <input
-                  type="checkbox"
-                  className="ros-switch"
-                  checked={prefs.data?.push_enabled ?? false}
-                  disabled={prefs.isLoading || updatePrefsMut.isPending}
-                  onChange={(e) => patchPref({ push_enabled: e.target.checked })}
-                />
-              ) : pushPermission === "default" ? (
-                <button
-                  type="button"
-                  className="ros-btn-ghost !py-1 !px-2 !text-[11px]"
-                  onClick={() => {
-                    if ("Notification" in window) {
-                      Notification.requestPermission().then((res) => {
-                        if (res === "granted") patchPref({ push_enabled: true });
-                      });
-                    }
-                  }}
-                >
-                  Cấp quyền Push
-                </button>
-              ) : (
-                <span className="font-technical text-[11px] text-[var(--text-secondary)]">Chưa cấp quyền</span>
-              )}
-            </div>
-          </div>
-
-          <div className="ros-card p-5 space-y-3">
-            <strong className="text-sm block">Loại thông báo</strong>
-            <div className="flex items-center justify-between text-xs py-1 border-b border-[var(--border-subtle)]">
-              <span>Nhiệm vụ và hạn nộp</span>
-              <span className="font-technical text-[11px] text-[var(--text-secondary)]">Theo đề tài</span>
-            </div>
-            <div className="flex items-center justify-between text-xs py-1 border-b border-[var(--border-subtle)]">
-              <span>Cuộc họp và cột mốc</span>
-              <span className="font-technical text-[11px] text-[var(--text-secondary)]">Theo đề tài</span>
-            </div>
-            <div className="flex items-center justify-between text-xs py-1">
-              <span>Phản hồi và đánh giá</span>
-              <span className="font-technical text-[11px] text-[var(--text-secondary)]">Theo đề tài</span>
-            </div>
-          </div>
-
-          <div className="ros-card p-5 space-y-3">
-            <strong className="text-sm block">Timing &amp; Attention</strong>
-            <label className="flex items-center justify-between gap-2 text-xs py-1 border-b border-[var(--border-subtle)]">
-              <span>Tần suất Digest</span>
-              <select
-                value={prefs.data?.digest_frequency ?? "daily"}
-                disabled={prefs.isLoading || updatePrefsMut.isPending}
-                onChange={(e) => patchPref({ digest_frequency: e.target.value as NotificationPreferences["digest_frequency"] })}
-                className="ros-input !w-auto !py-1 !text-xs font-technical"
-              >
-                <option value="realtime">Realtime</option>
-                <option value="daily">Hàng ngày</option>
-                <option value="weekly">Hàng tuần</option>
-                <option value="off">Tắt</option>
-              </select>
-            </label>
-            <div className="flex items-center justify-between gap-2 text-xs py-1 border-b border-[var(--border-subtle)]">
-              <span>Giờ yên tĩnh</span>
-              <div className="flex items-center gap-1 font-technical">
-                <input
-                  type="time"
-                  value={(prefs.data?.quiet_hours_start ?? "22:00:00").slice(0, 5)}
-                  onChange={(e) => patchPref({ quiet_hours_start: `${e.target.value}:00` })}
-                  className="ros-input !w-auto !py-0.5 !px-1.5 !text-[11px]"
-                  aria-label="Giờ yên tĩnh bắt đầu"
-                />
-                <span>–</span>
-                <input
-                  type="time"
-                  value={(prefs.data?.quiet_hours_end ?? "07:30:00").slice(0, 5)}
-                  onChange={(e) => patchPref({ quiet_hours_end: `${e.target.value}:00` })}
-                  className="ros-input !w-auto !py-0.5 !px-1.5 !text-[11px]"
-                  aria-label="Giờ yên tĩnh kết thúc"
-                />
-              </div>
-            </div>
-            <p className="text-[11px] text-[var(--text-secondary)] m-0">
-              {updatePrefsMut.isPending
-                ? "Đang lưu cấu hình..."
-                : updatePrefsMut.isError
-                  ? "Không thể lưu cấu hình. Thử lại sau."
-                  : "Cấu hình được lưu trực tiếp vào hồ sơ thông báo của bạn."}
-            </p>
-          </div>
-        </section>
-      )}
+      {/* End of unified M05 Tabs (Settings opens via shared Global SettingsModal) */}
     </div>
   );
 }

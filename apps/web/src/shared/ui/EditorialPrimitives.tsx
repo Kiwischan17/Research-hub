@@ -1,5 +1,25 @@
-import { ReactNode, useEffect, useRef, useState } from "react";
+import { ButtonHTMLAttributes, ReactNode, useEffect, useRef, useState } from "react";
 import { MaterialIcon } from "./MaterialIcon";
+
+interface IconButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
+  label: string;
+  size?: "sm" | "md";
+  children: ReactNode;
+}
+
+export function IconButton({ label, size = "md", className = "", type = "button", children, ...rest }: IconButtonProps) {
+  return (
+    <button
+      type={type}
+      aria-label={label}
+      title={rest.title ?? label}
+      className={`ros-icon-btn ${size === "sm" ? "ros-icon-btn--sm" : ""} ${className}`.trim()}
+      {...rest}
+    >
+      {children}
+    </button>
+  );
+}
 
 interface SlideDrawerProps {
   open: boolean;
@@ -49,15 +69,9 @@ export function SlideDrawer({ open, onClose, eyebrow, title, description, childr
                 <p className="text-xs text-[var(--text-muted)] mt-1.5 mb-0 leading-relaxed">{description}</p>
               )}
             </div>
-            <button
-              type="button"
-              onClick={onClose}
-              aria-label="Đóng bảng"
-              autoFocus
-              className="p-1.5 rounded-lg text-[var(--text-muted)] hover:text-[var(--text)] hover:bg-[var(--surface-tint)] cursor-pointer transition"
-            >
+            <IconButton label="Đóng bảng" onClick={onClose} autoFocus>
               <MaterialIcon name="close" size={18} />
-            </button>
+            </IconButton>
           </div>
 
           <div>{children}</div>

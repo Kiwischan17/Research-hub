@@ -1,9 +1,11 @@
 import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { LibraryEntryItem, researchApi } from "../../shared/api/client";
 import { CenteredDialog, CopyChip, StatusPill } from "../../shared/ui/EditorialPrimitives";
 import { MaterialIcon } from "../../shared/ui/MaterialIcon";
 import { PaperCoverSvg } from "./PaperCoverSvg";
+import { useToast } from "../../shared/ui/ToastProvider";
 
 type ArchiveViewMode = "archive" | "profile" | "reader";
 type LayoutMode = "gallery" | "list" | "matrix";
@@ -46,21 +48,33 @@ function downloadText(filename: string, content: string, mime = "text/plain;char
 
 export function LibraryPage() {
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const toast = useToast();
+
+  const wsParam = searchParams.get("workspace");
+  const projParam = searchParams.get("project");
+  const scopeType: "personal" | "workspace" | "project" = wsParam ? "workspace" : projParam ? "project" : "personal";
+  const activeTargetId = scopeType === "workspace" ? wsParam : scopeType === "project" ? projParam : null;
+
+  const workspaces = useQuery({ queryKey: ["workspaces"], queryFn: () => researchApi.listWorkspaces(), retry: false });
   const projects = useQuery({ queryKey: ["projects", "all"], queryFn: () => researchApi.listProjects(), retry: false });
 
-  const [projectId, setProjectId] = useState("");
   const [viewMode, setViewMode] = useState<ArchiveViewMode>("archive");
   const [layoutMode, setLayoutMode] = useState<LayoutMode>("gallery");
   const [navFilter, setNavFilter] = useState<NavFilter>("all");
   const [selectedTag, setSelectedTag] = useState<string | null>(null);
   const [sortBy, setSortBy] = useState<SortMode>("recent");
   const [searchQuery, setSearchQuery] = useState("");
+  const [shareMenuOpen, setShareMenuOpen] = useState(false);
+  const [citationOpen, setCitationOpen] = useState(false);
 
   // Add Document Modal (Image 04)
   const [addOpen, setAddOpen] = useState(false);
   const [doiInput, setDoiInput] = useState("");
   const [manualTitle, setManualTitle] = useState("");
+  const [pinOnAdd, setPinOnAdd] = useState(false);
   const [localPdfMap, setLocalPdfMap] = useState<Record<string, { name: string; size: string; url: string }>>({});
   const [pendingPdf, setPendingPdf] = useState<{ name: string; size: string; url: string; progress: number } | null>(null);
   const [uploadError, setUploadError] = useState<string | null>(null);
@@ -68,11 +82,17 @@ export function LibraryPage() {
   // Selected entry for Profile (Images 05+07) & Reading Workspace (Image 06)
   const [selected, setSelected] = useState<LibraryEntryItem | null>(null);
   const [readingStatus, setReadingStatus] = useState<LibraryEntryItem["reading_status"]>("unread");
+  const [assignedTo, setAssignedTo] = useState<string>("");
+  const [privateNotes, setPrivateNotes] = useState("");
   const [gap, setGap] = useState("");
   const [method, setMethod] = useState("");
   const [dataset, setDataset] = useState("");
   const [findings, setFindings] = useState("");
-  const [feedback, setFeedback] = useState<string | null>(null);
+
+  // Contextual permissions & edit access request states
+  const [requestOpen, setRequestOpen] = useState(false);
+  const [requestReason, setRequestReason] = useState("");
+  const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
 
   // Split Reader Resizer & Focus Mode (Image 06)
   const [splitPct, setSplitPct] = useState(58);
@@ -87,11 +107,34 @@ export function LibraryPage() {
   const draggingRef = useRef(false);
 
   useEffect(() => {
-    if (!projectId && projects.data && projects.data.length > 0) {
-      const requested = new URLSearchParams(window.location.search).get("project");
-      setProjectId(projects.data.find((p) => p.id === requested)?.id ?? projects.data[0].id);
-    }
-  }, [projects.data, projectId]);
+    setSelected(null);
+    setViewMode("archive");
+    setShareMenuOpen(false);
+    setCitationOpen(false);
+    setRequestOpen(false);
+    setConfirmDeleteOpen(false);
+  }, [scopeType, activeTargetId]);
+
+  const entryParam = searchParams.get("entry");
+  useEffect(() => {
+    if (!entryParam) return;
+    if (selected?.id === entryParam) return;
+    let cancelled = false;
+    researchApi
+      .getLibraryEntry(entryParam)
+      .then((item) => {
+        if (!cancelled) {
+          syncForm(item);
+          setViewMode("profile");
+        }
+      })
+      .catch(() => {
+        /* ignore if unauthorized or not found */
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [entryParam]);
 
   useEffect(() => {
     const onMove = (e: MouseEvent) => {
@@ -112,15 +155,37 @@ export function LibraryPage() {
   }, []);
 
   const entries = useQuery({
-    queryKey: ["library", projectId],
-    queryFn: () => researchApi.listLibrary(projectId),
-    enabled: Boolean(projectId),
+    queryKey: ["library", scopeType, activeTargetId ?? "me"],
+    queryFn: () => {
+      if (scopeType === "workspace" && activeTargetId) return researchApi.listWorkspaceLibrary(activeTargetId);
+      if (scopeType === "project" && activeTargetId) return researchApi.listLibrary(activeTargetId);
+      return researchApi.listPersonalLibrary();
+    },
+    enabled: scopeType === "personal" || Boolean(activeTargetId),
+    retry: false,
+  });
+
+  useEffect(() => {
+    const reqEntry = searchParams.get("entry");
+    if (reqEntry && entries.isSuccess) {
+      const found = (entries.data ?? []).find((e) => e.id === reqEntry || e.paper_id === reqEntry);
+      if (found) openProfile(found);
+      else toast.warning("Không tìm thấy tài liệu được yêu cầu hoặc bạn không có quyền truy cập.");
+    }
+  }, [searchParams, entries.isSuccess, entries.data]);
+
+  const projectMembers = useQuery({
+    queryKey: ["project-members", activeTargetId],
+    queryFn: () => researchApi.listProjectMembers(activeTargetId!),
+    enabled: scopeType === "project" && Boolean(activeTargetId),
     retry: false,
   });
 
   function syncForm(item: LibraryEntryItem) {
     setSelected(item);
     setReadingStatus(item.reading_status);
+    setAssignedTo(item.assigned_to ?? "");
+    setPrivateNotes(item.private_notes ?? "");
     setGap(item.research_gap ?? "");
     setMethod(item.methodology ?? "");
     setDataset(item.dataset_used ?? "");
@@ -148,16 +213,23 @@ export function LibraryPage() {
     const size = `${(file.size / (1024 * 1024)).toFixed(1)} MB`;
     if (targetEntryId) {
       setLocalPdfMap((prev) => ({ ...prev, [targetEntryId]: { name: file.name, size, url } }));
-      setFeedback(`Đã nạp PDF "${file.name}" vào không gian đọc cục bộ.`);
+      toast.success(`Đã nạp PDF "${file.name}" vào không gian đọc cục bộ.`);
     } else {
       setPendingPdf({ name: file.name, size, url, progress: 100 });
     }
   }
 
+  const addScopedPaper = async (meta: { doi?: string; title: string; authors?: string[]; venue?: string | null; published_year?: number | null; source_url?: string }) => {
+    const body = { ...meta, is_pinned: pinOnAdd };
+    if (scopeType === "workspace" && activeTargetId) return researchApi.addPaperToWorkspaceLibrary(activeTargetId, body);
+    if (scopeType === "project" && activeTargetId) return researchApi.addPaperToLibrary(activeTargetId, body);
+    return researchApi.addPaperToPersonalLibrary(body);
+  };
+
   const lookupAndAddMut = useMutation({
     mutationFn: async (doi: string) => {
-      const meta = await researchApi.lookupDoi(projectId, doi);
-      return researchApi.addPaperToLibrary(projectId, meta);
+      const meta = await researchApi.lookupDoi(scopeType === "project" ? activeTargetId : null, doi);
+      return addScopedPaper(meta);
     },
     onSuccess: (created) => {
       if (pendingPdf) {
@@ -165,50 +237,152 @@ export function LibraryPage() {
         setPendingPdf(null);
       }
       setDoiInput("");
+      setPinOnAdd(false);
       setAddOpen(false);
       openProfile(created);
-      setFeedback("Đã tra cứu Crossref và lưu ấn phẩm vào thư viện.");
-      queryClient.invalidateQueries({ queryKey: ["library", projectId] });
+      toast.success("Đã tra cứu Crossref và lưu ấn phẩm vào thư viện.");
+      queryClient.invalidateQueries({ queryKey: ["library"] });
     },
-    onError: (err: Error) => setFeedback(err.message),
+    onError: (err: Error) => toast.error(err.message),
   });
 
   const addManualMut = useMutation({
-    mutationFn: () => researchApi.addPaperToLibrary(projectId, { title: manualTitle.trim() }),
+    mutationFn: () => addScopedPaper({ title: manualTitle.trim() }),
     onSuccess: (created) => {
       if (pendingPdf) {
         setLocalPdfMap((prev) => ({ ...prev, [created.id]: pendingPdf }));
         setPendingPdf(null);
       }
       setManualTitle("");
+      setPinOnAdd(false);
       setAddOpen(false);
       openProfile(created);
-      setFeedback("Đã thêm tài liệu vào thư viện.");
-      queryClient.invalidateQueries({ queryKey: ["library", projectId] });
+      toast.success("Đã thêm tài liệu vào thư viện.");
+      queryClient.invalidateQueries({ queryKey: ["library"] });
     },
-    onError: (err: Error) => setFeedback(err.message),
+    onError: (err: Error) => toast.error(err.message),
   });
 
   const updateMatrixMut = useMutation({
-    mutationFn: () =>
-      researchApi.updateMatrix(projectId, selected!.id, {
+    mutationFn: () => {
+      const payload = {
         reading_status: readingStatus,
+        assigned_to: assignedTo || null,
+        private_notes: privateNotes,
         research_gap: gap,
         methodology: method,
         dataset_used: dataset,
         key_findings: findings,
-      }),
+      };
+      if (scopeType === "workspace" && activeTargetId) return researchApi.updateWorkspaceMatrix(activeTargetId, selected!.id, payload);
+      if (scopeType === "project" && activeTargetId) return researchApi.updateMatrix(activeTargetId, selected!.id, payload);
+      return researchApi.updatePersonalMatrix(selected!.id, payload);
+    },
     onSuccess: (updated) => {
       syncForm(updated);
-      setFeedback("Đã lưu ghi chú và bảng tổng quan tài liệu.");
-      queryClient.invalidateQueries({ queryKey: ["library", projectId] });
+      toast.success("Đã lưu ghi chú và bảng tổng quan tài liệu.");
+      queryClient.invalidateQueries({ queryKey: ["library"] });
     },
-    onError: (err: Error) => setFeedback(err.message),
+    onError: (err: Error) => toast.error(err.message),
+  });
+
+  const copyEntryMut = useMutation({
+    mutationFn: ({ entryId, target_scope, target_id }: { entryId: string; target_scope: "personal" | "workspace" | "project"; target_id?: string | null }) =>
+      researchApi.copyLibraryEntry(entryId, { target_scope, target_id }),
+    onSuccess: (_created, vars) => {
+      setSelected((prev) =>
+        prev
+          ? {
+              ...prev,
+              linked_scopes: [
+                ...(prev.linked_scopes ?? []),
+                { scope_type: vars.target_scope, target_id: vars.target_id ?? null },
+              ],
+            }
+          : prev
+      );
+      setShareMenuOpen(false);
+      toast.success(
+        vars.target_scope === "personal"
+          ? "Đã lưu bản sao vào Thư viện cá nhân của bạn."
+          : "Đã thêm tài liệu vào thư viện đích (giữ nguyên bản gốc tại thư viện nguồn)."
+      );
+      queryClient.invalidateQueries({ queryKey: ["library"] });
+    },
+    onError: (err: Error) => toast.error(err.message),
+  });
+
+  const requestEditMut = useMutation({
+    mutationFn: () => researchApi.requestLibraryEditAccess(selected!.id, requestReason.trim() || undefined),
+    onSuccess: (req) => {
+      setRequestOpen(false);
+      setRequestReason("");
+      setSelected((prev) =>
+        prev
+          ? {
+              ...prev,
+              my_edit_request: { id: req.id, status: req.status, reason: req.reason, created_at: req.created_at },
+            }
+          : prev
+      );
+      toast.success("Đã gửi yêu cầu xin quyền chỉnh sửa đến người đăng tài liệu.");
+      queryClient.invalidateQueries({ queryKey: ["library"] });
+    },
+    onError: (err: Error) => toast.error(err.message),
+  });
+
+  const cancelRequestMut = useMutation({
+    mutationFn: (requestId: string) => researchApi.cancelLibraryEditRequest(requestId),
+    onSuccess: () => {
+      setSelected((prev) => (prev ? { ...prev, my_edit_request: null } : prev));
+      toast.info("Đã hủy yêu cầu xin quyền chỉnh sửa.");
+      queryClient.invalidateQueries({ queryKey: ["library"] });
+    },
+    onError: (err: Error) => toast.error(err.message),
+  });
+
+  const revokeAccessMut = useMutation({
+    mutationFn: (targetUserId: string) => researchApi.revokeLibraryEditPermission(selected!.id, targetUserId),
+    onSuccess: (_res, targetUserId) => {
+      setSelected((prev) =>
+        prev ? { ...prev, editors: (prev.editors ?? []).filter((e) => e.user_id !== targetUserId) } : prev
+      );
+      toast.info("Đã thu hồi quyền chỉnh sửa.");
+      queryClient.invalidateQueries({ queryKey: ["library"] });
+    },
+    onError: (err: Error) => toast.error(err.message),
+  });
+
+  const togglePinMut = useMutation({
+    mutationFn: (entry: LibraryEntryItem) => {
+      const payload = { is_pinned: !entry.is_pinned };
+      if (scopeType === "workspace" && activeTargetId) return researchApi.updateWorkspaceMatrix(activeTargetId, entry.id, payload);
+      if (scopeType === "project" && activeTargetId) return researchApi.updateMatrix(activeTargetId, entry.id, payload);
+      return researchApi.updatePersonalMatrix(entry.id, payload);
+    },
+    onSuccess: (updated) => {
+      if (selected?.id === updated.id) syncForm(updated);
+      toast.success(updated.is_pinned ? "Đã ghim vào Tài liệu trọng tâm." : "Đã bỏ ghim khỏi Tài liệu trọng tâm.");
+      queryClient.invalidateQueries({ queryKey: ["library"] });
+    },
+    onError: (err: Error) => toast.error(err.message),
+  });
+
+  const deleteEntryMut = useMutation({
+    mutationFn: () => researchApi.deleteLibraryEntry(selected!.id),
+    onSuccess: () => {
+      setConfirmDeleteOpen(false);
+      setSelected(null);
+      setViewMode("archive");
+      toast.success("Đã gỡ tài liệu khỏi thư viện này.");
+      queryClient.invalidateQueries({ queryKey: ["library"] });
+    },
+    onError: (err: Error) => toast.error(err.message),
   });
 
   function onLookup(e: FormEvent) {
     e.preventDefault();
-    if (projectId && doiInput.trim()) lookupAndAddMut.mutate(doiInput.trim());
+    if (doiInput.trim()) lookupAndAddMut.mutate(doiInput.trim());
   }
 
   const allEntries = entries.data ?? [];
@@ -246,9 +420,6 @@ export function LibraryPage() {
     if (sortBy === "year") return [...filtered].sort((a, b) => (b.published_year ?? 0) - (a.published_year ?? 0));
     return filtered;
   }, [allEntries, navFilter, selectedTag, searchQuery, sortBy]);
-
-  const statusLabel = (s: LibraryEntryItem["reading_status"]) =>
-    ({ unread: "Chưa đọc", reading: "Đang đọc", synthesized: "Đã tổng hợp" }[s]);
 
   // SCREEN 3: READING WORKSPACE (Image 06 — Split Resizable Reader + Margin Notes)
   if (viewMode === "reader" && selected) {
@@ -449,12 +620,6 @@ export function LibraryPage() {
               <StatusPill value={readingStatus} />
             </div>
 
-            {feedback && (
-              <div className="text-xs px-3 py-2 rounded border border-[var(--border-subtle)] bg-[var(--surface-panel)]">
-                {feedback}
-              </div>
-            )}
-
             <form
               onSubmit={(e) => {
                 e.preventDefault();
@@ -472,6 +637,23 @@ export function LibraryPage() {
                   <option value="reading">Đang đọc</option>
                   <option value="synthesized">Đã tổng hợp</option>
                 </select>
+              </label>
+              {scopeType === "project" && (projectMembers.data ?? []).length > 0 && (
+                <label className="pm-field">
+                  <span>Phân công đọc</span>
+                  <select value={assignedTo} onChange={(e) => setAssignedTo(e.target.value)}>
+                    <option value="">Chưa phân công</option>
+                    {(projectMembers.data ?? []).map((m) => (
+                      <option key={m.user_id} value={m.user_id}>
+                        {m.full_name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+              <label className="pm-field">
+                <span>{scopeType === "personal" ? "Ghi chú riêng tư" : "Ghi chú & thảo luận"}</span>
+                <textarea rows={2} value={privateNotes} onChange={(e) => setPrivateNotes(e.target.value)} placeholder="Nhận xét nhanh về tài liệu..." />
               </label>
 
               <label className="pm-field">
@@ -504,87 +686,43 @@ export function LibraryPage() {
     );
   }
 
-  // SCREEN 2: ACADEMIC PAPER PROFILE (Images 05 + 07)
+  // SCREEN 2: ACADEMIC PAPER PROFILE (Compact Editorial Detail)
   if (viewMode === "profile" && selected) {
     return (
       <div className="m01-profile-page">
-        <div className="m01-profile-hero">
-          <button type="button" className="m01-hero-back" onClick={() => setViewMode("archive")}>
-            ← Quay lại Thư viện
-          </button>
+        <div className="m01-profile-container">
+          <div className="m01-profile-topbar">
+            <button type="button" className="m01-profile-back" onClick={() => setViewMode("archive")}>
+              <span>← Thư viện / Chi tiết tài liệu</span>
+            </button>
+            <button
+              type="button"
+              className="m01-profile-matrix-link"
+              onClick={() => {
+                setViewMode("archive");
+                setLayoutMode("matrix");
+              }}
+            >
+              <MaterialIcon name="library" size={15} />
+              <span>Bảng tổng hợp</span>
+            </button>
+          </div>
 
-          <div className="m01-hero-grid">
-            <PaperCoverSvg entry={selected} size="lg" />
+          <header className="m01-profile-header">
+            <PaperCoverSvg entry={selected} size="sm" />
 
-            <div className="m01-hero-meta">
-              <div className="m01-hero-kicker">
+            <div className="m01-profile-head-meta">
+              <div className="m01-profile-kicker">
                 {selected.venue || "Ấn phẩm nghiên cứu"} · {selected.published_year ?? "n.d."}
               </div>
-              <h1 className="font-display m01-hero-title">{selected.title}</h1>
-              <p className="m01-hero-authors">{selected.authors.join(", ") || "Chưa cập nhật tác giả"}</p>
+              <h1 className="m01-profile-title">{selected.title}</h1>
+              <p className="m01-profile-authors">{selected.authors.join(", ") || "Chưa cập nhật tác giả"}</p>
 
-              <div className="m01-hero-actions">
-                <button type="button" className="m01-hero-cta" onClick={() => openReader(selected)}>
-                  Mở không gian đọc
-                </button>
-                <CopyChip text={buildBibtex(selected)} label="Sao chép BibTeX" />
-                {selected.doi && <CopyChip text={selected.doi} label={`DOI: ${selected.doi}`} />}
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <div className="m01-profile-body">
-          <div className="space-y-6">
-            <div>
-              <h2 className="font-display text-2xl font-semibold m-0 mb-2">Tổng hợp nội dung</h2>
-              <div className="flex flex-wrap gap-2 mb-4">
-                <span className="m01-chip">{statusLabel(selected.reading_status)}</span>
-                {selected.tags.map((t) => (
-                  <span key={t} className="m01-chip">
-                    {t}
-                  </span>
-                ))}
-              </div>
-            </div>
-
-            <div className="m01-matrix-grid">
-              <div className="m01-matrix-cell">
-                <span>Phương pháp</span>
-                <p>{selected.methodology || "Chưa ghi nhận phương pháp."}</p>
-              </div>
-              <div className="m01-matrix-cell">
-                <span>Bộ dữ liệu</span>
-                <p>{selected.dataset_used || "Chưa ghi nhận bộ dữ liệu."}</p>
-              </div>
-              <div className="m01-matrix-cell">
-                <span>Phát hiện chính</span>
-                <p>{selected.key_findings || "Chưa tổng hợp phát hiện chính."}</p>
-              </div>
-              <div className="m01-matrix-cell">
-                <span>Khoảng trống nghiên cứu</span>
-                <p>{selected.research_gap || "Chưa ghi nhận khoảng trống."}</p>
-              </div>
-            </div>
-          </div>
-
-          <aside className="m01-profile-side">
-            <h3 className="text-sm font-semibold m-0 mb-3">Cập nhật nhanh</h3>
-            {feedback && (
-              <div className="text-xs px-3 py-2 mb-3 rounded border border-[var(--border-subtle)] bg-[var(--canvas)]">
-                {feedback}
-              </div>
-            )}
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                updateMatrixMut.mutate();
-              }}
-              className="space-y-3"
-            >
-              <label className="pm-field">
-                <span>Trạng thái đọc</span>
+              <div className="m01-profile-meta-row">
                 <select
+                  aria-label="Trạng thái đọc"
+                  disabled={selected.can_edit === false}
+                  className="m01-status-select"
                   value={readingStatus}
                   onChange={(e) => setReadingStatus(e.target.value as LibraryEntryItem["reading_status"])}
                 >
@@ -592,21 +730,418 @@ export function LibraryPage() {
                   <option value="reading">Đang đọc</option>
                   <option value="synthesized">Đã tổng hợp</option>
                 </select>
-              </label>
-              <label className="pm-field">
-                <span>Phương pháp</span>
-                <input value={method} onChange={(e) => setMethod(e.target.value)} />
-              </label>
-              <label className="pm-field">
-                <span>Phát hiện chính</span>
-                <textarea rows={2} value={findings} onChange={(e) => setFindings(e.target.value)} />
-              </label>
-              <button type="submit" disabled={updateMatrixMut.isPending} className="pm-btn-primary w-full">
-                {updateMatrixMut.isPending ? "Đang lưu…" : "Lưu thay đổi"}
-              </button>
-            </form>
-          </aside>
+                {selected.tags.map((t) => (
+                  <span key={t} className="m01-chip">
+                    {t}
+                  </span>
+                ))}
+              </div>
+
+              <div className="m01-profile-actions">
+                <button type="button" className="ros-btn-primary" onClick={() => openReader(selected)}>
+                  <MaterialIcon name="library" size={16} />
+                  <span>Đọc tài liệu</span>
+                </button>
+
+                <div className="relative">
+                  <button
+                    type="button"
+                    className="ros-btn-ghost"
+                    aria-expanded={shareMenuOpen}
+                    onClick={() => {
+                      setCitationOpen(false);
+                      setShareMenuOpen((v) => !v);
+                    }}
+                  >
+                    + Thêm vào đề tài
+                  </button>
+                  {shareMenuOpen && (
+                    <div className="m04-popover left-0 !min-w-[260px] space-y-1" role="menu">
+                      <div className="px-2.5 py-1 text-[10.5px] font-semibold uppercase text-[var(--text-secondary)]">
+                        Thư viện nhóm
+                      </div>
+                      {(workspaces.data ?? []).map((ws) => {
+                        const saved = selected.linked_scopes?.some((s) => s.scope_type === "workspace" && s.target_id === ws.id);
+                        return (
+                          <button
+                            key={ws.id}
+                            type="button"
+                            disabled={saved || copyEntryMut.isPending}
+                            className="m04-popover-item"
+                            onClick={() => copyEntryMut.mutate({ entryId: selected.id, target_scope: "workspace", target_id: ws.id })}
+                          >
+                            <span className="truncate">{ws.name}</span>
+                            <span className="text-[11px] text-[var(--text-secondary)] shrink-0">
+                              {saved ? "✓ Đã lưu" : "Thêm"}
+                            </span>
+                          </button>
+                        );
+                      })}
+                      <div className="px-2.5 pt-2 pb-1 text-[10.5px] font-semibold uppercase text-[var(--text-secondary)] border-t border-[var(--border-subtle)]">
+                        Tài liệu đề tài
+                      </div>
+                      {(projects.data ?? []).map((p) => {
+                        const saved = selected.linked_scopes?.some((s) => s.scope_type === "project" && s.target_id === p.id);
+                        return (
+                          <button
+                            key={p.id}
+                            type="button"
+                            disabled={saved || copyEntryMut.isPending}
+                            className="m04-popover-item"
+                            onClick={() => copyEntryMut.mutate({ entryId: selected.id, target_scope: "project", target_id: p.id })}
+                          >
+                            <span className="truncate">{p.title}</span>
+                            <span className="text-[11px] text-[var(--text-secondary)] shrink-0">
+                              {saved ? "✓ Đã lưu" : "Thêm"}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+
+                {scopeType !== "personal" && (
+                  <button
+                    type="button"
+                    className="ros-btn-ghost"
+                    disabled={
+                      copyEntryMut.isPending ||
+                      Boolean(selected.linked_scopes?.some((s) => s.scope_type === "personal"))
+                    }
+                    onClick={() => copyEntryMut.mutate({ entryId: selected.id, target_scope: "personal", target_id: null })}
+                  >
+                    {selected.linked_scopes?.some((s) => s.scope_type === "personal")
+                      ? "✓ Đã lưu cá nhân"
+                      : "+ Lưu vào thư viện của tôi"}
+                  </button>
+                )}
+
+                <div className="relative">
+                  <button
+                    type="button"
+                    className="ros-btn-ghost"
+                    aria-expanded={citationOpen}
+                    onClick={() => {
+                      setShareMenuOpen(false);
+                      setCitationOpen((v) => !v);
+                    }}
+                  >
+                    <MaterialIcon name="copy" size={14} />
+                    <span>Trích dẫn</span>
+                  </button>
+                  {citationOpen && (
+                    <div className="m04-popover left-0 !min-w-[240px] space-y-1.5 p-2" role="menu">
+                      <div className="px-1.5 py-0.5 text-[10.5px] font-semibold uppercase text-[var(--text-secondary)]">
+                        Sao chép & Xuất trích dẫn
+                      </div>
+                      <div className="flex flex-col gap-1.5">
+                        <CopyChip text={buildBibtex(selected)} label="Sao chép BibTeX" />
+                        <CopyChip text={buildApa(selected)} label="Sao chép APA" />
+                        {selected.doi && <CopyChip text={selected.doi} label={`DOI: ${selected.doi}`} />}
+                        <button
+                          type="button"
+                          className="m04-popover-item"
+                          onClick={() => downloadText(`${selected.id}.ris`, buildRis(selected))}
+                        >
+                          <span>Tải tệp .ris</span>
+                          <MaterialIcon name="external" size={14} />
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                {selected.can_edit !== false && (
+                  <button
+                    type="button"
+                    className="ros-icon-btn m01-pin-btn"
+                    data-pinned={selected.is_pinned}
+                    aria-pressed={selected.is_pinned}
+                    aria-label={selected.is_pinned ? "Bỏ ghim khỏi tài liệu trọng tâm" : "Ghim vào tài liệu trọng tâm"}
+                    title={selected.is_pinned ? "Bỏ ghim khỏi tài liệu trọng tâm" : "Ghim vào tài liệu trọng tâm"}
+                    disabled={togglePinMut.isPending}
+                    onClick={() => togglePinMut.mutate(selected)}
+                  >
+                    <MaterialIcon name={selected.is_pinned ? "pinFilled" : "pin"} size={17} />
+                  </button>
+                )}
+              </div>
+            </div>
+          </header>
+
+          <form
+            className="m01-profile-body"
+            onSubmit={(e) => {
+              e.preventDefault();
+              updateMatrixMut.mutate();
+            }}
+          >
+            <section className="m01-profile-main" aria-label="Tổng hợp nghiên cứu">
+              <div className="m01-section-head">
+                <div>
+                  <h2 className="m01-section-title">Tổng hợp nghiên cứu</h2>
+                  <p className="m01-section-sub">
+                    {selected.can_edit !== false
+                      ? "Chỉnh sửa trực tiếp — đồng bộ với Bảng tổng hợp của phạm vi hiện tại."
+                      : "Bạn đang xem ở chế độ chỉ đọc."}
+                  </p>
+                </div>
+                {selected.can_edit !== false ? (
+                  <button type="submit" disabled={updateMatrixMut.isPending} className="ros-btn-primary">
+                    {updateMatrixMut.isPending ? "Đang lưu…" : "Lưu thay đổi"}
+                  </button>
+                ) : selected.my_edit_request?.status === "pending" ? (
+                  <div className="flex items-center gap-2">
+                    <StatusPill value="pending" label="Đang chờ cấp quyền" />
+                    <button
+                      type="button"
+                      disabled={cancelRequestMut.isPending}
+                      onClick={() => cancelRequestMut.mutate(selected.my_edit_request!.id)}
+                      className="text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] bg-transparent border-0 cursor-pointer underline-offset-2 hover:underline"
+                    >
+                      Hủy yêu cầu
+                    </button>
+                  </div>
+                ) : selected.can_request_edit ? (
+                  <button
+                    type="button"
+                    onClick={() => setRequestOpen((v) => !v)}
+                    className="ros-btn-ghost !min-h-[32px] !py-1 !px-3 !text-xs"
+                  >
+                    Xin quyền chỉnh sửa
+                  </button>
+                ) : null}
+              </div>
+
+              {requestOpen && selected.can_edit === false && !selected.my_edit_request && (
+                <div className="p-3.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-panel)] space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <strong className="text-xs font-semibold text-[var(--text-primary)]">
+                      Gửi yêu cầu xin quyền chỉnh sửa tới {selected.added_by_name || "người đăng tài liệu"}
+                    </strong>
+                    <button
+                      type="button"
+                      className="ros-icon-btn ros-icon-btn--sm"
+                      onClick={() => setRequestOpen(false)}
+                      aria-label="Đóng biểu mẫu xin quyền"
+                    >
+                      <MaterialIcon name="close" size={15} />
+                    </button>
+                  </div>
+                  <textarea
+                    rows={2}
+                    className="ros-input !text-xs"
+                    placeholder="Lý do ngắn (không bắt buộc)..."
+                    value={requestReason}
+                    onChange={(e) => setRequestReason(e.target.value)}
+                  />
+                  <div className="flex justify-end gap-2">
+                    <button type="button" className="ros-btn-ghost !min-h-[30px] !py-1 !px-3 !text-xs" onClick={() => setRequestOpen(false)}>
+                      Hủy
+                    </button>
+                    <button
+                      type="button"
+                      disabled={requestEditMut.isPending}
+                      onClick={() => requestEditMut.mutate()}
+                      className="ros-btn-primary !min-h-[30px] !py-1 !px-3 !text-xs"
+                    >
+                      {requestEditMut.isPending ? "Đang gửi…" : "Gửi yêu cầu"}
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              <div className="m01-synthesis-list">
+                <label className="m01-synthesis-field">
+                  <span>Phương pháp</span>
+                  <textarea
+                    rows={2}
+                    readOnly={selected.can_edit === false}
+                    value={method}
+                    onChange={(e) => setMethod(e.target.value)}
+                    placeholder={selected.can_edit === false ? "Chưa có nội dung" : "Bấm để bổ sung phương pháp nghiên cứu..."}
+                  />
+                </label>
+
+                <label className="m01-synthesis-field">
+                  <span>Bộ dữ liệu</span>
+                  <textarea
+                    rows={2}
+                    readOnly={selected.can_edit === false}
+                    value={dataset}
+                    onChange={(e) => setDataset(e.target.value)}
+                    placeholder={selected.can_edit === false ? "Chưa có nội dung" : "Bấm để bổ sung bộ dữ liệu sử dụng..."}
+                  />
+                </label>
+
+                <label className="m01-synthesis-field">
+                  <span>Phát hiện chính</span>
+                  <textarea
+                    rows={3}
+                    readOnly={selected.can_edit === false}
+                    value={findings}
+                    onChange={(e) => setFindings(e.target.value)}
+                    placeholder={selected.can_edit === false ? "Chưa có nội dung" : "Bấm để tổng hợp phát hiện chính..."}
+                  />
+                </label>
+
+                <label className="m01-synthesis-field">
+                  <span>Khoảng trống nghiên cứu</span>
+                  <textarea
+                    rows={2}
+                    readOnly={selected.can_edit === false}
+                    value={gap}
+                    onChange={(e) => setGap(e.target.value)}
+                    placeholder={selected.can_edit === false ? "Chưa có nội dung" : "Bấm để ghi nhận khoảng trống nghiên cứu..."}
+                  />
+                </label>
+              </div>
+            </section>
+
+            <aside className="m01-profile-side" aria-label="Thông tin và ghi chú">
+              <div className="m01-meta-block">
+                <h2 className="m01-section-title">Thông tin tài liệu</h2>
+                <dl className="m01-meta-dl">
+                  <div className="m01-meta-row">
+                    <dt>Tạp chí / Hội nghị</dt>
+                    <dd>{selected.venue || "Chưa cập nhật"}</dd>
+                  </div>
+                  <div className="m01-meta-row">
+                    <dt>Năm xuất bản</dt>
+                    <dd>{selected.published_year ?? "n.d."}</dd>
+                  </div>
+                  <div className="m01-meta-row">
+                    <dt>DOI</dt>
+                    <dd className="flex items-center justify-between gap-2">
+                      <span className="truncate font-mono text-[12px]">{selected.doi || "Chưa có DOI"}</span>
+                      {selected.doi && <CopyChip text={selected.doi} label="Sao chép" />}
+                    </dd>
+                  </div>
+                  {selected.added_by_name && (
+                    <div className="m01-meta-row">
+                      <dt>Người đăng</dt>
+                      <dd>{selected.added_by_name}</dd>
+                    </div>
+                  )}
+                  {scopeType === "project" && (projectMembers.data ?? []).length > 0 && (
+                    <div className="m01-meta-row">
+                      <dt>Phân công đọc</dt>
+                      <dd>
+                        <select
+                          aria-label="Phân công đọc"
+                          disabled={selected.can_edit === false}
+                          className="m01-side-select"
+                          value={assignedTo}
+                          onChange={(e) => setAssignedTo(e.target.value)}
+                        >
+                          <option value="">Chưa phân công</option>
+                          {(projectMembers.data ?? []).map((m) => (
+                            <option key={m.user_id} value={m.user_id}>
+                              {m.full_name}
+                            </option>
+                          ))}
+                        </select>
+                      </dd>
+                    </div>
+                  )}
+                </dl>
+              </div>
+
+              {selected.can_manage_access && (
+                <div className="m01-notes-block">
+                  <h2 className="m01-section-title">Quyền chỉnh sửa</h2>
+                  {(selected.editors ?? []).length === 0 ? (
+                    <p className="m01-notes-hint m-0">Chưa cấp quyền chỉnh sửa cho thành viên nào khác.</p>
+                  ) : (
+                    <div className="divide-y divide-[var(--border-subtle)]">
+                      {(selected.editors ?? []).map((ed) => (
+                        <div key={ed.user_id} className="flex items-center justify-between gap-2 py-2 text-xs">
+                          <span className="text-[var(--text-primary)] font-medium truncate">{ed.full_name}</span>
+                          <button
+                            type="button"
+                            disabled={revokeAccessMut.isPending}
+                            onClick={() => revokeAccessMut.mutate(ed.user_id)}
+                            className="text-[11.5px] font-medium text-[var(--review-text)] bg-transparent border-0 cursor-pointer hover:underline"
+                          >
+                            Thu hồi
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              <div className="m01-notes-block">
+                <div className="flex items-center gap-1.5 mb-2">
+                  <MaterialIcon name="info" size={15} />
+                  <h2 className="m01-section-title">
+                    {scopeType === "personal" ? "Ghi chú riêng tư" : "Ghi chú & thảo luận"}
+                  </h2>
+                </div>
+                <textarea
+                  rows={5}
+                  readOnly={selected.can_edit === false}
+                  className="m01-notes-textarea"
+                  value={privateNotes}
+                  onChange={(e) => setPrivateNotes(e.target.value)}
+                  placeholder={
+                    selected.can_edit === false
+                      ? "Chưa có ghi chú"
+                      : scopeType === "personal"
+                        ? "Ghi lại suy nghĩ riêng tư của bạn về bài báo..."
+                        : "Nhận xét và trao đổi cùng thành viên trong phạm vi này..."
+                  }
+                />
+                <p className="m01-notes-hint">
+                  {scopeType === "personal"
+                    ? "Chỉ hiển thị trong thư viện cá nhân của bạn."
+                    : "Tách biệt với phần tổng hợp chính thức ở cột bên trái."}
+                </p>
+              </div>
+
+              {selected.can_delete && (
+                <div className="pt-3 border-t border-[var(--border-subtle)]">
+                  <button
+                    type="button"
+                    onClick={() => setConfirmDeleteOpen(true)}
+                    className="text-xs font-medium text-[var(--review-text)] bg-transparent border-0 cursor-pointer p-0 hover:underline"
+                  >
+                    Xóa tài liệu khỏi thư viện này
+                  </button>
+                </div>
+              )}
+            </aside>
+          </form>
         </div>
+
+        {confirmDeleteOpen && (
+          <CenteredDialog title="Xác nhận xóa tài liệu" onClose={() => setConfirmDeleteOpen(false)}>
+            <div className="pm-modal-head">
+              <h2>Xóa tài liệu khỏi thư viện?</h2>
+              <button type="button" className="ros-icon-btn" onClick={() => setConfirmDeleteOpen(false)} aria-label="Đóng">
+                <MaterialIcon name="close" size={18} />
+              </button>
+            </div>
+            <p className="text-xs text-[var(--text-secondary)] m-0 leading-relaxed">
+              Thao tác này chỉ gỡ <strong>{selected.title}</strong> khỏi thư viện hiện tại, không ảnh hưởng đến các thư viện khác đang lưu cùng bài báo.
+            </p>
+            <div className="pm-modal-foot">
+              <button type="button" className="pm-btn-cancel" onClick={() => setConfirmDeleteOpen(false)}>
+                Hủy
+              </button>
+              <button
+                type="button"
+                disabled={deleteEntryMut.isPending}
+                onClick={() => deleteEntryMut.mutate()}
+                className="ros-btn-primary"
+              >
+                {deleteEntryMut.isPending ? "Đang xóa…" : "Xác nhận xóa"}
+              </button>
+            </div>
+          </CenteredDialog>
+        )}
       </div>
     );
   }
@@ -665,40 +1200,47 @@ export function LibraryPage() {
 
       {/* Main Archive Canvas */}
       <div className="m01-main">
-        {feedback && (
-          <div className="text-xs px-4 py-2.5 mb-4 rounded-md border border-[var(--border-subtle)] bg-[var(--surface-panel)] flex items-center justify-between">
-            <span>{feedback}</span>
-            <button type="button" onClick={() => setFeedback(null)} aria-label="Đóng thông báo">
-              <MaterialIcon name="close" size={15} />
-            </button>
-          </div>
-        )}
-
-        {/* Top Search & Action Strip (Image 02) */}
+        {/* Top Search & Action Strip (Contextual Ownership Header) */}
         <header className="m01-topbar">
           <div>
-            <h1 className="font-display m01-title">Thư viện nghiên cứu</h1>
+            {scopeType !== "personal" && (
+              <button
+                type="button"
+                onClick={() => navigate("/projects")}
+                className="text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)] bg-transparent border-0 p-0 mb-1 cursor-pointer block"
+              >
+                ← Quay lại Quản lý dự án
+              </button>
+            )}
+            <h1 className="font-display m01-title">
+              {scopeType === "personal"
+                ? "Thư viện cá nhân"
+                : scopeType === "workspace"
+                  ? `Thư viện nhóm · ${workspaces.data?.find((w) => w.id === activeTargetId)?.name ?? "Nhóm nghiên cứu"}`
+                  : `Tài liệu đề tài · ${projects.data?.find((p) => p.id === activeTargetId)?.title ?? "Đề tài"}`}
+            </h1>
           </div>
 
           <div className="m01-top-controls">
-            <div className="mp-pill-select">
-              <MaterialIcon name="folder" size={14} />
-              <select
-                aria-label="Chọn đề tài"
-                value={projectId}
-                onChange={(e) => {
-                  setProjectId(e.target.value);
-                  setSelected(null);
-                }}
-              >
-                {projects.data?.length === 0 && <option value="">Chưa có đề tài</option>}
-                {projects.data?.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.title}
-                  </option>
-                ))}
-              </select>
-            </div>
+            {scopeType === "project" && (
+              <div className="mp-pill-select">
+                <MaterialIcon name="folder" size={14} />
+                <select
+                  aria-label="Chọn đề tài"
+                  value={activeTargetId ?? ""}
+                  onChange={(e) => {
+                    setSearchParams(e.target.value ? { project: e.target.value } : {});
+                    setSelected(null);
+                  }}
+                >
+                  {projects.data?.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.title}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
 
             <label className="m01-search-box">
               <MaterialIcon name="search" size={15} />
@@ -753,10 +1295,6 @@ export function LibraryPage() {
               <MaterialIcon name="library" size={22} />
             </div>
             <h2 className="font-display">Chưa có tài liệu</h2>
-            <p>Nhập mã DOI để tự động trích xuất thông tin học thuật từ Crossref hoặc thêm tài liệu đầu tiên.</p>
-            <button type="button" className="pm-invite-btn" onClick={() => setAddOpen(true)}>
-              + Thêm tài liệu
-            </button>
           </div>
         ) : (
           <>
@@ -787,7 +1325,25 @@ export function LibraryPage() {
             ) : layoutMode === "gallery" ? (
               <section className="m01-gallery-grid" aria-label="Thư viện dạng lưới">
                 {visibleEntries.map((entry) => (
-                  <article key={entry.id} className="m01-gallery-card" onClick={() => openProfile(entry)}>
+                  <article key={entry.id} className="m01-gallery-card relative group" onClick={() => openProfile(entry)}>
+                    {entry.can_edit !== false && (
+                      <button
+                        type="button"
+                        className={`ros-icon-btn ros-icon-btn--sm m01-pin-btn absolute right-1.5 top-1.5 z-10 transition-opacity ${
+                          entry.is_pinned ? "opacity-100" : "opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
+                        }`}
+                        data-pinned={entry.is_pinned}
+                        aria-pressed={entry.is_pinned}
+                        aria-label={entry.is_pinned ? "Bỏ ghim khỏi tài liệu trọng tâm" : "Ghim vào tài liệu trọng tâm"}
+                        title={entry.is_pinned ? "Bỏ ghim" : "Ghim vào tài liệu trọng tâm"}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          togglePinMut.mutate(entry);
+                        }}
+                      >
+                        <MaterialIcon name={entry.is_pinned ? "pinFilled" : "pin"} size={15} />
+                      </button>
+                    )}
                     <PaperCoverSvg entry={entry} size="md" />
                     <div className="m01-gallery-meta">
                       <strong title={entry.title}>{entry.title}</strong>
@@ -934,9 +1490,24 @@ export function LibraryPage() {
                         <StatusPill value={entry.reading_status} />
                       </td>
                       <td className="text-right" onClick={(ev) => ev.stopPropagation()}>
-                        <button type="button" className="pm-row-arrow" onClick={() => openReader(entry)}>
-                          Đọc →
-                        </button>
+                        <div className="inline-flex items-center gap-1.5">
+                          {entry.can_edit !== false && (
+                            <button
+                              type="button"
+                              className="ros-icon-btn ros-icon-btn--sm m01-pin-btn"
+                              data-pinned={entry.is_pinned}
+                              aria-pressed={entry.is_pinned}
+                              aria-label={entry.is_pinned ? "Bỏ ghim khỏi tài liệu trọng tâm" : "Ghim vào tài liệu trọng tâm"}
+                              title={entry.is_pinned ? "Bỏ ghim" : "Ghim vào tài liệu trọng tâm"}
+                              onClick={() => togglePinMut.mutate(entry)}
+                            >
+                              <MaterialIcon name={entry.is_pinned ? "pinFilled" : "pin"} size={15} />
+                            </button>
+                          )}
+                          <button type="button" className="pm-row-arrow" onClick={() => openReader(entry)}>
+                            Đọc →
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   ))}
@@ -983,11 +1554,21 @@ export function LibraryPage() {
                     <div style={{ width: `${pendingPdf.progress}%` }} />
                   </div>
                 </div>
-                <button type="button" onClick={() => setPendingPdf(null)} aria-label="Gỡ tệp">
-                  <MaterialIcon name="close" size={14} />
+                <button type="button" className="ros-icon-btn ros-icon-btn--sm" onClick={() => setPendingPdf(null)} aria-label="Gỡ tệp" title="Gỡ tệp">
+                  <MaterialIcon name="close" size={15} />
                 </button>
               </div>
             )}
+
+            <label className="inline-flex items-center gap-2 text-xs text-[var(--text-primary)] cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={pinOnAdd}
+                onChange={(e) => setPinOnAdd(e.target.checked)}
+                className="accent-[var(--action-primary)]"
+              />
+              <span>Ghim vào tài liệu trọng tâm</span>
+            </label>
 
             <form onSubmit={onLookup} className="pm-modal-form">
               <label className="pm-field">

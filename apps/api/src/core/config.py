@@ -17,11 +17,21 @@ class Settings(BaseSettings):
     # Migration DB URL (owner role, used ONLY by Alembic)
     database_migration_url: str = ""
 
-    # Supabase Auth (JWKS verification — never store service_role key here)
+    # Supabase Auth (JWKS verification)
     supabase_url: str = ""
     supabase_jwks_url: str = ""
     supabase_jwt_audience: str = "authenticated"
     supabase_jwt_issuer: str = ""
+
+    # Supabase Storage (backend-only private bucket signed URLs; never expose to frontend)
+    supabase_service_role_key: str = ""
+    supabase_storage_bucket: str = "researchos-private"
+
+    # Google Drive OAuth (minimal drive.file scope; backend-only secrets)
+    google_client_id: str = ""
+    google_client_secret: str = ""
+    google_redirect_uri: str = "http://localhost:8000/api/v1/storage/oauth/google/callback"
+    oauth_token_encryption_key: str = ""
 
     @property
     def cors_origin_list(self) -> list[str]:

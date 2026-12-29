@@ -2,27 +2,28 @@ import { FormEvent, useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { SearchHit, researchApi } from "../shared/api/client";
-import { isSandboxEnabled, resetSandboxData, setSandboxEnabled } from "../shared/api/localSandbox";
 import { supabase } from "../shared/api/supabase";
-import { SlideDrawer } from "../shared/ui/EditorialPrimitives";
+import { SettingsModal, SettingsTab } from "../shared/ui/SettingsModal";
 import { MaterialIcon, MaterialIconName } from "../shared/ui/MaterialIcon";
+import { UserAvatar } from "../shared/ui/UserAvatar";
+import { buildEntityUrl } from "../shared/lib/deepLinks";
 
 const GLOBAL_NAV: { to: string; match: string[]; label: string; shortcut: string; icon: MaterialIconName }[] = [
-  { to: "/", match: ["/"], label: "Cá nhân", shortcut: "1", icon: "home" },
-  { to: "/projects", match: ["/projects", "/workspace", "/tasks", "/observatory"], label: "Đề tài", shortcut: "2", icon: "folder" },
-  { to: "/library", match: ["/library"], label: "Thư viện", shortcut: "3", icon: "library" },
+  { to: "/", match: ["/"], label: "Trang cá nhân", shortcut: "1", icon: "home" },
+  { to: "/projects", match: ["/projects", "/workspace", "/tasks"], label: "Nhóm & Đề tài", shortcut: "2", icon: "folder" },
+  { to: "/library", match: ["/library"], label: "Thư viện cá nhân", shortcut: "3", icon: "library" },
   { to: "/calendar", match: ["/calendar"], label: "Lịch", shortcut: "4", icon: "calendar" },
   { to: "/notifications", match: ["/notifications"], label: "Hộp thư", shortcut: "5", icon: "notifications" },
 ];
 
-const PROJECT_DOCK: { to: string; label: string; icon: MaterialIconName }[] = [
-  { to: "/projects", label: "Đề tài", icon: "folder" },
-  { to: "/workspace", label: "Tài nguyên", icon: "workspace" },
-  { to: "/tasks", label: "Công việc", icon: "tasks" },
-  { to: "/observatory", label: "Hướng dẫn", icon: "library" },
+const PROJECT_DOCK: { to: string; label: string; supervisorLabel?: string; icon: MaterialIconName; preserveProject?: boolean }[] = [
+  { to: "/projects", label: "Nhóm & Đề tài", icon: "folder", preserveProject: false },
+  { to: "/workspace", label: "Không gian & Tài nguyên", supervisorLabel: "Tổng quan & Hướng dẫn", icon: "workspace", preserveProject: true },
+  { to: "/tasks", label: "Công việc & Tiến độ", supervisorLabel: "Tiến độ & Cột mốc", icon: "tasks", preserveProject: true },
+  { to: "/library", label: "Thư viện đề tài", icon: "library", preserveProject: true },
 ];
 
-const ENTITY_ROUTE: Record<string,string> = {paper:"/library",library_entry:"/library",resource:"/workspace",issue:"/workspace",task:"/tasks",event:"/calendar"};
+const ENTITY_ROUTE_FALLBACK = "/workspace";
 
 export function AppShell() {
   const location = useLocation(), navigate = useNavigate(), queryClient = useQueryClient();
@@ -38,19 +39,19 @@ export function AppShell() {
     const saved = localStorage.getItem("ros-theme");
     return saved === "dark" ? "dark" : "soft-matte";
   });
-  const [profileOpen, setProfileOpen] = useState(false);
-  const [sandbox, setSandbox] = useState<boolean>(() => isSandboxEnabled());
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsTab, setSettingsTab] = useState<SettingsTab>("profile");
+  const openSettings = (tab: SettingsTab = "profile") => {
+    setSettingsTab(tab);
+    setSettingsOpen(true);
+  };
   const request=useRef(0), dialog=useRef<HTMLDialogElement>(null), input=useRef<HTMLInputElement>(null), trigger=useRef<HTMLButtonElement>(null);
-  const health=useQuery({queryKey:["api-health", sandbox],queryFn:researchApi.health,retry:false});
-  const me=useQuery({queryKey:["me", sandbox],queryFn:researchApi.getMe,enabled:Boolean(email) || sandbox,retry:false});
+  const health=useQuery({queryKey:["api-health"],queryFn:researchApi.health,retry:false});
+  const me=useQuery({queryKey:["me"],queryFn:researchApi.getMe,enabled:Boolean(email),retry:false});
+  const projects=useQuery({queryKey:["projects","all"],queryFn:()=>researchApi.listProjects(),enabled:Boolean(email),retry:false});
   const displayName = me.data?.full_name || email || "Tài khoản";
   const initials = displayName.split(/\s+/).filter(Boolean).slice(-2).map((w) => w[0]?.toUpperCase() ?? "").join("") || "U";
 
-  function toggleSandbox(next: boolean) {
-    setSandboxEnabled(next);
-    setSandbox(next);
-    queryClient.clear();
-  }
   useEffect(()=>{
     document.documentElement.dataset.theme = theme;
     localStorage.setItem("ros-theme", theme);
@@ -98,12 +99,32 @@ export function AppShell() {
   async function signOut(){setSignOutError(false);try{if(supabase){const {error}=await supabase.auth.signOut();if(error)throw error;}queryClient.clear();setResult(null);navigate("/login");}catch{setSignOutError(true)}}
   function go(to:string){setSearchOpen(false);setTerm("");navigate(to)}
   function submit(e:FormEvent){e.preventDefault();if(!term.trim())return;const id=++request.current;setSearching(true);setSearchError(false);setResult(null);researchApi.globalSearch(term.trim()).then(h=>{if(request.current===id)setResult(h)}).catch(()=>{if(request.current===id)setSearchError(true)}).finally(()=>{if(request.current===id)setSearching(false)})}
-  const home=location.pathname==="/", fullBleed=home||location.pathname==="/projects"||location.pathname==="/library"||location.pathname==="/workspace";
-  const inProjectHub =
-    location.pathname === "/projects" ||
+  const home=location.pathname==="/", fullBleed=home||location.pathname==="/projects"||location.pathname==="/library"||location.pathname==="/workspace"||location.pathname==="/notifications";
+  const urlProjectId = new URLSearchParams(location.search).get("project");
+  const [rememberedProjectId, setRememberedProjectId] = useState<string | null>(() => {
+    try {
+      return localStorage.getItem("ros-active-project-id");
+    } catch {
+      return null;
+    }
+  });
+  useEffect(() => {
+    if (urlProjectId) {
+      setRememberedProjectId(urlProjectId);
+      try {
+        localStorage.setItem("ros-active-project-id", urlProjectId);
+      } catch {
+        // ignore
+      }
+    }
+  }, [urlProjectId]);
+  const activeProjectId = urlProjectId || rememberedProjectId;
+  const activeProjectForDock = (projects.data ?? []).find((p) => p.id === activeProjectId) ?? null;
+  const isSupervisorDock = activeProjectForDock?.my_role === "supervisor";
+  const inProjectWorkspace =
     location.pathname === "/workspace" ||
     location.pathname === "/tasks" ||
-    location.pathname === "/observatory";
+    (location.pathname === "/library" && Boolean(urlProjectId));
   return <div className="mp-app-shell">
     <a className="ros-skip-link" href="#researchos-content">Đến nội dung chính</a>
     <aside className="ros-global-rail" aria-label="Điều hướng toàn cục">
@@ -147,18 +168,6 @@ export function AppShell() {
         <button
           type="button"
           className="ros-rail-btn"
-          data-active={sandbox}
-          onClick={() => toggleSandbox(!sandbox)}
-          data-tooltip={sandbox ? "Đang bật Lưu tạm (Preview) · Bấm để tắt" : "Bật Chế độ Lưu tạm (Local Preview)"}
-          aria-label="Chế độ lưu tạm"
-          aria-pressed={sandbox}
-        >
-          <span className="font-technical text-[10px] font-bold">{sandbox ? "TMP" : "API"}</span>
-          <span className="ros-nav-label">{sandbox ? "Dùng thử" : "Kết nối"}</span>
-        </button>
-        <button
-          type="button"
-          className="ros-rail-btn"
           onClick={() => setTheme((t) => (t === "soft-matte" ? "dark" : "soft-matte"))}
           data-tooltip={theme === "soft-matte" ? "Chế độ Dark Matte" : "Chế độ Soft Matte"}
           aria-label="Chuyển giao diện"
@@ -180,20 +189,24 @@ export function AppShell() {
           className="mp-status-dot"
           role="status"
           data-connected={health.isSuccess}
-          title={sandbox ? "Chế độ Lưu tạm (LocalStorage)" : health.isSuccess ? "API đã kết nối" : "API mất kết nối"}
+          title={health.isSuccess ? "API đã kết nối" : "API mất kết nối"}
         />
-        {email || sandbox ? (
+        {email ? (
           <button
             className="ros-rail-btn"
             type="button"
-            onClick={() => setProfileOpen(true)}
+            onClick={() => openSettings("profile")}
             data-tooltip={`${displayName} · Hồ sơ`}
             aria-label="Hồ sơ cá nhân"
             title="Hồ sơ cá nhân"
           >
-            <span className="w-7 h-7 rounded-full bg-[var(--task-fill)] text-[var(--task-text)] border border-[var(--task-line)] grid place-items-center text-[11px] font-bold">
-              {initials}
-            </span>
+            <UserAvatar
+              name={displayName}
+              avatarUrl={me.data?.avatar_url}
+              seed={me.data?.id || email || displayName}
+              size={28}
+              decorative
+            />
             <span className="ros-nav-label">Hồ sơ</span>
           </button>
         ) : (
@@ -205,46 +218,28 @@ export function AppShell() {
       </div>
     </aside>
 
-    <div className="ros-workspace-frame" data-project-dock={inProjectHub}>
-      {sandbox && (
-        <div
-          role="status"
-          className="px-4 py-1.5 text-[11.5px] font-technical flex flex-wrap items-center justify-between gap-2 bg-[#FBF09E] text-[#151525] border-b border-[var(--border-subtle)]"
-        >
-          <span>
-            <strong>Chế độ dùng thử:</strong> Dữ liệu chỉ lưu trên trình duyệt, không ghi vào hệ thống thật.
-          </span>
-          <span className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => {
-                resetSandboxData();
-                queryClient.invalidateQueries();
-              }}
-              className="underline bg-transparent border-0 cursor-pointer font-semibold text-[#151525]"
-            >
-              Đặt lại dữ liệu tạm
-            </button>
-            <button
-              type="button"
-              onClick={() => toggleSandbox(false)}
-              className="px-2 py-0.5 rounded bg-[#151525] text-[#F6FBFA] border-0 cursor-pointer"
-            >
-              Thoát Lưu tạm
-            </button>
-          </span>
-        </div>
-      )}
+    <div className="ros-workspace-frame" data-project-dock={inProjectWorkspace}>
       {signOutError&&<p className="folio-global-error" role="alert">Chưa đăng xuất được. Hãy thử lại.</p>}
-      <main id="researchos-content" tabIndex={-1} className="mp-app-main" data-home={fullBleed}><Outlet/></main>
-      {inProjectHub && (
-        <nav className="ros-context-dock" aria-label="Thanh công cụ Quản lý dự án">
-          {PROJECT_DOCK.map((d) => (
-            <Link key={d.to} to={d.to} className="ros-dock-link" data-active={location.pathname === d.to} aria-current={location.pathname === d.to ? "page" : undefined}>
-              <MaterialIcon name={d.icon} size={15} />
-              <span>{d.label}</span>
-            </Link>
-          ))}
+      <main id="researchos-content" tabIndex={-1} className="mp-app-main" data-home={fullBleed}><Outlet context={{ openSettings }} /></main>
+      {inProjectWorkspace && (
+        <nav className="ros-context-dock" aria-label="Điều hướng trong đề tài">
+          {activeProjectForDock && (
+            <span className="ros-dock-ctx" title={activeProjectForDock.title}>
+              {activeProjectForDock.title}
+            </span>
+          )}
+          {PROJECT_DOCK.map((d) => {
+            const tabSuffix = isSupervisorDock && d.to === "/tasks" ? "&tab=progress" : "";
+            const href = d.preserveProject && activeProjectId ? `${d.to}?project=${encodeURIComponent(activeProjectId)}${tabSuffix}` : d.to;
+            const label = isSupervisorDock && d.supervisorLabel ? d.supervisorLabel : d.label;
+            const active = location.pathname === d.to;
+            return (
+              <Link key={d.to} to={href} className="ros-dock-link" data-active={active} aria-current={active ? "page" : undefined}>
+                <MaterialIcon name={d.icon} size={15} />
+                <span>{label}</span>
+              </Link>
+            );
+          })}
         </nav>
       )}
     </div>
@@ -253,14 +248,14 @@ export function AppShell() {
       <form onSubmit={submit} className="folio-command-search"><MaterialIcon name="search"/><input ref={input} aria-label="Từ khóa tìm kiếm" placeholder="Tìm tài liệu, đề tài, nhiệm vụ…" value={term} onChange={e=>setTerm(e.target.value)}/><button type="button" className="ros-btn-ghost !py-1 !px-2 !text-[11px] shrink-0" onClick={()=>{const q=term.trim();setSearchOpen(false);navigate(q?`/search?q=${encodeURIComponent(q)}`:"/search");}}>Tìm nâng cao →</button><button type="button" onClick={()=>setSearchOpen(false)} aria-label="Đóng tìm kiếm"><MaterialIcon name="close"/></button></form>
       <div className={`folio-command-body ${previewHit && result?.length ? "m06-split-cmd" : ""}`} aria-live="polite">
         <div className="min-w-0">
-          {searching?<p>Đang tìm kiếm…</p>:searchError?<p role="alert">Chưa tìm được vì lỗi kết nối. Hãy thử lại.</p>:result!==null?(result.length?result.map(h=><button className="folio-command-result" data-selected={previewHit?.entity_id===h.entity_id} type="button" key={h.entity_type+h.entity_id} onMouseEnter={()=>setPreviewHit(h)} onFocus={()=>setPreviewHit(h)} onClick={()=>go(ENTITY_ROUTE[h.entity_type]??"/workspace")}><strong>{h.title}</strong><small>{h.snippet||h.entity_type}</small><MaterialIcon name="arrow" size={16}/></button>):<p>Không có kết quả phù hợp.</p>):<><p className="folio-muted">Mở nhanh</p>{GLOBAL_NAV.map(i=><button className="folio-command-result" type="button" key={i.to} onClick={()=>go(i.to)}><MaterialIcon name={i.icon}/><strong>{i.label}</strong><MaterialIcon name="arrow" size={16}/></button>)}</>}
+          {searching?<p>Đang tìm kiếm…</p>:searchError?<p role="alert">Chưa tìm được vì lỗi kết nối. Hãy thử lại.</p>:result!==null?(result.length?result.map(h=><button className="folio-command-result" data-selected={previewHit?.entity_id===h.entity_id} type="button" key={h.entity_type+h.entity_id} onMouseEnter={()=>setPreviewHit(h)} onFocus={()=>setPreviewHit(h)} onClick={()=>go(buildEntityUrl({entityType:h.entity_type,entityId:h.entity_id,projectId:h.project_id})||ENTITY_ROUTE_FALLBACK)}><strong>{h.title}</strong><small>{h.snippet||h.entity_type}</small><MaterialIcon name="arrow" size={16}/></button>):<p>Không có kết quả phù hợp.</p>):<><p className="folio-muted">Mở nhanh</p>{GLOBAL_NAV.map(i=><button className="folio-command-result" type="button" key={i.to} onClick={()=>go(i.to)}><MaterialIcon name={i.icon}/><strong>{i.label}</strong><MaterialIcon name="arrow" size={16}/></button>)}</>}
         </div>
         {previewHit && result && result.length > 0 && (
           <aside className="m06-cmd-preview" aria-label="Xem trước kết quả">
             <span className="font-technical text-[10px] uppercase text-[var(--action-primary)]">{previewHit.entity_type}</span>
             <strong className="text-sm block mt-1">{previewHit.title}</strong>
             <p className="text-xs text-[var(--text-secondary)] mt-1.5 mb-3 leading-relaxed">{previewHit.snippet || "Mở nội dung gốc nếu bạn có quyền truy cập."}</p>
-            <button type="button" className="ros-btn-primary !text-xs" onClick={() => go(ENTITY_ROUTE[previewHit.entity_type] ?? "/workspace")}>
+            <button type="button" className="ros-btn-primary !text-xs" onClick={() => go(buildEntityUrl({ entityType: previewHit.entity_type, entityId: previewHit.entity_id, projectId: previewHit.project_id }))}>
               Mở nội dung →
             </button>
           </aside>
@@ -268,37 +263,18 @@ export function AppShell() {
       </div>
     </dialog>
 
-    <SlideDrawer
-      open={profileOpen}
-      onClose={() => setProfileOpen(false)}
-      eyebrow="Hồ sơ cá nhân"
-      title="Tài khoản & Giao diện"
-      description="Thông tin tài khoản và tùy chọn hiển thị của bạn."
-    >
-      <div className="space-y-5">
-        <div className="flex items-center gap-4 p-4 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-panel)]">
-          <span className="w-12 h-12 rounded-full bg-[var(--task-fill)] text-[var(--task-text)] border border-[var(--task-line)] grid place-items-center text-base font-bold shrink-0">
-            {initials}
-          </span>
-          <div className="min-w-0">
-            <strong className="text-base block truncate">{displayName}</strong>
-            <span className="font-technical text-xs text-[var(--text-secondary)] block truncate">{email || "Chế độ Lưu tạm"}</span>
-          </div>
-        </div>
-
-        <div className="pt-3 border-t border-[var(--border-subtle)] flex flex-wrap gap-2 justify-between">
-          <button
-            type="button"
-            className="ros-btn-ghost !text-xs"
-            onClick={() => setTheme((t) => (t === "soft-matte" ? "dark" : "soft-matte"))}
-          >
-            Giao diện: {theme === "soft-matte" ? "Soft Matte" : "Dark Matte"}
-          </button>
-          <button type="button" className="ros-btn-primary !text-xs" onClick={signOut}>
-            Đăng xuất
-          </button>
-        </div>
-      </div>
-    </SlideDrawer>
+    <SettingsModal
+      open={settingsOpen}
+      initialTab={settingsTab}
+      onClose={() => setSettingsOpen(false)}
+      theme={theme}
+      onToggleTheme={() => setTheme((t) => (t === "soft-matte" ? "dark" : "soft-matte"))}
+      displayName={displayName}
+      email={email}
+      avatarUrl={me.data?.avatar_url}
+      userId={me.data?.id}
+      initials={initials}
+      onSignOut={signOut}
+    />
   </div>
 }

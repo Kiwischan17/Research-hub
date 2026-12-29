@@ -1,9 +1,12 @@
 import { FormEvent, useEffect, useMemo, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CalendarEventItem, researchApi } from "../../shared/api/client";
 import { EditorialEmptyState, StatusPill } from "../../shared/ui/EditorialPrimitives";
 import { MaterialIcon } from "../../shared/ui/MaterialIcon";
+import { ResourcePicker } from "../../shared/ui/ResourcePicker";
+import { useToast } from "../../shared/ui/ToastProvider";
+import { buildEntityUrl } from "../../shared/lib/deepLinks";
 
 type CalView = "day" | "week" | "month" | "agenda" | "timeline";
 type PollGridMode = "mine" | "group";
@@ -86,7 +89,8 @@ function CalendarEventCard({
 }
 
 const WEEKDAYS_SHORT = ["T2", "T3", "T4", "T5", "T6", "T7", "CN"];
-const HOURS = [8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19];
+const HOURS = Array.from({ length: 18 }, (_, i) => i + 6);
+const HOUR_HEIGHT = 44;
 
 function toDateKey(d: Date): string {
   const y = d.getFullYear();
@@ -124,8 +128,10 @@ function parseSlotToRange(slotLabel: string, baseDate: Date): { start: Date; end
 }
 
 export function CalendarPage() {
+  const location = useLocation();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const toast = useToast();
   const projects = useQuery({ queryKey: ["projects", "all"], queryFn: () => researchApi.listProjects(), retry: false });
 
   const [projectId, setProjectId] = useState("");
@@ -161,7 +167,6 @@ export function CalendarPage() {
   const [inlineNewPollOpen, setInlineNewPollOpen] = useState(false);
   const [dragPaint, setDragPaint] = useState<{ active: boolean; mode: "add" | "remove" }>({ active: false, mode: "add" });
   const [selectedGroupSlot, setSelectedGroupSlot] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
 
   // Create Event form
   const [evTitle, setEvTitle] = useState("");
@@ -193,6 +198,25 @@ export function CalendarPage() {
     enabled: Boolean(projectId),
     retry: false,
   });
+
+  useEffect(() => {
+    const reqEvent = new URLSearchParams(location.search).get("event");
+    if (reqEvent && events.isSuccess) {
+      const found = (events.data ?? []).find((ev) => ev.id === reqEvent);
+      if (found) {
+        setSelectedItem({
+          id: found.id,
+          kind: "meeting",
+          title: found.title,
+          startIso: found.start_at,
+          endIso: found.end_at,
+          eventRef: found,
+        });
+      } else {
+        toast.warning("Không tìm thấy cuộc họp/sự kiện được yêu cầu hoặc bạn không có quyền truy cập.");
+      }
+    }
+  }, [location.search, events.isSuccess, events.data]);
   const polls = useQuery({
     queryKey: ["polls", projectId],
     queryFn: () => researchApi.listPolls(projectId),
@@ -272,13 +296,13 @@ export function CalendarPage() {
       });
       if (pollToClose) {
         closePollMut.mutate(pollToClose);
-        setNotice("Đã chốt lịch họp trên lịch và chuyển khảo sát vào lịch sử.");
+        toast.success("Đã chốt lịch họp trên lịch và chuyển khảo sát vào lịch sử.");
       } else {
-        setNotice(wasMeeting ? "Đã tạo lịch họp mới." : "Đã tạo sự kiện mới.");
+        toast.success(wasMeeting ? "Đã tạo lịch họp mới." : "Đã tạo sự kiện mới.");
       }
       queryClient.invalidateQueries({ queryKey: ["events", projectId] });
     },
-    onError: (err: Error) => setNotice(err.message),
+    onError: (err: Error) => toast.error(err.message),
   });
 
   const closePollMut = useMutation({
@@ -286,7 +310,7 @@ export function CalendarPage() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["polls", projectId] });
     },
-    onError: (err: Error) => setNotice(err.message),
+    onError: (err: Error) => toast.error(err.message),
   });
 
   const createPollMut = useMutation({
@@ -298,20 +322,20 @@ export function CalendarPage() {
     onSuccess: () => {
       setPollTitle("");
       setInlineNewPollOpen(false);
-      setNotice("Đã mở khảo sát thời gian rảnh.");
+      toast.success("Đã mở khảo sát thời gian rảnh.");
       queryClient.invalidateQueries({ queryKey: ["polls", projectId] });
     },
-    onError: (err: Error) => setNotice(err.message),
+    onError: (err: Error) => toast.error(err.message),
   });
 
   const respondPollMut = useMutation({
     mutationFn: ({ pollId, slots }: { pollId: string; slots: string[] }) =>
       researchApi.respondPoll(projectId, pollId, slots),
     onSuccess: () => {
-      setNotice("Đã lưu thời gian rảnh của bạn.");
+      toast.success("Đã lưu thời gian rảnh của bạn.");
       queryClient.invalidateQueries({ queryKey: ["polls", projectId] });
     },
-    onError: (err: Error) => setNotice(err.message),
+    onError: (err: Error) => toast.error(err.message),
   });
 
   const saveMinutesMut = useMutation({
@@ -323,10 +347,10 @@ export function CalendarPage() {
         decisions: decisionsText.split("\n").map((s) => s.trim()).filter(Boolean),
       }),
     onSuccess: () => {
-      setNotice("Đã lưu nội dung và biên bản cuộc họp.");
+      toast.success("Đã lưu nội dung và biên bản cuộc họp.");
       queryClient.invalidateQueries({ queryKey: ["minutes", projectId, selectedEvent?.id] });
     },
-    onError: (err: Error) => setNotice(err.message),
+    onError: (err: Error) => toast.error(err.message),
   });
 
   function togglePollSlot(pollId: string, slot: string) {
@@ -353,7 +377,7 @@ export function CalendarPage() {
     setPendingConfirmPollId(pollId ?? null);
     setPollModalOpen(false);
     setCreateKind("meeting");
-    setNotice(`Đã chọn khung giờ "${slotLabel}" vào biểu mẫu tạo lịch họp.`);
+    toast.info(`Đã chọn khung giờ "${slotLabel}" vào biểu mẫu tạo lịch họp.`);
   }
 
   function shiftAnchor(dir: -1 | 1) {
@@ -697,20 +721,11 @@ export function CalendarPage() {
         </div>
       </header>
 
-      {notice && (
-        <div className="font-technical text-xs px-4 py-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--card-bg)] flex items-center justify-between">
-          <span>{notice}</span>
-          <button type="button" onClick={() => setNotice(null)} className="text-[var(--text-secondary)] bg-transparent border-0 cursor-pointer">
-            <MaterialIcon name="close" size={14} />
-          </button>
-        </div>
-      )}
-
       {/* Main 3-Zone Workspace (Sample 01 — Notion Calendar) */}
       <div className={`m04-workspace ${selectedItem || pollHistoryOpen ? "has-panel" : ""}`}>
-        {/* Left Compact Mini-Calendar & Filters */}
+        {/* Left Compact Mini-Calendar & Filters (Google Calendar flat style) */}
         <aside className="m04-left-rail" aria-label="Bộ lọc và lịch tháng nhỏ">
-          <div className="ros-card p-3 space-y-2.5">
+          <div className="px-1 py-1 space-y-2.5">
             <div className="flex items-center justify-between text-xs font-semibold">
               <span className="capitalize">{monthHeading}</span>
               <div className="flex gap-1">
@@ -752,7 +767,7 @@ export function CalendarPage() {
             </div>
           </div>
 
-          <div className="ros-card p-3.5 space-y-3">
+          <div className="px-1 pt-3 border-t border-[var(--border-subtle)] space-y-3">
             <label className="block space-y-1 text-xs font-semibold">
               <span className="text-[11px] uppercase font-technical text-[var(--text-secondary)]">Đề tài</span>
               <select
@@ -778,47 +793,50 @@ export function CalendarPage() {
               <label className="flex items-center gap-2 cursor-pointer">
                 <input
                   type="checkbox"
+                  style={{ accentColor: "#426582" }}
                   checked={kindFilter.meeting}
                   onChange={(e) => setKindFilter((f) => ({ ...f, meeting: e.target.checked }))}
                 />
-                <span className="w-2 h-2 rounded-full bg-[var(--action-primary)]" />
+                <span className="w-2 h-2 rounded-full bg-[#426582]" />
                 <span>Cuộc họp</span>
               </label>
               <label className="flex items-center gap-2 cursor-pointer">
                 <input
                   type="checkbox"
+                  style={{ accentColor: "#796124" }}
                   checked={kindFilter.deadline}
                   onChange={(e) => setKindFilter((f) => ({ ...f, deadline: e.target.checked }))}
                 />
-                <span className="w-2 h-2 rounded-full bg-[#E23D8B]" />
+                <span className="w-2 h-2 rounded-full bg-[#796124]" />
                 <span>Hạn nộp công việc</span>
               </label>
               <label className="flex items-center gap-2 cursor-pointer">
                 <input
                   type="checkbox"
+                  style={{ accentColor: "#45654B" }}
                   checked={kindFilter.milestone}
                   onChange={(e) => setKindFilter((f) => ({ ...f, milestone: e.target.checked }))}
                 />
-                <span className="w-2 h-2 rounded-full bg-[#21543D]" />
+                <span className="w-2 h-2 rounded-full bg-[#45654B]" />
                 <span>Cột mốc</span>
               </label>
             </div>
           </div>
 
-          {/* Compact widget: Tìm giờ họp chung (active polls only; closed polls live in Contextual History Panel) */}
-          <div className="ros-card p-3.5 space-y-2">
+          {/* Compact widget: Tìm giờ họp chung (flat Google Calendar style) */}
+          <div className="px-1 pt-3 border-t border-[var(--border-subtle)] space-y-2">
             <div className="flex items-center justify-between gap-2">
               <span className="text-[11px] uppercase font-technical font-semibold text-[var(--text-secondary)] tracking-wide">
                 Tìm giờ họp chung
               </span>
-              <div className="flex items-center gap-1.5">
+              <div className="flex items-center gap-1 shrink-0">
                 <button
                   type="button"
                   onClick={() => {
                     setSelectedItem(null);
                     setPollHistoryOpen((v) => !v);
                   }}
-                  className={`text-[11px] font-medium bg-transparent border-0 cursor-pointer px-1.5 py-0.5 rounded transition-colors ${
+                  className={`text-[11px] font-medium whitespace-nowrap bg-transparent border-0 cursor-pointer px-1.5 py-0.5 rounded transition-colors ${
                     pollHistoryOpen
                       ? "text-[var(--action-primary)] bg-[var(--surface-muted)]"
                       : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
@@ -835,9 +853,9 @@ export function CalendarPage() {
                     setInlineNewPollOpen(true);
                     setPollModalOpen(true);
                   }}
-                  className="w-6 h-6 rounded-md border border-[var(--border-subtle)] bg-transparent hover:border-[var(--action-primary)] hover:text-[var(--action-primary)] text-[var(--text-primary)] grid place-items-center cursor-pointer transition-colors"
+                  className="w-6 h-6 rounded-md border-0 bg-transparent hover:bg-[var(--surface-muted)] hover:text-[var(--action-primary)] text-[var(--text-secondary)] grid place-items-center cursor-pointer transition-colors"
                 >
-                  <MaterialIcon name="add" size={15} />
+                  <MaterialIcon name="add" size={16} />
                 </button>
               </div>
             </div>
@@ -899,59 +917,120 @@ export function CalendarPage() {
         <section className="m04-center-canvas ros-card overflow-hidden">
           {isLoading ? (
             <div className="p-8 text-xs text-[var(--text-secondary)]">Đang tải dữ liệu lịch...</div>
-          ) : view === "week" ? (
-            <div className="m04-cal-scroll">
-              <div className="m04-cal-grid-7">
-                <div className="m04-cal-head">Giờ</div>
-                {weekDays.map((d) => (
-                  <button
-                    key={d.key}
-                    type="button"
-                    className="m04-cal-head cursor-pointer hover:bg-[var(--surface-muted)]"
-                    data-today={d.isToday}
-                    onClick={() => openCreateAt(d.date, 9)}
-                    title="Bấm để tạo sự kiện"
-                  >
-                    <span>{d.label}</span>{" "}
-                    <span className="m04-day-badge" data-today={d.isToday}>{d.dayNum}</span>
-                  </button>
-                ))}
-
-                {HOURS.map((hour) => (
-                  <div key={hour} className="contents">
-                    <div className="m04-cal-gutter">{String(hour).padStart(2, "0")}:00</div>
-                    {weekDays.map((d) => {
-                      const cellItems = (itemsByDay.get(d.key) ?? []).filter((it) => {
-                        const h = new Date(it.startIso).getHours();
-                        if (hour === 8 && h < 8) return true;
-                        if (hour === 19 && h >= 19) return true;
-                        return h === hour;
-                      });
-                      return (
-                        <div
-                          key={`${hour}-${d.key}`}
-                          className="m04-cal-cell"
-                          onClick={(e) => {
-                            if (e.target === e.currentTarget) openCreateAt(d.date, hour);
-                          }}
+          ) : view === "week" ? (() => {
+            const hasWeekAllDay = weekDays.some((d) =>
+              (itemsByDay.get(d.key) ?? []).some((it) => it.kind === "deadline" || it.kind === "milestone")
+            );
+            const now = new Date();
+            const nowTop = ((now.getHours() - 6) + now.getMinutes() / 60) * HOUR_HEIGHT;
+            const showNowLine = now.getHours() >= 6 && now.getHours() <= 23;
+            return (
+              <div className="m04-cal-scroll">
+                <div className="m04-gcal-week">
+                  {/* Sticky Day Headers + All-day / Deadlines & Milestones Strip */}
+                  <div className="m04-gcal-sticky">
+                    <div className="m04-gcal-head-row">
+                      <div className="m04-gcal-tz">GMT+7</div>
+                      {weekDays.map((d) => (
+                        <button
+                          key={d.key}
+                          type="button"
+                          className="m04-gcal-dayhead"
+                          data-today={d.isToday}
+                          onClick={() => openCreateAt(d.date, 9)}
+                          title="Bấm để tạo sự kiện"
                         >
-                          {cellItems.map((it) => (
-                            <CalendarEventCard
-                              key={it.id}
-                              item={it}
-                              variant="standard"
-                              selected={selectedItem?.id === it.id}
-                              onSelect={setSelectedItem}
+                          <span className="m04-gcal-wd">{d.label}</span>
+                          <span className="m04-gcal-num" data-today={d.isToday}>{d.dayNum}</span>
+                        </button>
+                      ))}
+                    </div>
+
+                    {hasWeekAllDay && (
+                      <div className="m04-gcal-allday-row">
+                        <div className="m04-gcal-tz">Mốc</div>
+                        {weekDays.map((d) => {
+                          const allDayItems = (itemsByDay.get(d.key) ?? []).filter(
+                            (it) => it.kind === "deadline" || it.kind === "milestone"
+                          );
+                          return (
+                            <div key={`ad-${d.key}`} className="m04-gcal-allday-cell">
+                              {allDayItems.map((it) => (
+                                <CalendarEventCard
+                                  key={it.id}
+                                  item={it}
+                                  variant="compact"
+                                  selected={selectedItem?.id === it.id}
+                                  onSelect={setSelectedItem}
+                                />
+                              ))}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Proportional Hourly Time Grid */}
+                  <div className="m04-gcal-body" style={{ height: `${HOURS.length * HOUR_HEIGHT}px` }}>
+                    <div className="m04-gcal-gutter-col">
+                      {HOURS.map((hour) => (
+                        <div key={hour} className="m04-gcal-gutter-slot" style={{ height: `${HOUR_HEIGHT}px` }}>
+                          <span>{String(hour).padStart(2, "0")}:00</span>
+                        </div>
+                      ))}
+                    </div>
+
+                    {weekDays.map((d) => {
+                      const timedMeetings = (itemsByDay.get(d.key) ?? []).filter((it) => it.kind === "meeting");
+                      return (
+                        <div key={`col-${d.key}`} className="m04-gcal-day-col">
+                          {HOURS.map((hour) => (
+                            <div
+                              key={`${hour}-${d.key}`}
+                              className="m04-gcal-hour-slot"
+                              style={{ height: `${HOUR_HEIGHT}px` }}
+                              onClick={() => openCreateAt(d.date, hour)}
                             />
                           ))}
+
+                          {d.isToday && showNowLine && (
+                            <div className="m04-gcal-now-line" style={{ top: `${nowTop}px` }} aria-hidden="true">
+                              <span className="m04-gcal-now-dot" />
+                            </div>
+                          )}
+
+                          {timedMeetings.map((it) => {
+                            const start = new Date(it.startIso);
+                            const end = it.endIso ? new Date(it.endIso) : new Date(start.getTime() + 3600000);
+                            const startHours = start.getHours() + start.getMinutes() / 60;
+                            const endHours = Math.max(startHours + 0.75, end.getHours() + end.getMinutes() / 60);
+                            const clampedStart = Math.max(6, Math.min(23, startHours));
+                            const top = (clampedStart - 6) * HOUR_HEIGHT + 1;
+                            const height = Math.max(38, (Math.min(24, endHours) - clampedStart) * HOUR_HEIGHT - 2);
+                            return (
+                              <div
+                                key={it.id}
+                                className="m04-gcal-ev-pos"
+                                style={{ top: `${top}px`, height: `${height}px` }}
+                              >
+                                <CalendarEventCard
+                                  item={it}
+                                  variant="standard"
+                                  selected={selectedItem?.id === it.id}
+                                  onSelect={setSelectedItem}
+                                />
+                              </div>
+                            );
+                          })}
                         </div>
                       );
                     })}
                   </div>
-                ))}
+                </div>
               </div>
-            </div>
-          ) : view === "day" ? (
+            );
+          })() : view === "day" ? (
             <div className="p-5 space-y-4">
               <div className="flex items-center justify-between border-b border-[var(--border-subtle)] pb-3">
                 <strong className="text-sm">
@@ -1102,11 +1181,12 @@ export function CalendarPage() {
               </div>
               <button
                 type="button"
-                className="ros-btn-ghost !min-h-[28px] !p-1.5"
+                className="ros-icon-btn ros-icon-btn--sm"
                 onClick={() => setPollHistoryOpen(false)}
                 aria-label="Đóng lịch sử khảo sát"
+                title="Đóng"
               >
-                <MaterialIcon name="close" size={15} />
+                <MaterialIcon name="close" size={16} />
               </button>
             </div>
 
@@ -1166,11 +1246,12 @@ export function CalendarPage() {
               </div>
               <button
                 type="button"
-                className="ros-btn-ghost !min-h-[28px] !p-1.5"
+                className="ros-icon-btn ros-icon-btn--sm"
                 onClick={() => setSelectedItem(null)}
                 aria-label="Đóng bảng chi tiết"
+                title="Đóng"
               >
-                <MaterialIcon name="close" size={15} />
+                <MaterialIcon name="close" size={16} />
               </button>
             </div>
 
@@ -1214,6 +1295,10 @@ export function CalendarPage() {
                   <textarea rows={3} value={decisionsText} onChange={(e) => setDecisionsText(e.target.value)} placeholder="- Chốt phương án thí nghiệm..." className="ros-input resize-y" />
                 </label>
 
+                {selectedEvent.project_id && (
+                  <MeetingResourcesSection projectId={selectedEvent.project_id} eventId={selectedEvent.id} />
+                )}
+
                 <button type="submit" disabled={saveMinutesMut.isPending} className="ros-btn-primary w-full">
                   {saveMinutesMut.isPending ? "Đang lưu..." : "Lưu biên bản cuộc họp"}
                 </button>
@@ -1226,9 +1311,18 @@ export function CalendarPage() {
                 <button
                   type="button"
                   className="ros-btn-primary w-full"
-                  onClick={() => navigate(projectId ? `/tasks?project=${projectId}` : "/tasks")}
+                  onClick={() => {
+                    const rawId = selectedItem.id.replace(/^(task|ms)-/, "");
+                    navigate(
+                      buildEntityUrl({
+                        entityType: selectedItem.kind === "milestone" ? "milestone" : "task",
+                        entityId: rawId,
+                        projectId,
+                      })
+                    );
+                  }}
                 >
-                  Mở trong Công việc →
+                  {selectedItem.kind === "milestone" ? "Mở tiến độ & cột mốc →" : "Mở chi tiết công việc →"}
                 </button>
               </div>
             )}
@@ -1589,6 +1683,109 @@ export function CalendarPage() {
                   </>
                 )}
               </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function MeetingResourcesSection({ projectId, eventId }: { projectId: string; eventId: string }) {
+  const toast = useToast();
+  const queryClient = useQueryClient();
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [pickIds, setPickIds] = useState<string[]>([]);
+
+  const links = useQuery({
+    queryKey: ["links", projectId, "calendar_event", eventId],
+    queryFn: () => researchApi.listLinks(projectId, { sourceType: "calendar_event", sourceId: eventId }),
+    retry: false,
+  });
+
+  return (
+    <div className="space-y-2 pt-2 border-t border-[var(--border-subtle)]">
+      <div className="flex items-center justify-between gap-2">
+        <strong className="text-xs font-semibold text-[var(--text-primary)]">Tài liệu cuộc họp</strong>
+        <button
+          type="button"
+          onClick={() => {
+            setPickerOpen((v) => !v);
+            setPickIds([]);
+          }}
+          className="text-[11.5px] font-medium text-[var(--action-primary)] bg-transparent border-0 cursor-pointer p-0 hover:underline"
+        >
+          + Gắn tài nguyên
+        </button>
+      </div>
+
+      {(links.data ?? []).length === 0 ? (
+        <p className="text-[11.5px] text-[var(--text-secondary)] m-0">Chưa có tài liệu đính kèm.</p>
+      ) : (
+        <div className="space-y-1.5">
+          {(links.data ?? []).map((lnk) => (
+            <div key={lnk.id} className="flex items-center justify-between gap-2 p-2 rounded-md border border-[var(--border-subtle)] bg-[var(--surface-panel)]">
+              <span className="truncate text-xs text-[var(--text-primary)]">
+                {lnk.resource?.title ?? "Tài nguyên đính kèm"}
+              </span>
+              <button
+                type="button"
+                className="ros-icon-btn ros-icon-btn--sm"
+                aria-label="Gỡ tài liệu khỏi cuộc họp"
+                title="Gỡ liên kết"
+                onClick={async () => {
+                  try {
+                    await researchApi.deleteLink(projectId, lnk.id);
+                    queryClient.invalidateQueries({ queryKey: ["links", projectId, "calendar_event", eventId] });
+                    toast.info("Đã gỡ liên kết tài liệu khỏi cuộc họp.");
+                  } catch (e) {
+                    toast.error((e as Error).message);
+                  }
+                }}
+              >
+                <MaterialIcon name="close" size={14} />
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {pickerOpen && (
+        <div className="p-2.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-panel)] space-y-2">
+          <ResourcePicker
+            projectId={projectId}
+            selectedIds={pickIds}
+            onChange={setPickIds}
+            relationLabel="Chọn tài nguyên gắn vào cuộc họp"
+          />
+          <div className="flex justify-end gap-2">
+            <button type="button" className="ros-btn-ghost !min-h-[28px] !py-1 !px-2.5 !text-xs" onClick={() => setPickerOpen(false)}>
+              Hủy
+            </button>
+            <button
+              type="button"
+              disabled={pickIds.length === 0}
+              className="ros-btn-primary !min-h-[28px] !py-1 !px-2.5 !text-xs"
+              onClick={async () => {
+                try {
+                  for (const rid of pickIds) {
+                    await researchApi.createLink(projectId, {
+                      source_type: "calendar_event",
+                      source_id: eventId,
+                      target_id: rid,
+                      relation: "attachment",
+                    });
+                  }
+                  setPickerOpen(false);
+                  setPickIds([]);
+                  queryClient.invalidateQueries({ queryKey: ["links", projectId, "calendar_event", eventId] });
+                  toast.success("Đã gắn tài liệu vào cuộc họp.");
+                } catch (e) {
+                  toast.error((e as Error).message);
+                }
+              }}
+            >
+              Xác nhận
+            </button>
           </div>
         </div>
       )}
