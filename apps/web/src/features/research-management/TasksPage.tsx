@@ -383,7 +383,7 @@ export function TasksPage() {
             <select
               value={projectId}
               onChange={(e) => setProjectId(e.target.value)}
-              className="bg-transparent border-0 p-0 text-xs font-medium text-[var(--text-secondary)] cursor-pointer focus:outline-none"
+              className="bg-transparent border-0 p-0 text-xs font-medium text-[var(--text-secondary)] cursor-pointer rounded focus-visible:outline-2 focus-visible:outline-[var(--action-primary)] focus-visible:outline-offset-2"
               aria-label="Chọn đề tài"
             >
               {projects.data?.map((p) => (
@@ -1205,7 +1205,7 @@ export function TasksPage() {
                             aria-label={`Phân công cho ${t.title}`}
                             value={t.assignee_id ?? ""}
                             onChange={(e) => updateStatusMut.mutate({ taskId: t.id, assignee_id: e.target.value || null })}
-                            className="bg-transparent border-0 text-xs text-[var(--text-primary)] cursor-pointer py-0.5 pr-1 focus:outline-none"
+                            className="bg-transparent border-0 text-xs text-[var(--text-primary)] cursor-pointer py-0.5 pr-1 rounded focus-visible:outline-2 focus-visible:outline-[var(--action-primary)] focus-visible:outline-offset-2"
                           >
                             <option value="">Chưa giao</option>
                             {(members.data ?? [])

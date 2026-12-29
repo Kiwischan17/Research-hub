@@ -253,7 +253,7 @@ textarea {
   }
 }
 
-/* Inputs */
+/* Inputs — Soft Focus (Notion & Linear style: single hairline border, no glow/double-ring) */
 .ros-input {
   width: 100%;
   min-height: 36px;
@@ -264,13 +264,35 @@ textarea {
   color: var(--text);
   font-size: 0.8125rem;
   outline: none;
-  transition: border-color 140ms ease, box-shadow 140ms ease, background-color 140ms ease;
+  box-shadow: none;
+  transition: border-color 140ms ease, background-color 140ms ease;
 }
 
-.ros-input:focus {
-  border-color: var(--action);
-  background-color: var(--card-bg);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--action) 16%, transparent);
+.ros-input::placeholder {
+  color: var(--text-secondary);
+  opacity: 0.82;
+}
+
+.ros-input:hover:not(:disabled):not(:focus) {
+  border-color: color-mix(in srgb, var(--text-primary) 28%, var(--border-input));
+}
+
+.ros-input:focus,
+.ros-input:focus-visible {
+  outline: none;
+  border-color: var(--action-primary);
+  background-color: color-mix(in srgb, var(--action-primary) 3%, var(--card-bg));
+  box-shadow: none;
+}
+
+.ros-input[aria-invalid="true"] {
+  border-color: var(--review-text);
+}
+
+.ros-input:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+  background-color: var(--surface-muted);
 }
 
 /* Buttons */

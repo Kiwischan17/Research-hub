@@ -1823,7 +1823,7 @@ export function WorkspacePage() {
                     placeholder="Ghi chú theo phiên bản hiện tại…"
                     value={commentBody}
                     onChange={(e) => setCommentBody(e.target.value)}
-                    className="w-full rounded-md border border-[var(--border-input)] bg-[var(--canvas)] px-2.5 py-1.5 text-xs outline-none"
+                    className="ros-input !py-1.5 !px-2.5 !text-xs"
                   />
                   <button type="submit" disabled={createCommentMut.isPending} className="pm-btn-primary w-full">
                     {createCommentMut.isPending ? "Đang gửi…" : "Gửi góp ý"}
