@@ -62,9 +62,13 @@ export function LibraryPage() {
   const workspaces = useQuery({ queryKey: ["workspaces"], queryFn: () => researchApi.listWorkspaces(), retry: false });
   const projects = useQuery({ queryKey: ["projects", "all"], queryFn: () => researchApi.listProjects(), retry: false });
 
+  const navParam = searchParams.get("nav");
   const [viewMode, setViewMode] = useState<ArchiveViewMode>("archive");
   const [layoutMode, setLayoutMode] = useState<LayoutMode>("gallery");
-  const [navFilter, setNavFilter] = useState<NavFilter>("all");
+  const [navFilter, setNavFilter] = useState<NavFilter>(navParam === "pinned" ? "pinned" : "all");
+  useEffect(() => {
+    if (navParam === "pinned") setNavFilter("pinned");
+  }, [navParam]);
   const [selectedTag, setSelectedTag] = useState<string | null>(null);
   const [sortBy, setSortBy] = useState<SortMode>("recent");
   const [searchQuery, setSearchQuery] = useState("");

@@ -12,6 +12,8 @@ import {
 } from "../shared/api/localSandbox";
 import { supabase } from "../shared/api/supabase";
 import { SettingsModal, SettingsTab } from "../shared/ui/SettingsModal";
+import { PortalMenu } from "../shared/ui/EditorialPrimitives";
+import { FloatingFocusTimer } from "../features/toolkit/FloatingFocusTimer";
 import { MaterialIcon, MaterialIconName } from "../shared/ui/MaterialIcon";
 import { UserAvatar } from "../shared/ui/UserAvatar";
 import { buildEntityUrl } from "../shared/lib/deepLinks";
@@ -55,6 +57,9 @@ export function AppShell() {
   };
   const [sandbox, setSandbox] = useState<boolean>(() => isSandboxEnabled());
   const [sandboxPersonaId, setSandboxPersonaState] = useState<string>(() => getSandboxPersonaId());
+  const [toolkitAnchor, setToolkitAnchor] = useState<HTMLElement | null>(null);
+  const [toolkitOpen, setToolkitOpen] = useState(false);
+  const [timerSignal, setTimerSignal] = useState(0);
   const request=useRef(0), dialog=useRef<HTMLDialogElement>(null), input=useRef<HTMLInputElement>(null), trigger=useRef<HTMLButtonElement>(null);
   const health=useQuery({queryKey:["api-health", sandbox],queryFn:researchApi.health,retry:false});
   const me=useQuery({queryKey:["me", sandbox],queryFn:researchApi.getMe,enabled:Boolean(email) || sandbox,retry:false});
@@ -172,6 +177,83 @@ export function AppShell() {
               </Link>
             );
           })}
+          <button
+            type="button"
+            className="ros-rail-btn"
+            data-active={toolkitOpen || location.pathname.startsWith("/toolkit")}
+            aria-expanded={toolkitOpen}
+            aria-label="Công cụ cá nhân"
+            data-tooltip="Công cụ cá nhân"
+            onClick={(e) => {
+              setToolkitAnchor(e.currentTarget);
+              setToolkitOpen((o) => !o);
+            }}
+          >
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <rect x="4" y="4" width="6" height="6" rx="1.5" />
+              <rect x="14" y="4" width="6" height="6" rx="1.5" />
+              <rect x="4" y="14" width="6" height="6" rx="1.5" />
+              <rect x="14" y="14" width="6" height="6" rx="1.5" />
+            </svg>
+            <span className="ros-nav-label">Công cụ cá nhân</span>
+          </button>
+          <PortalMenu
+            open={toolkitOpen}
+            anchorEl={toolkitAnchor}
+            onClose={() => setToolkitOpen(false)}
+            align="left"
+            minWidth={210}
+          >
+            <div className="px-3 py-1.5 text-[11px] font-medium text-[var(--text-secondary)]">Công cụ cá nhân</div>
+            <button
+              type="button"
+              role="menuitem"
+              className="flex w-full items-center gap-2.5 px-3 py-2 text-[13px] text-[var(--text-primary)] bg-transparent border-0 cursor-pointer hover:bg-[var(--surface-muted)]"
+              onClick={() => {
+                setToolkitOpen(false);
+                setTimerSignal((s) => s + 1);
+              }}
+            >
+              <span aria-hidden="true">⏱</span>
+              <span>Đồng hồ tập trung</span>
+            </button>
+            <button
+              type="button"
+              role="menuitem"
+              className="flex w-full items-center gap-2.5 px-3 py-2 text-[13px] text-[var(--text-primary)] bg-transparent border-0 cursor-pointer hover:bg-[var(--surface-muted)]"
+              onClick={() => {
+                setToolkitOpen(false);
+                navigate("/toolkit/notebook");
+              }}
+            >
+              <MaterialIcon name="library" size={15} />
+              <span>Sổ tay nghiên cứu</span>
+            </button>
+            <button
+              type="button"
+              role="menuitem"
+              className="flex w-full items-center gap-2.5 px-3 py-2 text-[13px] text-[var(--text-primary)] bg-transparent border-0 cursor-pointer hover:bg-[var(--surface-muted)]"
+              onClick={() => {
+                setToolkitOpen(false);
+                navigate("/toolkit/map");
+              }}
+            >
+              <MaterialIcon name="workspace" size={15} />
+              <span>Research Map</span>
+            </button>
+            <button
+              type="button"
+              role="menuitem"
+              className="flex w-full items-center gap-2.5 px-3 py-2 text-[13px] text-[var(--text-primary)] bg-transparent border-0 cursor-pointer hover:bg-[var(--surface-muted)]"
+              onClick={() => {
+                setToolkitOpen(false);
+                navigate("/library?nav=pinned");
+              }}
+            >
+              <MaterialIcon name="pinFilled" size={15} />
+              <span>Tài liệu trọng tâm</span>
+            </button>
+          </PortalMenu>
         </nav>
       </div>
 
@@ -360,5 +442,6 @@ export function AppShell() {
       initials={initials}
       onSignOut={signOut}
     />
+    <FloatingFocusTimer userId={me.data?.id || "default"} openSignal={timerSignal} />
   </div>
 }
