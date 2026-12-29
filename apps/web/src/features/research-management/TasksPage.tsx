@@ -1394,7 +1394,6 @@ export function TasksPage() {
                   <tr key={t.id} onClick={() => setSelectedTask(t)} className="cursor-pointer">
                     <td className="font-medium max-w-[360px]">
                       <div className="flex items-center gap-2 min-w-0">
-                        <span className="lin-status-icon shrink-0" data-status={t.status} aria-hidden="true" />
                         <span className={`truncate ${t.status === "done" ? "line-through text-[var(--text-secondary)]" : ""}`}>{t.title}</span>
                       </div>
                     </td>
