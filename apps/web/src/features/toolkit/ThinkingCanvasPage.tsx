@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { toSafeImageSrc } from "../../shared/lib/safeUrl";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
 import { researchApi } from "../../shared/api/client";
@@ -879,8 +880,8 @@ export function ThinkingCanvasPage({ mode }: { mode: CanvasMode }) {
                 </div>
 
                 {/* Body */}
-                {node.kind === "image" && node.imageUrl && (
-                  <img src={node.imageUrl} alt={node.title || ""} className="w-full max-h-48 object-contain rounded-md mb-2" />
+                {node.kind === "image" && toSafeImageSrc(node.imageUrl) && (
+                  <img src={toSafeImageSrc(node.imageUrl)!} alt={node.title || ""} className="w-full max-h-48 object-contain rounded-md mb-2" />
                 )}
 
                 {node.linkedEntity && (

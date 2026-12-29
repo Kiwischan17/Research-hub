@@ -1,0 +1,74 @@
+name: Security & Quality Gate
+
+on:
+  push:
+    branches: ["main", "security/*", "review/*"]
+  pull_request:
+    branches: ["main"]
+
+permissions:
+  contents: read
+
+jobs:
+  secret-scan:
+    name: Secret Scan
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Check tracked files for secret patterns
+        run: |
+          if git grep -nE '(sbp_[A-Za-z0-9]{20,}|sb_secret_[A-Za-z0-9_-]{12,}|GOCSPX-[A-Za-z0-9_-]{12,}|AIza[0-9A-Za-z_-]{30,}|ghp_[A-Za-z0-9]{30,}|eyJhbGciOi[A-Za-z0-9_-]{20,})'; then
+            echo "ERROR: Potential secret literal found in tracked files."
+            exit 1
+          fi
+
+  frontend-security:
+    name: Frontend Audit & Build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "npm"
+          cache-dependency-path: apps/web/package-lock.json
+      - run: npm ci
+      - run: npm audit --audit-level=high
+      - run: npm run build
+      - name: Ensure no backend secrets or source maps leaked into dist
+        run: |
+          if find dist -name "*.map" | grep -q .; then
+            echo "ERROR: Source maps found in production build."
+            exit 1
+          fi
+          if grep -rnE '(SERVICE_ROLE|OAUTH_TOKEN_ENCRYPTION_KEY|GOOGLE_CLIENT_SECRET)' dist/; then
+            echo "ERROR: Backend secret identifier leaked into frontend bundle."
+            exit 1
+          fi
+
+  backend-security:
+    name: Backend SAST, Dependency Audit & Pytest
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/api
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install dependencies and security scanners
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev]" bandit pip-audit
+      - name: Dependency vulnerability check (pip-audit)
+        run: pip-audit
+      - name: Static security scan (Bandit)
+        run: bandit -r src -ll -q
+      - name: Run unit & security regression tests
+        run: pytest -q

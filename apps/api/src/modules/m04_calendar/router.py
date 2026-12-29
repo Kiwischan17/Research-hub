@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 
 from core.errors import ProblemDetailException
 from core.security import AuthenticatedUser, get_current_user, get_db_session, require_project_role
+from core.validation import validate_safe_http_url
 from modules.m04_calendar.models import AvailabilityPoll, CalendarEvent, MeetingMinute, PollResponse
 
 router = APIRouter(tags=["M04 Calendar & Scheduling"])
@@ -36,7 +37,7 @@ class EventOut(BaseModel):
 
 class PollCreate(BaseModel):
     title: str = Field(min_length=2, max_length=200)
-    candidate_slots: list[str] = Field(min_length=1)
+    candidate_slots: list[str] = Field(min_length=1, max_length=50)
 
 
 class PollOut(BaseModel):
@@ -49,7 +50,7 @@ class PollOut(BaseModel):
 
 
 class PollRespondIn(BaseModel):
-    available_slots: list[str]
+    available_slots: list[str] = Field(max_length=50)
 
 
 class PollStatusUpdate(BaseModel):
@@ -105,6 +106,7 @@ def create_project_event(
     require_project_role(db, project_id, user.user_id, allowed_roles=("lead", "member", "supervisor"))
     if body.end_at <= body.start_at:
         raise ProblemDetailException(422, "Invalid Time Range", "end_at must be after start_at.")
+    safe_meeting_url = validate_safe_http_url(body.meeting_url, field_name="meeting_url")
     ev = CalendarEvent(
         project_id=project_id,
         organizer_id=user.user_id,
@@ -113,7 +115,7 @@ def create_project_event(
         start_at=body.start_at,
         end_at=body.end_at,
         location=body.location,
-        meeting_url=body.meeting_url,
+        meeting_url=safe_meeting_url,
     )
     db.add(ev)
     db.commit()
@@ -173,10 +175,12 @@ def respond_to_poll(
     user: AuthenticatedUser = Depends(get_current_user),
     db: Session = Depends(get_db_session),
 ) -> dict:
-    require_project_role(db, project_id, user.user_id)
+    require_project_role(db, project_id, user.user_id, allowed_roles=("lead", "member", "supervisor"))
     poll = db.get(AvailabilityPoll, poll_id)
     if poll is None or poll.project_id != project_id:
         raise ProblemDetailException(404, "Not Found", "Poll not found.")
+    if poll.status != "open":
+        raise ProblemDetailException(409, "Poll Closed", "Cannot submit responses to a closed or confirmed poll.")
 
     resp = db.execute(select(PollResponse).where(PollResponse.poll_id == poll_id, PollResponse.user_id == user.user_id)).scalar_one_or_none()
     if resp is None:
@@ -214,6 +218,9 @@ def get_meeting_minutes(
     db: Session = Depends(get_db_session),
 ) -> MeetingMinuteOut | None:
     require_project_role(db, project_id, user.user_id)
+    ev = db.get(CalendarEvent, event_id)
+    if ev is None or ev.project_id != project_id:
+        raise ProblemDetailException(404, "Not Found", "Calendar event not found in this project.")
     m = db.execute(select(MeetingMinute).where(MeetingMinute.project_id == project_id, MeetingMinute.event_id == event_id)).scalar_one_or_none()
     if m is None:
         return None
@@ -229,6 +236,9 @@ def upsert_meeting_minutes(
     db: Session = Depends(get_db_session),
 ) -> MeetingMinuteOut:
     require_project_role(db, project_id, user.user_id, allowed_roles=("lead", "member", "supervisor"))
+    ev = db.get(CalendarEvent, event_id)
+    if ev is None or ev.project_id != project_id:
+        raise ProblemDetailException(404, "Not Found", "Calendar event not found in this project.")
     m = db.execute(select(MeetingMinute).where(MeetingMinute.project_id == project_id, MeetingMinute.event_id == event_id)).scalar_one_or_none()
     if m is None:
         m = MeetingMinute(event_id=event_id, project_id=project_id, created_by=user.user_id)

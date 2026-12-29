@@ -9,11 +9,14 @@ from sqlalchemy.orm import Session
 
 from core.config import get_settings
 from core.errors import ProblemDetailException
+from core.validation import sanitize_upload_filename, validate_drive_identifier, validate_safe_http_url
 from integrations.adapters import (
     DRIVE_FILE_SCOPE,
     GoogleDriveAdapter,
     SupabaseStorageAdapter,
+    create_signed_oauth_state,
     encrypt_secret,
+    verify_signed_oauth_state,
 )
 from core.security import (
     AuthenticatedUser,
@@ -298,6 +301,7 @@ def create_project_resource(
     db: Session = Depends(get_db_session),
 ) -> ResourceOut:
     require_project_role(db, project_id, user.user_id, allowed_roles=("lead", "member"))
+    safe_external_url = validate_safe_http_url(body.external_url, field_name="external_url")
     is_private_or_personal = body.share_scope in ("private", "restricted") or body.kind == "result"
     resource = Resource(
         scope_type="project",
@@ -313,7 +317,7 @@ def create_project_resource(
         mime_type=body.mime_type,
         availability_status="available",
         external_provider=body.external_provider,
-        external_url=body.external_url,
+        external_url=safe_external_url,
         external_file_id=body.external_file_id,
         share_scope=body.share_scope,
         is_pinned=body.is_pinned,
@@ -330,7 +334,7 @@ def create_project_resource(
         storage_provider=body.storage_provider,
         mime_type=body.mime_type,
         external_file_id=body.external_file_id,
-        external_url=body.external_url,
+        external_url=safe_external_url,
         parsed_preview=body.parsed_preview,
         created_by=user.user_id,
     )
@@ -375,9 +379,12 @@ def list_resource_versions(
     user: AuthenticatedUser = Depends(get_current_user),
     db: Session = Depends(get_db_session),
 ) -> list[ResourceVersionOut]:
-    role = require_project_role(db, project_id, user.user_id)
+    require_project_role(db, project_id, user.user_id)
     resource = db.get(Resource, resource_id)
-    if resource is None or resource.project_id != project_id or not can_view_resource(role, resource.share_scope):
+    if resource is None or resource.project_id != project_id or resource.archived_at is not None:
+        raise ProblemDetailException(404, "Not Found", "Resource not found or access denied.")
+    can_view, *_ = resolve_resource_access(db, resource, user.user_id)
+    if not can_view:
         raise ProblemDetailException(404, "Not Found", "Resource not found or access denied.")
 
     stmt = (
@@ -410,8 +417,11 @@ def create_resource_version(
 ) -> ResourceVersionOut:
     require_project_role(db, project_id, user.user_id, allowed_roles=("lead", "member"))
     resource = db.get(Resource, resource_id)
-    if resource is None or resource.project_id != project_id:
+    if resource is None or resource.project_id != project_id or resource.archived_at is not None:
         raise ProblemDetailException(404, "Not Found", "Resource not found.")
+    _, can_edit, *_ = resolve_resource_access(db, resource, user.user_id)
+    if not can_edit:
+        raise ProblemDetailException(403, "Forbidden", "You do not have edit permission for this resource.")
 
     ver = ResourceVersion(
         resource_id=resource_id,
@@ -501,10 +511,13 @@ def list_entity_comments(
     user: AuthenticatedUser = Depends(get_current_user),
     db: Session = Depends(get_db_session),
 ) -> list[CommentOut]:
-    role = require_project_role(db, project_id, user.user_id)
+    require_project_role(db, project_id, user.user_id)
     if entity_type == "resource":
         resource = db.get(Resource, entity_id)
-        if resource is None or resource.project_id != project_id or not can_view_resource(role, resource.share_scope):
+        if resource is None or resource.project_id != project_id or resource.archived_at is not None:
+            raise ProblemDetailException(404, "Not Found", "Resource not found or access denied.")
+        can_view, *_ = resolve_resource_access(db, resource, user.user_id)
+        if not can_view:
             raise ProblemDetailException(404, "Not Found", "Resource not found or access denied.")
 
     thread = db.execute(
@@ -544,10 +557,13 @@ def create_entity_comment(
     user: AuthenticatedUser = Depends(get_current_user),
     db: Session = Depends(get_db_session),
 ) -> CommentOut:
-    role = require_project_role(db, project_id, user.user_id, allowed_roles=("lead", "member", "supervisor"))
+    require_project_role(db, project_id, user.user_id, allowed_roles=("lead", "member", "supervisor"))
     if entity_type == "resource":
         resource = db.get(Resource, entity_id)
-        if resource is None or resource.project_id != project_id or not can_view_resource(role, resource.share_scope):
+        if resource is None or resource.project_id != project_id or resource.archived_at is not None:
+            raise ProblemDetailException(404, "Not Found", "Resource not found or access denied.")
+        can_view, *_ = resolve_resource_access(db, resource, user.user_id)
+        if not can_view:
             raise ProblemDetailException(404, "Not Found", "Resource not found or access denied.")
 
     thread = db.execute(
@@ -898,537 +914,6 @@ def create_briefing(
     )
 
 
-# --- Federated Folders, Resource Links, Promote to Shared, Delete & Central Storage Config ---
-
-
-@router.get("/projects/{project_id}/folders", response_model=list[ResourceFolderOut])
-def list_project_folders(
-    project_id: UUID,
-    user: AuthenticatedUser = Depends(get_current_user),
-    db: Session = Depends(get_db_session),
-) -> list[ResourceFolderOut]:
-    require_project_role(db, project_id, user.user_id)
-    rows = db.execute(
-        select(ResourceFolder)
-        .where(ResourceFolder.project_id == project_id)
-        .order_by(ResourceFolder.created_at.asc())
-    ).scalars().all()
-    return [
-        ResourceFolderOut(
-            id=f.id,
-            scope_type=f.scope_type,
-            project_id=f.project_id,
-            parent_id=f.parent_id,
-            name=f.name,
-            created_at=f.created_at,
-        )
-        for f in rows
-    ]
-
-
-@router.post("/projects/{project_id}/folders", response_model=ResourceFolderOut, status_code=201)
-def create_project_folder(
-    project_id: UUID,
-    body: ResourceFolderCreateIn,
-    user: AuthenticatedUser = Depends(get_current_user),
-    db: Session = Depends(get_db_session),
-) -> ResourceFolderOut:
-    require_project_role(db, project_id, user.user_id, allowed_roles=("lead", "member"))
-    folder = ResourceFolder(
-        scope_type="project",
-        project_id=project_id,
-        parent_id=body.parent_id,
-        name=body.name.strip(),
-        created_by=user.user_id,
-    )
-    db.add(folder)
-    db.commit()
-    db.refresh(folder)
-    return ResourceFolderOut(
-        id=folder.id,
-        scope_type=folder.scope_type,
-        project_id=folder.project_id,
-        parent_id=folder.parent_id,
-        name=folder.name,
-        created_at=folder.created_at,
-    )
-
-
-@router.delete("/projects/{project_id}/folders/{folder_id}", status_code=204)
-def delete_project_folder(
-    project_id: UUID,
-    folder_id: UUID,
-    user: AuthenticatedUser = Depends(get_current_user),
-    db: Session = Depends(get_db_session),
-) -> Response:
-    role = require_project_role(db, project_id, user.user_id, allowed_roles=("lead", "member"))
-    folder = db.get(ResourceFolder, folder_id)
-    if folder is None or folder.project_id != project_id:
-        raise ProblemDetailException(404, "Not Found", "Folder not found.")
-    if role != "lead" and folder.created_by != user.user_id:
-        raise ProblemDetailException(403, "Forbidden", "Only the folder creator or project lead can delete this folder.")
-    # Detach resources from folder (never delete underlying resources)
-    for res in db.execute(select(Resource).where(Resource.folder_id == folder.id)).scalars().all():
-        res.folder_id = folder.parent_id
-    db.delete(folder)
-    db.commit()
-    return Response(status_code=204)
-
-
-@router.get("/projects/{project_id}/links", response_model=list[ResourceLinkOut])
-def list_project_resource_links(
-    project_id: UUID,
-    source_type: str | None = None,
-    source_id: UUID | None = None,
-    user: AuthenticatedUser = Depends(get_current_user),
-    db: Session = Depends(get_db_session),
-) -> list[ResourceLinkOut]:
-    require_project_role(db, project_id, user.user_id)
-    stmt = select(ResourceLink).where(ResourceLink.project_id == project_id)
-    if source_type is not None:
-        stmt = stmt.where(ResourceLink.source_type == source_type)
-    if source_id is not None:
-        stmt = stmt.where(ResourceLink.source_id == source_id)
-    links = db.execute(stmt.order_by(ResourceLink.created_at.asc())).scalars().all()
-    out: list[ResourceLinkOut] = []
-    for lnk in links:
-        res = db.get(Resource, lnk.target_id) if lnk.target_type == "resource" else None
-        if res is not None:
-            can_view, *_ = resolve_resource_access(db, res, user.user_id)
-            if not can_view:
-                continue
-        out.append(
-            ResourceLinkOut(
-                id=lnk.id,
-                project_id=lnk.project_id,
-                source_type=lnk.source_type,
-                source_id=lnk.source_id,
-                target_type=lnk.target_type,
-                target_id=lnk.target_id,
-                relation=lnk.relation,
-                resource=_to_resource_out(db, res, user.user_id) if res else None,
-                created_at=lnk.created_at,
-            )
-        )
-    return out
-
-
-@router.post("/projects/{project_id}/links", response_model=ResourceLinkOut, status_code=201)
-def create_project_resource_link(
-    project_id: UUID,
-    body: ResourceLinkCreateIn,
-    user: AuthenticatedUser = Depends(get_current_user),
-    db: Session = Depends(get_db_session),
-) -> ResourceLinkOut:
-    require_project_role(db, project_id, user.user_id, allowed_roles=("lead", "member"))
-    res = db.get(Resource, body.target_id)
-    if res is None or res.archived_at is not None:
-        raise ProblemDetailException(404, "Not Found", "Target resource not found.")
-    can_view, *_ = resolve_resource_access(db, res, user.user_id)
-    if not can_view:
-        raise ProblemDetailException(403, "Forbidden", "You do not have access to link this resource.")
-
-    existing = db.execute(
-        select(ResourceLink).where(
-            ResourceLink.source_type == body.source_type,
-            ResourceLink.source_id == body.source_id,
-            ResourceLink.target_type == "resource",
-            ResourceLink.target_id == body.target_id,
-            ResourceLink.relation == body.relation,
-        )
-    ).scalar_one_or_none()
-    if existing is not None:
-        return ResourceLinkOut(
-            id=existing.id,
-            project_id=existing.project_id,
-            source_type=existing.source_type,
-            source_id=existing.source_id,
-            target_type=existing.target_type,
-            target_id=existing.target_id,
-            relation=existing.relation,
-            resource=_to_resource_out(db, res, user.user_id),
-            created_at=existing.created_at,
-        )
-
-    link = ResourceLink(
-        project_id=project_id,
-        source_type=body.source_type,
-        source_id=body.source_id,
-        target_type="resource",
-        target_id=body.target_id,
-        relation=body.relation,
-        created_by=user.user_id,
-    )
-    db.add(link)
-    db.commit()
-    db.refresh(link)
-    return ResourceLinkOut(
-        id=link.id,
-        project_id=link.project_id,
-        source_type=link.source_type,
-        source_id=link.source_id,
-        target_type=link.target_type,
-        target_id=link.target_id,
-        relation=link.relation,
-        resource=_to_resource_out(db, res, user.user_id),
-        created_at=link.created_at,
-    )
-
-
-@router.delete("/projects/{project_id}/links/{link_id}", status_code=204)
-def delete_project_resource_link(
-    project_id: UUID,
-    link_id: UUID,
-    user: AuthenticatedUser = Depends(get_current_user),
-    db: Session = Depends(get_db_session),
-) -> Response:
-    require_project_role(db, project_id, user.user_id, allowed_roles=("lead", "member"))
-    link = db.get(ResourceLink, link_id)
-    if link is None or link.project_id != project_id:
-        raise ProblemDetailException(404, "Not Found", "Resource link not found.")
-    # Unlinking NEVER deletes the source resource
-    db.delete(link)
-    db.commit()
-    return Response(status_code=204)
-
-
-@router.post("/resources/{resource_id}/promote-shared", response_model=ResourceOut, status_code=201)
-def promote_resource_to_shared(
-    resource_id: UUID,
-    user: AuthenticatedUser = Depends(get_current_user),
-    db: Session = Depends(get_db_session),
-) -> ResourceOut:
-    """Create an official shared copy in project shared scope without deleting the source."""
-    source = db.get(Resource, resource_id)
-    if source is None or source.archived_at is not None:
-        raise ProblemDetailException(404, "Not Found", "Resource not found.")
-    can_view, *_ = resolve_resource_access(db, source, user.user_id)
-    if not can_view or source.project_id is None:
-        raise ProblemDetailException(403, "Forbidden", "You do not have permission to promote this resource.")
-    require_project_role(db, source.project_id, user.user_id, allowed_roles=("lead", "member"))
-
-    storage_status = get_or_build_storage_status(
-        db, scope_type="project", workspace_id=source.workspace_id, project_id=source.project_id
-    )
-    shared = Resource(
-        scope_type="project",
-        owner_user_id=user.user_id,
-        project_id=source.project_id,
-        kind="resource",
-        resource_type=source.resource_type,
-        title=source.title,
-        description=source.description,
-        storage_provider=storage_status["provider"] if storage_status["connection_status"] == "connected" else source.storage_provider,
-        mime_type=source.mime_type,
-        availability_status="available",
-        external_provider=source.external_provider,
-        external_url=source.external_url,
-        external_file_id=source.external_file_id,
-        share_scope="project",
-        is_pinned=True,
-        created_by=user.user_id,
-    )
-    db.add(shared)
-    db.flush()
-    v1 = ResourceVersion(
-        resource_id=shared.id,
-        version_label="v1.0 (Chính thức)",
-        submission_state="approved",
-        is_pinned_version=True,
-        storage_provider=shared.storage_provider,
-        external_file_id=shared.external_file_id,
-        external_url=shared.external_url,
-        created_by=user.user_id,
-    )
-    db.add(v1)
-    db.flush()
-    shared.current_version_id = v1.id
-    db.add(
-        AuditLog(
-            actor_id=user.user_id,
-            project_id=source.project_id,
-            action="resource.promoted_to_shared",
-            target_type="resource",
-            target_id=shared.id,
-            metadata_json={"source_resource_id": str(source.id)},
-        )
-    )
-    db.commit()
-    db.refresh(shared)
-    return _to_resource_out(db, shared, user.user_id)
-
-
-@router.delete("/resources/{resource_id}", status_code=204)
-def delete_resource(
-    resource_id: UUID,
-    force: bool = False,
-    user: AuthenticatedUser = Depends(get_current_user),
-    db: Session = Depends(get_db_session),
-) -> Response:
-    resource = db.get(Resource, resource_id)
-    if resource is None or resource.archived_at is not None:
-        raise ProblemDetailException(404, "Not Found", "Resource not found.")
-    _, _, can_delete, _, _ = resolve_resource_access(db, resource, user.user_id)
-    if not can_delete:
-        raise ProblemDetailException(403, "Forbidden", "You do not have permission to delete this resource.")
-    links_n = active_link_count(db, resource.id)
-    if links_n > 0 and not force:
-        raise ProblemDetailException(
-            409,
-            "Resource Has Active Links",
-            f"Tài nguyên này đang được liên kết tại {links_n} nơi. Xác nhận xóa nếu muốn gỡ tất cả liên kết.",
-        )
-    resource.archived_at = datetime.now(timezone.utc)
-    db.execute(delete(ResourceLink).where(ResourceLink.target_type == "resource", ResourceLink.target_id == resource.id))
-    db.commit()
-    return Response(status_code=204)
-
-
-@router.get("/workspaces/{workspace_id}/storage-config", response_model=StorageConfigOut)
-def get_workspace_storage_config(
-    workspace_id: UUID,
-    user: AuthenticatedUser = Depends(get_current_user),
-    db: Session = Depends(get_db_session),
-) -> StorageConfigOut:
-    require_workspace_role(db, workspace_id, user.user_id)
-    return StorageConfigOut(**get_or_build_storage_status(db, scope_type="workspace", workspace_id=workspace_id, project_id=None))
-
-
-@router.put("/workspaces/{workspace_id}/storage-config", response_model=StorageConfigOut)
-def update_workspace_storage_config(
-    workspace_id: UUID,
-    body: StorageConfigUpdateIn,
-    user: AuthenticatedUser = Depends(get_current_user),
-    db: Session = Depends(get_db_session),
-) -> StorageConfigOut:
-    require_workspace_role(db, workspace_id, user.user_id, allowed_roles=("owner", "admin"))
-    settings = get_settings()
-    oauth_ready = bool(getattr(settings, "google_client_id", ""))
-    if body.provider == "gdrive" and not oauth_ready:
-        raise ProblemDetailException(
-            501,
-            "Google Drive OAuth Not Configured",
-            "Chưa cấu hình Google OAuth Client ID trên máy chủ. Không thể giả lập kết nối Google Drive.",
-        )
-
-    cfg = db.execute(
-        select(StorageConfig).where(StorageConfig.scope_type == "workspace", StorageConfig.workspace_id == workspace_id)
-    ).scalar_one_or_none()
-    if cfg is None:
-        cfg = StorageConfig(scope_type="workspace", workspace_id=workspace_id, inherit_workspace=False)
-        db.add(cfg)
-    cfg.provider = body.provider
-    cfg.drive_kind = body.drive_kind
-    cfg.drive_id = body.drive_id
-    cfg.drive_name = body.drive_name
-    cfg.root_folder_id = body.root_folder_id
-    cfg.root_folder_name = body.root_folder_name
-    cfg.connected_by_user_id = user.user_id
-    cfg.connection_status = "connected" if body.provider == "gdrive" else "not_configured"
-    db.commit()
-    return StorageConfigOut(**get_or_build_storage_status(db, scope_type="workspace", workspace_id=workspace_id, project_id=None))
-
-
-@router.get("/projects/{project_id}/storage-config", response_model=StorageConfigOut)
-def get_project_storage_config(
-    project_id: UUID,
-    user: AuthenticatedUser = Depends(get_current_user),
-    db: Session = Depends(get_db_session),
-) -> StorageConfigOut:
-    require_project_role(db, project_id, user.user_id)
-    proj = db.get(Project, project_id)
-    return StorageConfigOut(
-        **get_or_build_storage_status(
-            db, scope_type="project", workspace_id=proj.workspace_id if proj else None, project_id=project_id
-        )
-    )
-
-
-@router.put("/projects/{project_id}/storage-config", response_model=StorageConfigOut)
-def update_project_storage_config(
-    project_id: UUID,
-    body: StorageConfigUpdateIn,
-    user: AuthenticatedUser = Depends(get_current_user),
-    db: Session = Depends(get_db_session),
-) -> StorageConfigOut:
-    require_project_role(db, project_id, user.user_id, allowed_roles=("lead",))
-    settings = get_settings()
-    oauth_ready = bool(getattr(settings, "google_client_id", ""))
-    if not body.inherit_workspace and body.provider == "gdrive" and not oauth_ready:
-        raise ProblemDetailException(
-            501,
-            "Google Drive OAuth Not Configured",
-            "Chưa cấu hình Google OAuth Client ID trên máy chủ. Không thể giả lập kết nối Google Drive.",
-        )
-
-    proj = db.get(Project, project_id)
-    cfg = db.execute(
-        select(StorageConfig).where(StorageConfig.scope_type == "project", StorageConfig.project_id == project_id)
-    ).scalar_one_or_none()
-    if cfg is None:
-        cfg = StorageConfig(
-            scope_type="project",
-            workspace_id=proj.workspace_id if proj else None,
-            project_id=project_id,
-        )
-        db.add(cfg)
-    cfg.inherit_workspace = body.inherit_workspace
-    cfg.provider = body.provider
-    cfg.drive_kind = body.drive_kind
-    cfg.drive_id = body.drive_id
-    cfg.drive_name = body.drive_name
-    cfg.root_folder_id = body.root_folder_id
-    cfg.root_folder_name = body.root_folder_name
-    cfg.connected_by_user_id = user.user_id
-    cfg.connection_status = "connected" if (not body.inherit_workspace and body.provider == "gdrive") else "not_configured"
-    db.commit()
-    return StorageConfigOut(
-        **get_or_build_storage_status(
-            db, scope_type="project", workspace_id=proj.workspace_id if proj else None, project_id=project_id
-        )
-    )
-
-
-class SignedUploadRequestIn(BaseModel):
-    filename: str = Field(min_length=1, max_length=255)
-    mime_type: str | None = None
-
-
-@router.get("/storage/oauth/google/status")
-def get_google_oauth_status(
-    user: AuthenticatedUser = Depends(get_current_user),
-    db: Session = Depends(get_db_session),
-) -> dict:
-    drive_adapter = GoogleDriveAdapter()
-    supa_adapter = SupabaseStorageAdapter()
-    conns = db.execute(
-        select(OAuthConnection).where(OAuthConnection.user_id == user.user_id, OAuthConnection.provider == "google_drive")
-    ).scalars().all()
-    primary = conns[0] if conns else None
-    return {
-        "oauth_configured": drive_adapter.is_configured,
-        "supabase_storage_configured": supa_adapter.is_configured,
-        "status": primary.status if primary else ("ready" if drive_adapter.is_configured else "not_configured"),
-        "account_email": primary.account_email if primary else None,
-        "scopes": primary.scopes if primary else [],
-        "connections": [
-            {
-                "id": str(c.id),
-                "account_email": c.account_email,
-                "status": c.status,
-                "scopes": c.scopes,
-                "purpose": (c.encrypted_meta or {}).get("purpose", "personal"),
-            }
-            for c in conns
-        ],
-    }
-
-
-@router.get("/storage/oauth/google/authorize")
-def authorize_google_drive(
-    purpose: Literal["personal", "central"] = "personal",
-    user: AuthenticatedUser = Depends(get_current_user),
-) -> dict:
-    drive_adapter = GoogleDriveAdapter()
-    state_token = f"{user.user_id}:{purpose}"
-    return {"auth_url": drive_adapter.build_auth_url(state=state_token), "scope": DRIVE_FILE_SCOPE}
-
-
-@router.get("/storage/oauth/google/callback")
-async def callback_google_drive(
-    code: str,
-    state: str,
-    db: Session = Depends(get_db_session),
-) -> dict:
-    drive_adapter = GoogleDriveAdapter()
-    parts = state.split(":", 1)
-    try:
-        user_id = UUID(parts[0])
-    except ValueError as exc:
-        raise ProblemDetailException(400, "Invalid OAuth State", "Malformed state parameter.") from exc
-    purpose = parts[1] if len(parts) > 1 and parts[1] in ("personal", "central") else "personal"
-
-    tokens = await drive_adapter.exchange_code(code)
-    access_token = tokens.get("access_token", "")
-    refresh_token = tokens.get("refresh_token", "")
-    about = await drive_adapter.get_about_quota(access_token)
-    email = about.get("user", {}).get("emailAddress")
-
-    conn = db.execute(
-        select(OAuthConnection).where(
-            OAuthConnection.user_id == user_id,
-            OAuthConnection.provider == "google_drive",
-        )
-    ).scalar_one_or_none()
-    if conn is None:
-        conn = OAuthConnection(user_id=user_id, provider="google_drive")
-        db.add(conn)
-    conn.account_email = email
-    conn.scopes = [DRIVE_FILE_SCOPE]
-    conn.status = "connected"
-    conn.encrypted_meta = {
-        "purpose": purpose,
-        "access_token_enc": encrypt_secret(access_token) if access_token else "",
-        "refresh_token_enc": encrypt_secret(refresh_token) if refresh_token else "",
-        "quota": about.get("storageQuota", {}),
-    }
-    db.commit()
-    return {"status": "connected", "account_email": email, "purpose": purpose, "scopes": conn.scopes}
-
-
-@router.delete("/storage/oauth/google/connections/{connection_id}", status_code=204)
-def disconnect_google_drive(
-    connection_id: UUID,
-    user: AuthenticatedUser = Depends(get_current_user),
-    db: Session = Depends(get_db_session),
-) -> Response:
-    conn = db.get(OAuthConnection, connection_id)
-    if conn is None or conn.user_id != user.user_id:
-        raise ProblemDetailException(404, "Not Found", "OAuth connection not found.")
-    db.delete(conn)
-    db.commit()
-    return Response(status_code=204)
-
-
-@router.post("/projects/{project_id}/resources/upload-url")
-def create_resource_upload_url(
-    project_id: UUID,
-    body: SignedUploadRequestIn,
-    user: AuthenticatedUser = Depends(get_current_user),
-    db: Session = Depends(get_db_session),
-) -> dict:
-    require_project_role(db, project_id, user.user_id, allowed_roles=("lead", "member"))
-    supa = SupabaseStorageAdapter()
-    safe_name = body.filename.replace("/", "_").replace("\\", "_")
-    storage_path = f"projects/{project_id}/{user.user_id}/{safe_name}"
-    signed_url = supa.create_signed_upload_url(storage_path, expires_in_seconds=300)
-    return {"upload_url": signed_url, "storage_path": storage_path, "bucket": supa.bucket}
-
-
-@router.get("/resources/{resource_id}/download-url")
-def get_resource_download_url(
-    resource_id: UUID,
-    user: AuthenticatedUser = Depends(get_current_user),
-    db: Session = Depends(get_db_session),
-) -> dict:
-    resource = db.get(Resource, resource_id)
-    if resource is None or resource.archived_at is not None:
-        raise ProblemDetailException(404, "Not Found", "Resource not found.")
-    can_view, *_ = resolve_resource_access(db, resource, user.user_id)
-    if not can_view:
-        raise ProblemDetailException(403, "Forbidden", "You do not have access to this resource.")
-
-    if resource.external_url:
-        return {"download_url": resource.external_url, "provider": resource.storage_provider}
-
-    ver = db.get(ResourceVersion, resource.current_version_id) if resource.current_version_id else None
-    if ver and ver.storage_path:
-        supa = SupabaseStorageAdapter()
-        return {"download_url": supa.create_signed_download_url(ver.storage_path, expires_in_seconds=300), "provider": "researchos"}
-
-    raise ProblemDetailException(404, "No File Attached", "This resource does not have an attached file or URL yet.")
-
-
 @router.post("/projects/{project_id}/briefings/{briefing_id}/share", response_model=BriefingOut)
 def share_briefing(
     project_id: UUID,
@@ -1498,6 +983,10 @@ def create_project_folder(
     db: Session = Depends(get_db_session),
 ) -> ResourceFolderOut:
     require_project_role(db, project_id, user.user_id, allowed_roles=("lead", "member"))
+    if body.parent_id is not None:
+        parent = db.get(ResourceFolder, body.parent_id)
+        if parent is None or parent.project_id != project_id:
+            raise ProblemDetailException(404, "Not Found", "Parent folder not found in this project.")
     folder = ResourceFolder(
         scope_type="project",
         project_id=project_id,
@@ -1588,9 +1077,13 @@ def create_project_resource_link(
     res = db.get(Resource, body.target_id)
     if res is None or res.archived_at is not None:
         raise ProblemDetailException(404, "Not Found", "Target resource not found.")
-    can_view, *_ = resolve_resource_access(db, res, user.user_id)
+    if res.project_id != project_id and (res.owner_user_id or res.created_by) != user.user_id:
+        raise ProblemDetailException(403, "Forbidden", "Cannot link a resource belonging to another project.")
+    can_view, _, _, can_share, _ = resolve_resource_access(db, res, user.user_id)
     if not can_view:
         raise ProblemDetailException(403, "Forbidden", "You do not have access to link this resource.")
+    if res.share_scope in ("private", "restricted", "lead_only") and not can_share:
+        raise ProblemDetailException(403, "Forbidden", "You do not have permission to re-share this restricted resource.")
 
     existing = db.execute(
         select(ResourceLink).where(
@@ -1666,10 +1159,13 @@ def promote_resource_to_shared(
     source = db.get(Resource, resource_id)
     if source is None or source.archived_at is not None:
         raise ProblemDetailException(404, "Not Found", "Resource not found.")
-    can_view, *_ = resolve_resource_access(db, source, user.user_id)
-    if not can_view or source.project_id is None:
+    can_view, _, _, can_share, _ = resolve_resource_access(db, source, user.user_id)
+    if source.project_id is None:
+        raise ProblemDetailException(403, "Forbidden", "Only project resources can be promoted to project shared scope.")
+    role = require_project_role(db, source.project_id, user.user_id, allowed_roles=("lead", "member"))
+    if not can_view or (not can_share and not (role == "lead" and source.kind == "result")):
         raise ProblemDetailException(403, "Forbidden", "You do not have permission to promote this resource.")
-    require_project_role(db, source.project_id, user.user_id, allowed_roles=("lead", "member"))
+    safe_external_url = validate_safe_http_url(source.external_url, field_name="external_url")
 
     storage_status = get_or_build_storage_status(
         db, scope_type="project", workspace_id=source.workspace_id, project_id=source.project_id
@@ -1686,7 +1182,7 @@ def promote_resource_to_shared(
         mime_type=source.mime_type,
         availability_status="available",
         external_provider=source.external_provider,
-        external_url=source.external_url,
+        external_url=safe_external_url,
         external_file_id=source.external_file_id,
         share_scope="project",
         is_pinned=True,
@@ -1701,7 +1197,7 @@ def promote_resource_to_shared(
         is_pinned_version=True,
         storage_provider=shared.storage_provider,
         external_file_id=shared.external_file_id,
-        external_url=shared.external_url,
+        external_url=safe_external_url,
         created_by=user.user_id,
     )
     db.add(v1)
@@ -1774,6 +1270,8 @@ def update_workspace_storage_config(
             "Google Drive OAuth Not Configured",
             "Chưa cấu hình Google OAuth Client ID trên máy chủ. Không thể giả lập kết nối Google Drive.",
         )
+    safe_drive_id = validate_drive_identifier(body.drive_id, "drive_id") if body.drive_id else None
+    safe_root_folder_id = validate_drive_identifier(body.root_folder_id, "root_folder_id") if body.root_folder_id else None
 
     cfg = db.execute(
         select(StorageConfig).where(StorageConfig.scope_type == "workspace", StorageConfig.workspace_id == workspace_id)
@@ -1783,9 +1281,9 @@ def update_workspace_storage_config(
         db.add(cfg)
     cfg.provider = body.provider
     cfg.drive_kind = body.drive_kind
-    cfg.drive_id = body.drive_id
+    cfg.drive_id = safe_drive_id
     cfg.drive_name = body.drive_name
-    cfg.root_folder_id = body.root_folder_id
+    cfg.root_folder_id = safe_root_folder_id
     cfg.root_folder_name = body.root_folder_name
     cfg.connected_by_user_id = user.user_id
     cfg.connection_status = "connected" if body.provider == "gdrive" else "not_configured"
@@ -1824,6 +1322,8 @@ def update_project_storage_config(
             "Google Drive OAuth Not Configured",
             "Chưa cấu hình Google OAuth Client ID trên máy chủ. Không thể giả lập kết nối Google Drive.",
         )
+    safe_drive_id = validate_drive_identifier(body.drive_id, "drive_id") if body.drive_id else None
+    safe_root_folder_id = validate_drive_identifier(body.root_folder_id, "root_folder_id") if body.root_folder_id else None
 
     proj = db.get(Project, project_id)
     cfg = db.execute(
@@ -1839,9 +1339,9 @@ def update_project_storage_config(
     cfg.inherit_workspace = body.inherit_workspace
     cfg.provider = body.provider
     cfg.drive_kind = body.drive_kind
-    cfg.drive_id = body.drive_id
+    cfg.drive_id = safe_drive_id
     cfg.drive_name = body.drive_name
-    cfg.root_folder_id = body.root_folder_id
+    cfg.root_folder_id = safe_root_folder_id
     cfg.root_folder_name = body.root_folder_name
     cfg.connected_by_user_id = user.user_id
     cfg.connection_status = "connected" if (not body.inherit_workspace and body.provider == "gdrive") else "not_configured"
@@ -1894,7 +1394,7 @@ def authorize_google_drive(
     user: AuthenticatedUser = Depends(get_current_user),
 ) -> dict:
     drive_adapter = GoogleDriveAdapter()
-    state_token = f"{user.user_id}:{purpose}"
+    state_token = create_signed_oauth_state(user.user_id, purpose)
     return {"auth_url": drive_adapter.build_auth_url(state=state_token), "scope": DRIVE_FILE_SCOPE}
 
 
@@ -1905,12 +1405,7 @@ async def callback_google_drive(
     db: Session = Depends(get_db_session),
 ) -> dict:
     drive_adapter = GoogleDriveAdapter()
-    parts = state.split(":", 1)
-    try:
-        user_id = UUID(parts[0])
-    except ValueError as exc:
-        raise ProblemDetailException(400, "Invalid OAuth State", "Malformed state parameter.") from exc
-    purpose = parts[1] if len(parts) > 1 and parts[1] in ("personal", "central") else "personal"
+    user_id, purpose = verify_signed_oauth_state(state)
 
     tokens = await drive_adapter.exchange_code(code)
     access_token = tokens.get("access_token", "")
@@ -1963,7 +1458,7 @@ def create_resource_upload_url(
 ) -> dict:
     require_project_role(db, project_id, user.user_id, allowed_roles=("lead", "member"))
     supa = SupabaseStorageAdapter()
-    safe_name = body.filename.replace("/", "_").replace("\\", "_")
+    safe_name = sanitize_upload_filename(body.filename, body.mime_type)
     storage_path = f"projects/{project_id}/{user.user_id}/{safe_name}"
     signed_url = supa.create_signed_upload_url(storage_path, expires_in_seconds=300)
     return {"upload_url": signed_url, "storage_path": storage_path, "bucket": supa.bucket}
@@ -1983,7 +1478,8 @@ def get_resource_download_url(
         raise ProblemDetailException(403, "Forbidden", "You do not have access to this resource.")
 
     if resource.external_url:
-        return {"download_url": resource.external_url, "provider": resource.storage_provider}
+        safe_url = validate_safe_http_url(resource.external_url, field_name="external_url")
+        return {"download_url": safe_url, "provider": resource.storage_provider}
 
     ver = db.get(ResourceVersion, resource.current_version_id) if resource.current_version_id else None
     if ver and ver.storage_path:

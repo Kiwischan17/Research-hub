@@ -204,6 +204,16 @@ def create_project_task(
     db: Session = Depends(get_db_session),
 ) -> TaskOut:
     require_project_role(db, project_id, user.user_id, allowed_roles=("lead", "member"))
+    if body.assignee_id is not None:
+        assignee_role = db.execute(
+            select(ProjectMember.role).where(
+                ProjectMember.project_id == project_id,
+                ProjectMember.user_id == body.assignee_id,
+            )
+        ).scalar_one_or_none()
+        if assignee_role not in ("lead", "member"):
+            raise ProblemDetailException(422, "Invalid Assignee", "Assignee must be an active project lead or member.")
+
     task = Task(
         project_id=project_id,
         milestone_id=body.milestone_id,
@@ -223,9 +233,13 @@ def create_project_task(
         res = db.get(Resource, rid)
         if res is None or res.archived_at is not None:
             continue
-        can_view, *_ = resolve_resource_access(db, res, user.user_id)
+        if res.project_id != project_id and (res.owner_user_id or res.created_by) != user.user_id:
+            raise ProblemDetailException(403, "Forbidden", "Cannot attach a resource belonging to another project.")
+        can_view, _, _, can_share, _ = resolve_resource_access(db, res, user.user_id)
         if not can_view:
-            continue
+            raise ProblemDetailException(403, "Forbidden", "You do not have access to attach this resource.")
+        if res.share_scope in ("private", "restricted", "lead_only") and not can_share:
+            raise ProblemDetailException(403, "Forbidden", "You do not have permission to re-share this restricted resource.")
         db.add(
             ResourceLink(
                 project_id=project_id,
@@ -237,7 +251,7 @@ def create_project_task(
                 created_by=user.user_id,
             )
         )
-        if task.assignee_id is not None:
+        if task.assignee_id is not None and can_share:
             grant_resource_permission(
                 db,
                 resource_id=res.id,
@@ -344,6 +358,14 @@ def update_project_task(
     if body.size is not None:
         task.size = body.size
     if body.assignee_id is not None:
+        assignee_role = db.execute(
+            select(ProjectMember.role).where(
+                ProjectMember.project_id == project_id,
+                ProjectMember.user_id == body.assignee_id,
+            )
+        ).scalar_one_or_none()
+        if assignee_role not in ("lead", "member"):
+            raise ProblemDetailException(422, "Invalid Assignee", "Assignee must be an active project lead or member.")
         task.assignee_id = body.assignee_id
         if old_assignee != body.assignee_id:
             if old_assignee is not None:
@@ -363,6 +385,12 @@ def update_project_task(
                 )
             ).scalars().all()
             for lnk in input_links:
+                linked_res = db.get(Resource, lnk.target_id)
+                if linked_res is None or linked_res.archived_at is not None:
+                    continue
+                _, _, _, can_share_linked, _ = resolve_resource_access(db, linked_res, user.user_id)
+                if not can_share_linked and linked_res.share_scope in ("private", "restricted", "lead_only"):
+                    continue
                 grant_resource_permission(
                     db,
                     resource_id=lnk.target_id,
@@ -395,9 +423,13 @@ def attach_task_resource(
     res = db.get(Resource, body.resource_id)
     if res is None or res.archived_at is not None:
         raise ProblemDetailException(404, "Not Found", "Resource not found.")
-    can_view, *_ = resolve_resource_access(db, res, user.user_id)
+    if res.project_id != project_id and (res.owner_user_id or res.created_by) != user.user_id:
+        raise ProblemDetailException(403, "Forbidden", "Cannot attach a resource belonging to another project.")
+    can_view, _, _, can_share, _ = resolve_resource_access(db, res, user.user_id)
     if not can_view:
         raise ProblemDetailException(403, "Forbidden", "You do not have access to this resource.")
+    if res.share_scope in ("private", "restricted", "lead_only") and not can_share:
+        raise ProblemDetailException(403, "Forbidden", "You do not have permission to re-share this restricted resource.")
 
     existing = db.execute(
         select(ResourceLink).where(
@@ -421,7 +453,7 @@ def attach_task_resource(
             )
         )
 
-    if body.relation == "input" and task.assignee_id is not None:
+    if body.relation == "input" and task.assignee_id is not None and can_share:
         grant_resource_permission(
             db,
             resource_id=res.id,
@@ -486,72 +518,3 @@ def detach_task_resource(
     db.commit()
     db.refresh(task)
     return _to_task_out(task, db, user.user_id)
-
-
-class ChecklistItemCreate(BaseModel):
-    label: str = Field(min_length=1, max_length=200)
-
-
-class ChecklistItemUpdate(BaseModel):
-    is_done: bool
-
-
-class ChecklistItemOut(BaseModel):
-    id: UUID
-    task_id: UUID
-    label: str
-    is_done: bool
-
-
-@router.get("/projects/{project_id}/tasks/{task_id}/checklists", response_model=list[ChecklistItemOut])
-def list_task_checklists(
-    project_id: UUID,
-    task_id: UUID,
-    user: AuthenticatedUser = Depends(get_current_user),
-    db: Session = Depends(get_db_session),
-) -> list[ChecklistItemOut]:
-    require_project_role(db, project_id, user.user_id)
-    task = db.get(Task, task_id)
-    if task is None or task.project_id != project_id:
-        raise ProblemDetailException(404, "Not Found", "Task not found.")
-    rows = db.execute(select(TaskChecklist).where(TaskChecklist.task_id == task_id).order_by(TaskChecklist.sort_order.asc())).scalars().all()
-    return [ChecklistItemOut(id=c.id, task_id=c.task_id, label=c.label, is_done=c.is_done) for c in rows]
-
-
-@router.post("/projects/{project_id}/tasks/{task_id}/checklists", response_model=ChecklistItemOut, status_code=201)
-def create_task_checklist(
-    project_id: UUID,
-    task_id: UUID,
-    body: ChecklistItemCreate,
-    user: AuthenticatedUser = Depends(get_current_user),
-    db: Session = Depends(get_db_session),
-) -> ChecklistItemOut:
-    require_project_role(db, project_id, user.user_id, allowed_roles=("lead", "member"))
-    task = db.get(Task, task_id)
-    if task is None or task.project_id != project_id:
-        raise ProblemDetailException(404, "Not Found", "Task not found.")
-    item = TaskChecklist(task_id=task_id, label=body.label)
-    db.add(item)
-    db.commit()
-    db.refresh(item)
-    return ChecklistItemOut(id=item.id, task_id=item.task_id, label=item.label, is_done=item.is_done)
-
-
-@router.patch("/projects/{project_id}/tasks/{task_id}/checklists/{item_id}", response_model=ChecklistItemOut)
-def toggle_task_checklist(
-    project_id: UUID,
-    task_id: UUID,
-    item_id: UUID,
-    body: ChecklistItemUpdate,
-    user: AuthenticatedUser = Depends(get_current_user),
-    db: Session = Depends(get_db_session),
-) -> ChecklistItemOut:
-    require_project_role(db, project_id, user.user_id, allowed_roles=("lead", "member"))
-    task = db.get(Task, task_id)
-    item = db.get(TaskChecklist, item_id)
-    if task is None or task.project_id != project_id or item is None or item.task_id != task_id:
-        raise ProblemDetailException(404, "Not Found", "Checklist item not found.")
-    item.is_done = body.is_done
-    db.commit()
-    db.refresh(item)
-    return ChecklistItemOut(id=item.id, task_id=item.task_id, label=item.label, is_done=item.is_done)

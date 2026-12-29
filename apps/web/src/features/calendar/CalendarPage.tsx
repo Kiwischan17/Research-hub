@@ -1,6 +1,7 @@
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { toSafeExternalUrl } from "../../shared/lib/safeUrl";
 import { CalendarEventItem, researchApi } from "../../shared/api/client";
 import { EditorialEmptyState, StatusPill } from "../../shared/ui/EditorialPrimitives";
 import { MaterialIcon } from "../../shared/ui/MaterialIcon";
@@ -1265,11 +1266,11 @@ export function CalendarPage() {
                 }}
                 className="space-y-3 text-xs"
               >
-                {selectedEvent.meeting_url && (
+                {toSafeExternalUrl(selectedEvent.meeting_url) && (
                   <a
-                    href={selectedEvent.meeting_url}
+                    href={toSafeExternalUrl(selectedEvent.meeting_url)!}
                     target="_blank"
-                    rel="noreferrer"
+                    rel="noopener noreferrer"
                     className="ros-btn-primary w-full"
                   >
                     <MaterialIcon name="external" size={14} />

@@ -44,12 +44,30 @@ def global_search(
         INNER JOIN researchos.project_members pm
             ON pm.project_id = sd.project_id
             AND pm.user_id = :user_id
+        LEFT JOIN researchos.resources res
+            ON sd.entity_type = 'resource'
+            AND res.id = sd.entity_id
         WHERE
             (:project_id IS NULL OR sd.project_id = :project_id)
+            AND (res.id IS NULL OR res.archived_at IS NULL)
             AND (
-                pm.role = 'lead'
+                (pm.role = 'lead' AND sd.share_scope IN ('project', 'shared_with_supervisor', 'lead_only'))
                 OR (pm.role = 'supervisor' AND sd.share_scope = 'shared_with_supervisor')
                 OR (pm.role IN ('member', 'viewer') AND sd.share_scope IN ('project', 'shared_with_supervisor'))
+                OR (
+                    sd.entity_type = 'resource'
+                    AND sd.share_scope IN ('private', 'restricted')
+                    AND (
+                        COALESCE(res.owner_user_id, res.created_by) = :user_id
+                        OR EXISTS (
+                            SELECT 1
+                            FROM researchos.resource_permissions rp
+                            WHERE rp.resource_id = sd.entity_id
+                              AND rp.user_id = :user_id
+                              AND rp.revoked_at IS NULL
+                        )
+                    )
+                )
             )
             AND (
                 sd.search_vector @@ plainto_tsquery('simple', researchos.immutable_unaccent(:q))

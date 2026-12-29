@@ -1,5 +1,9 @@
+import logging
+
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse
+
+logger = logging.getLogger("researchos.security")
 
 
 class ProblemDetailException(Exception):
@@ -37,6 +41,21 @@ def register_exception_handlers(app: FastAPI) -> None:
                 "title": "HTTP Error",
                 "status": exc.status_code,
                 "detail": str(exc.detail),
+                "instance": str(request.url.path),
+            },
+        )
+
+    @app.exception_handler(Exception)
+    async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONResponse:
+        logger.exception("Unhandled server exception on %s %s", request.method, request.url.path)
+        return JSONResponse(
+            status_code=500,
+            media_type="application/problem+json",
+            content={
+                "type": "about:blank",
+                "title": "Internal Server Error",
+                "status": 500,
+                "detail": "An unexpected internal error occurred.",
                 "instance": str(request.url.path),
             },
         )

@@ -28,7 +28,17 @@ export function setSandboxPersonaId(id: string): void {
   }
 }
 
+export function isSandboxAllowed(): boolean {
+  const env = String(import.meta.env.VITE_APP_ENV || "").trim().toLowerCase();
+  const disabledFlag = String(import.meta.env.VITE_DISABLE_SANDBOX || "").trim().toLowerCase();
+  if (env === "production" || disabledFlag === "true" || disabledFlag === "1") {
+    return false;
+  }
+  return true;
+}
+
 export function isSandboxEnabled(): boolean {
+  if (!isSandboxAllowed()) return false;
   try {
     return localStorage.getItem(SANDBOX_FLAG_KEY) === "1";
   } catch {
@@ -38,6 +48,10 @@ export function isSandboxEnabled(): boolean {
 
 export function setSandboxEnabled(enabled: boolean): void {
   try {
+    if (!isSandboxAllowed()) {
+      localStorage.removeItem(SANDBOX_FLAG_KEY);
+      return;
+    }
     if (enabled) localStorage.setItem(SANDBOX_FLAG_KEY, "1");
     else localStorage.removeItem(SANDBOX_FLAG_KEY);
   } catch {

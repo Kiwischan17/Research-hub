@@ -33,6 +33,17 @@ class Settings(BaseSettings):
     google_redirect_uri: str = "http://localhost:8000/api/v1/storage/oauth/google/callback"
     oauth_token_encryption_key: str = ""
 
+    # Abuse / Cost Protection Limits
+    rate_limit_enabled: bool = True
+    rate_limit_requests_per_minute: int = 120
+    rate_limit_sensitive_per_minute: int = 20
+    max_request_body_bytes: int = 2 * 1024 * 1024  # 2 MiB JSON API payload cap
+    max_upload_file_bytes: int = 25 * 1024 * 1024  # 25 MiB research file upload cap
+
+    @property
+    def is_production(self) -> bool:
+        return self.app_env.strip().lower() == "production"
+
     @property
     def cors_origin_list(self) -> list[str]:
         return [o.strip() for o in self.cors_origins.split(",") if o.strip()]

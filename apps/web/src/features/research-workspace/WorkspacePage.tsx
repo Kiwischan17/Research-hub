@@ -1,6 +1,7 @@
 import { ChangeEvent, FormEvent, useEffect, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { toSafeExternalUrl } from "../../shared/lib/safeUrl";
 import {
   ResearchIssueItem,
   ResourceItem,
@@ -1988,11 +1989,11 @@ export function WorkspacePage() {
                   <div className="text-[11px] text-[var(--text-secondary)]">
                     Phiên bản: {versions.data?.length ?? 0} · {SCOPE_LABELS[currentResource.share_scope]}
                   </div>
-                  {currentResource.external_url && (
+                  {toSafeExternalUrl(currentResource.external_url) && (
                     <a
-                      href={currentResource.external_url}
+                      href={toSafeExternalUrl(currentResource.external_url)!}
                       target="_blank"
-                      rel="noreferrer"
+                      rel="noopener noreferrer"
                       className="text-xs font-medium text-[var(--action-primary)]"
                     >
                       Mở liên kết ngoài →
