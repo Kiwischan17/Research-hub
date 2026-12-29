@@ -1,14 +1,10 @@
-import { FormEvent, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { researchApi } from "../../shared/api/client";
 import { isSandboxAllowed, setSandboxEnabled } from "../../shared/api/localSandbox";
 import { isSupabaseConfigured, supabase } from "../../shared/api/supabase";
 
 export function LoginPage() {
   const navigate = useNavigate();
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const [visible, setVisible] = useState(false);
   const [status, setStatus] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [theme, setTheme] = useState<"soft-matte" | "dark">(() => {
@@ -22,8 +18,26 @@ export function LoginPage() {
     document.documentElement.removeAttribute("data-atmosphere");
   }, [theme]);
 
-  async function handleSubmit(e: FormEvent) {
-    e.preventDefault();
+  useEffect(() => {
+    if (!supabase) return;
+    let active = true;
+    supabase.auth.getSession().then(({ data }) => {
+      if (active && data.session) {
+        navigate("/", { replace: true });
+      }
+    });
+    const { data: sub } = supabase.auth.onAuthStateChange((event, session) => {
+      if (event === "SIGNED_IN" && session) {
+        navigate("/", { replace: true });
+      }
+    });
+    return () => {
+      active = false;
+      sub.subscription.unsubscribe();
+    };
+  }, [navigate]);
+
+  async function handleGoogleSignIn() {
     if (!supabase) {
       setStatus("Chưa kết nối dịch vụ đăng nhập. Hãy liên hệ người quản trị.");
       return;
@@ -31,20 +45,18 @@ export function LoginPage() {
     setLoading(true);
     setStatus(null);
     try {
-      const { error } = await supabase.auth.signInWithPassword({ email, password });
+      const { error } = await supabase.auth.signInWithOAuth({
+        provider: "google",
+        options: {
+          redirectTo: window.location.origin,
+        },
+      });
       if (error) {
-        setStatus("Không đăng nhập được. Kiểm tra email và mật khẩu rồi thử lại.");
-        return;
+        setStatus("Không thể khởi tạo đăng nhập Google. Vui lòng thử lại.");
+        setLoading(false);
       }
-      try {
-        await researchApi.syncAuth();
-      } catch {
-        // Existing API sync behavior; keep session.
-      }
-      navigate("/");
     } catch {
       setStatus("Không thể kết nối dịch vụ đăng nhập. Vui lòng thử lại.");
-    } finally {
       setLoading(false);
     }
   }
@@ -77,51 +89,23 @@ export function LoginPage() {
       </header>
 
       <main className="ros-auth-main">
-        <form onSubmit={handleSubmit} className="ros-auth-form" noValidate={false}>
+        <div className="ros-auth-form">
           <div className="ros-auth-heading">
             <h1>Đăng nhập</h1>
-            <p>Chào mừng bạn trở lại.</p>
+            <p>Sử dụng tài khoản Google chính thức để truy cập ResearchOS.</p>
           </div>
 
           <div className="ros-auth-fields">
-            <label className="ros-auth-label">
-              <span>Email</span>
-              <input
-                className="ros-auth-input"
-                autoComplete="email"
-                type="email"
-                required
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="Nhập địa chỉ email"
-              />
-            </label>
-
-            <label className="ros-auth-label">
-              <span>Mật khẩu</span>
-              <div className="ros-auth-password">
-                <input
-                  className="ros-auth-input"
-                  autoComplete="current-password"
-                  type={visible ? "text" : "password"}
-                  required
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder="Nhập mật khẩu"
-                />
-                <button
-                  type="button"
-                  className="ros-auth-toggle-pw"
-                  onClick={() => setVisible((v) => !v)}
-                  aria-label={visible ? "Ẩn mật khẩu" : "Hiện mật khẩu"}
-                >
-                  {visible ? "Ẩn" : "Hiện"}
-                </button>
-              </div>
-            </label>
-
-            <button className="ros-auth-submit" type="submit" disabled={loading}>
-              {loading ? "Đang đăng nhập…" : "Đăng nhập"}
+            <button
+              type="button"
+              className="ros-auth-submit flex items-center justify-center gap-2.5"
+              onClick={handleGoogleSignIn}
+              disabled={loading || !isSupabaseConfigured}
+            >
+              <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true">
+                <path fill="currentColor" d="M21.35 11.1h-9.17v2.98h5.27c-.23 1.48-1.69 4.35-5.27 4.35-3.17 0-5.76-2.62-5.76-5.85s2.59-5.85 5.76-5.85c1.81 0 3.02.77 3.71 1.43l2.53-2.44C16.8 4.21 14.7 3.3 12.18 3.3 7.05 3.3 2.9 7.45 2.9 12.58s4.15 9.28 9.28 9.28c5.36 0 8.92-3.77 8.92-9.08 0-.61-.07-1.08-.15-1.68z" />
+              </svg>
+              <span>{loading ? "Đang chuyển hướng tới Google…" : "Tiếp tục với Google"}</span>
             </button>
           </div>
 
@@ -155,8 +139,8 @@ export function LoginPage() {
             </p>
           )}
 
-          <p className="ros-auth-note">Cần tài khoản? Liên hệ người phụ trách đề tài.</p>
-        </form>
+          <p className="ros-auth-note">ResearchOS không yêu cầu hoặc lưu trữ mật khẩu Google của bạn.</p>
+        </div>
       </main>
     </div>
   );

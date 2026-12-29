@@ -94,6 +94,13 @@ export function AppShell() {
     supabase.auth.getSession().then(({data})=>{if(mounted)setEmail(data.session?.user.email??null)});
     const {data:sub}=supabase.auth.onAuthStateChange((event,session)=>{
       setEmail(session?.user.email??null);
+      if(event==="SIGNED_IN" && session){
+        const meta = (session.user.user_metadata ?? {}) as Record<string, unknown>;
+        const fullName = typeof meta.full_name === "string" ? meta.full_name : (typeof meta.name === "string" ? meta.name : undefined);
+        const avatarUrl = typeof meta.avatar_url === "string" ? meta.avatar_url : undefined;
+        researchApi.syncAuth(fullName).catch(()=>{});
+        void avatarUrl;
+      }
       if(event==="SIGNED_OUT"){queryClient.clear();setResult(null);}
     });
     return ()=>{mounted=false;sub.subscription.unsubscribe()};
