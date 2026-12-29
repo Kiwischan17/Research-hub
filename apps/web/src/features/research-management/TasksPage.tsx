@@ -64,7 +64,6 @@ export function TasksPage() {
   );
   const [view, setView] = useState<M03TaskView>("table");
   const [contextMode, setContextMode] = useState<ContextMode>("project");
-  const [inlineTitle, setInlineTitle] = useState("");
   const [memberFilter, setMemberFilter] = useState("all");
   const [searchTerm, setSearchTerm] = useState("");
   const [statusFilter, setStatusFilter] = useState<string>("all");
@@ -168,7 +167,6 @@ export function TasksPage() {
       setTaskResourceId("");
       setTaskSteps([]);
       setTaskStepDraft("");
-      setInlineTitle("");
       setDueAt("");
       setMilestoneId("");
       setDrawer(null);
@@ -1249,37 +1247,12 @@ export function TasksPage() {
               {filteredTasks.length === 0 && (
                 <tr>
                   <td colSpan={7} className="py-8 text-center text-xs text-[var(--text-secondary)]">
-                    Chưa có nhiệm vụ phù hợp. Tạo nhiệm vụ mới ngay bên dưới.
+                    Chưa có nhiệm vụ phù hợp.
                   </td>
                 </tr>
               )}
             </tbody>
           </table>
-
-          {responsibility.hasResearchWork && (
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                if (inlineTitle.trim() && projectId) createTaskMut.mutate(inlineTitle);
-              }}
-              className="ros-db-inline-add"
-            >
-              <MaterialIcon name="add" size={15} />
-              <input
-                type="text"
-                value={inlineTitle}
-                onChange={(e) => setInlineTitle(e.target.value)}
-                placeholder="Thêm nhiệm vụ mới... (Nhấn Enter để lưu)"
-                className="ros-db-inline-input"
-                aria-label="Thêm nhiệm vụ mới"
-              />
-              {inlineTitle.trim() && (
-                <button type="submit" disabled={createTaskMut.isPending} className="ros-btn-primary !min-h-[26px] !py-0.5 !px-2.5 !text-[11px]">
-                  {createTaskMut.isPending ? "Đang lưu..." : "Lưu"}
-                </button>
-              )}
-            </form>
-          )}
         </section>
       )}
 
