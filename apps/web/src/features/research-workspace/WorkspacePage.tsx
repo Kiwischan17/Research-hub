@@ -45,6 +45,20 @@ function formatShortTime(iso?: string | null): string {
   return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
 }
 
+function guidanceStatusLabel(status?: string | null): string {
+  return (
+    {
+      waiting_supervisor: "Chờ hướng dẫn",
+      changes_requested: "Cần chỉnh sửa",
+      in_review: "Đang phản biện",
+      pending: "Chờ phản biện",
+      approved: "Đã phê duyệt",
+      open: "Đang trao đổi",
+      resolved: "Đã giải quyết",
+    }[status ?? ""] ?? "Đang xử lý"
+  );
+}
+
 export function WorkspacePage() {
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const location = useLocation();
@@ -73,7 +87,6 @@ export function WorkspacePage() {
 
   const [selectedIssue, setSelectedIssue] = useState<ResearchIssueItem | null>(null);
   const [selectedReview, setSelectedReview] = useState<ReviewRequestItem | null>(null);
-  const [guidanceTab, setGuidanceTab] = useState<"request" | "resources" | "history">("request");
   const [guidanceOutcome, setGuidanceOutcome] = useState<"guided" | "needs_info" | "discuss">("guided");
   const [reviewNote, setReviewNote] = useState("");
   const [guidanceComment, setGuidanceComment] = useState("");
@@ -337,6 +350,13 @@ export function WorkspacePage() {
   const outputResources = authorizedResources.filter((r) => r.kind === "result" || r.is_pinned);
   const issueList = issues.data ?? [];
   const reviewList = reviews.data ?? [];
+
+  useEffect(() => {
+    if (room === "guidance" && !selectedReview && !selectedIssue) {
+      if (reviewList.length > 0) setSelectedReview(reviewList[0]);
+      else if (issueList.length > 0) setSelectedIssue(issueList[0]);
+    }
+  }, [room, selectedReview, selectedIssue, reviewList, issueList]);
 
   useEffect(() => {
     const sp = new URLSearchParams(location.search);
@@ -1321,110 +1341,153 @@ export function WorkspacePage() {
         {room === "guidance" && (
           <div className="m02-stage-scroll">
             <div className="m02-guidance-grid">
-              <div className="m02-guidance-list">
-                <div className="m02-guidance-group-title">Yêu cầu phản biện ({reviewList.length})</div>
-                {reviewList.length === 0 ? (
-                  <p className="m02-sup-empty">Chưa có yêu cầu phản biện nào.</p>
-                ) : (
-                  reviewList.map((rev) => (
-                    <button
-                      key={rev.id}
-                      type="button"
-                      className="m02-guidance-item"
-                      data-active={selectedReview?.id === rev.id}
-                      onClick={() => {
-                        setSelectedIssue(null);
-                        setSelectedReview(rev);
-                      }}
-                    >
-                      <div className="flex items-center justify-between gap-2 min-w-0">
-                        <strong className="text-[13px] truncate min-w-0">{rev.title}</strong>
-                        <span className="shrink-0"><StatusPill value={rev.status} /></span>
-                      </div>
-                      <small className="text-[11.5px] text-[var(--text-secondary)]">
-                        Yêu cầu phản biện · {formatShortDate(rev.created_at)}
-                      </small>
-                    </button>
-                  ))
-                )}
+              <aside className="m02-guidance-list" aria-label="Danh sách cần phản hồi">
+                <div className="m02-guidance-list-head">
+                  <strong>Cần phản hồi</strong>
+                  <span>{reviewList.length + issueList.length} mục</span>
+                </div>
 
-                <div className="m02-guidance-group-title pt-3">Vấn đề cần hướng dẫn ({issueList.length})</div>
-                {issueList.length === 0 ? (
-                  <p className="m02-sup-empty">Chưa có vấn đề nào cần trao đổi.</p>
+                {reviewList.length === 0 && issueList.length === 0 ? (
+                  <p className="m02-sup-empty px-2">Chưa có yêu cầu phản biện hay xin hướng dẫn nào.</p>
                 ) : (
-                  issueList.map((iss) => (
-                    <button
-                      key={iss.id}
-                      type="button"
-                      className="m02-guidance-item"
-                      data-active={selectedIssue?.id === iss.id}
-                      onClick={() => {
-                        setSelectedReview(null);
-                        setSelectedIssue(iss);
-                      }}
-                    >
-                      <div className="flex items-center justify-between gap-2 min-w-0">
-                        <strong className="text-[13px] truncate min-w-0">
-                          {iss.code} · {iss.title}
-                        </strong>
-                        <span className="shrink-0"><StatusPill value={iss.status} /></span>
-                      </div>
-                      <small className="text-[11.5px] text-[var(--text-secondary)] truncate">
-                        {iss.research_question || "Chưa có câu hỏi cụ thể"}
-                      </small>
-                    </button>
-                  ))
+                  <div className="space-y-1">
+                    {reviewList.map((rev) => (
+                      <button
+                        key={rev.id}
+                        type="button"
+                        className="m02-guidance-item"
+                        data-active={selectedReview?.id === rev.id}
+                        onClick={() => {
+                          setSelectedIssue(null);
+                          setSelectedReview(rev);
+                        }}
+                      >
+                        <span className="m02-guidance-kicker">Yêu cầu phản biện</span>
+                        <strong className="m02-guidance-title">{rev.title}</strong>
+                        <span className="m02-guidance-sub">{formatShortDate(rev.created_at)}</span>
+                        <span className="m02-guidance-status" data-status={rev.status}>
+                          {guidanceStatusLabel(rev.status)}
+                        </span>
+                      </button>
+                    ))}
+                    {issueList.map((iss) => (
+                      <button
+                        key={iss.id}
+                        type="button"
+                        className="m02-guidance-item"
+                        data-active={selectedIssue?.id === iss.id}
+                        onClick={() => {
+                          setSelectedReview(null);
+                          setSelectedIssue(iss);
+                        }}
+                      >
+                        <span className="m02-guidance-kicker">Xin hướng dẫn</span>
+                        <strong className="m02-guidance-title">{iss.title}</strong>
+                        <span className="m02-guidance-sub">{iss.research_question ? "Có câu hỏi chuyên môn" : "Thảo luận phương pháp"}</span>
+                        <span className="m02-guidance-status" data-status={iss.status}>
+                          {guidanceStatusLabel(iss.status)}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
                 )}
-              </div>
+              </aside>
 
               <div className="m02-guidance-detail">
                 {selectedReview ? (
-                  <div className="space-y-4">
-                    <div className="space-y-1 pb-3 border-b border-[var(--border-subtle)]">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs font-medium text-[var(--text-secondary)]">Yêu cầu phản biện</span>
-                        <StatusPill value={selectedReview.status} />
+                  <article className="m02-editorial-article">
+                    <header className="m02-editorial-head">
+                      <div className="flex items-center justify-between gap-3">
+                        <span className="text-xs text-[var(--text-secondary)]">Phản biện kết quả nghiên cứu</span>
+                        <span className="m02-guidance-status" data-status={selectedReview.status}>
+                          {guidanceStatusLabel(selectedReview.status)}
+                        </span>
                       </div>
-                      <h2 className="text-lg font-semibold m-0">{selectedReview.title}</h2>
-                      <p className="text-xs text-[var(--text-secondary)] m-0">
-                        Ngày gửi: {formatShortDate(selectedReview.created_at)}
-                      </p>
-                    </div>
+                      <h2 className="m02-editorial-title">{selectedReview.title}</h2>
+                      <div className="flex items-center gap-2.5 pt-1">
+                        <UserAvatar name={activeProject?.title || "Nhóm nghiên cứu"} seed={selectedReview.id} size={26} />
+                        <span className="text-xs text-[var(--text-secondary)]">
+                          {activeProject?.title} · {formatShortDate(selectedReview.created_at)}
+                        </span>
+                      </div>
+                    </header>
 
-                    {selectedReview.conclusion && (
-                      <div className="p-3 rounded-md bg-[var(--surface-panel)] border border-[var(--border-subtle)] text-xs">
-                        <strong>Kết luận trước đó:</strong> {selectedReview.conclusion}
-                      </div>
-                    )}
+                    <section className="m02-editorial-section">
+                      <h3>Nội dung phản biện</h3>
+                      {authorizedResources.length === 0 ? (
+                        <p className="m02-sup-empty">Chưa có tài liệu đính kèm trong phạm vi chia sẻ.</p>
+                      ) : (
+                        <div className="space-y-2">
+                          {authorizedResources.slice(0, 3).map((res) => (
+                            <button
+                              key={res.id}
+                              type="button"
+                              className="m02-editorial-resource"
+                              onClick={() => {
+                                setSelectedResource(res);
+                                setPanelOpen(true);
+                                setInspTab("inspector");
+                              }}
+                            >
+                              <MaterialIcon name="workspace" size={16} />
+                              <span className="flex-1 min-w-0 text-left">
+                                <strong className="block text-[13px] font-medium truncate">{res.title}</strong>
+                                <small className="block text-[11.5px] text-[var(--text-secondary)]">
+                                  {res.resource_type} · {SCOPE_LABELS[res.share_scope]}
+                                </small>
+                              </span>
+                              <MaterialIcon name="diagonal" size={14} />
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </section>
+
+                    <section className="m02-editorial-section">
+                      <h3>Trao đổi trước đó</h3>
+                      {!selectedReview.conclusion && (decisions.data ?? []).length === 0 ? (
+                        <p className="m02-sup-empty">Chưa có nhận xét nào trước đó.</p>
+                      ) : (
+                        <div className="space-y-3">
+                          {selectedReview.conclusion && (
+                            <div className="m02-editorial-comment">
+                              <UserAvatar name="Giảng viên hướng dẫn" seed="supervisor-note" size={26} />
+                              <div className="min-w-0 space-y-0.5">
+                                <strong className="block text-[12.5px]">Giảng viên hướng dẫn</strong>
+                                <p className="text-[13px] text-[var(--text-primary)] m-0 leading-relaxed">
+                                  {selectedReview.conclusion}
+                                </p>
+                              </div>
+                            </div>
+                          )}
+                          {(decisions.data ?? []).slice(0, 3).map((d) => (
+                            <div key={d.id} className="m02-editorial-comment">
+                              <UserAvatar name="Quyết định nghiên cứu" seed={d.id} size={26} />
+                              <div className="min-w-0 space-y-0.5">
+                                <strong className="block text-[12.5px]">{d.title}</strong>
+                                <p className="text-[13px] text-[var(--text-secondary)] m-0">{d.decision}</p>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </section>
 
                     {isSupervisorInProject && (
-                      <div className="space-y-3">
-                        <label className="pm-field">
-                          <span>Nhận xét / Kết luận phản biện</span>
+                      <section className="m02-editorial-section !border-b-0">
+                        <h3>Phản hồi của bạn</h3>
+                        <div className="m02-editorial-composer">
                           <textarea
                             rows={3}
                             value={reviewNote}
                             onChange={(e) => setReviewNote(e.target.value)}
-                            placeholder="Ghi rõ điểm đạt, điểm cần hiệu chỉnh hoặc tiêu chí nghiệm thu..."
+                            placeholder="Nhập nhận xét chuyên môn..."
                           />
-                        </label>
-                        <div className="flex flex-wrap gap-2">
+                        </div>
+                        <div className="flex items-center justify-end gap-2 pt-2.5">
                           <button
                             type="button"
-                            className="ros-btn-primary"
-                            disabled={updateReviewMut.isPending}
-                            onClick={() =>
-                              updateReviewMut.mutate({
-                                status: "approved",
-                                conclusion: reviewNote.trim() || "Đạt yêu cầu, tiếp tục triển khai.",
-                              })
-                            }
-                          >
-                            Phê duyệt
-                          </button>
-                          <button
-                            type="button"
-                            className="ros-btn-ghost"
+                            className="ros-btn-ghost !min-h-[32px] !py-1 !px-3 !text-xs"
                             disabled={updateReviewMut.isPending}
                             onClick={() =>
                               updateReviewMut.mutate({
@@ -1435,174 +1498,149 @@ export function WorkspacePage() {
                           >
                             Yêu cầu chỉnh sửa
                           </button>
-                        </div>
-                      </div>
-                    )}
-
-                    {(decisions.data ?? []).length > 0 && (
-                      <div className="pt-3 border-t border-[var(--border-subtle)] space-y-2">
-                        <div className="text-xs font-semibold text-[var(--text-secondary)]">Quyết định nghiên cứu liên quan</div>
-                        {(decisions.data ?? []).slice(0, 4).map((d) => (
-                          <div key={d.id} className="text-xs py-1.5 border-b border-[var(--border-subtle)]">
-                            <strong>{d.title}</strong> — {d.decision}
-                          </div>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                ) : selectedIssue ? (
-                  <div className="space-y-4">
-                    <div className="space-y-2 pb-3 border-b border-[var(--border-subtle)]">
-                      <div className="flex items-center justify-between gap-2 text-xs text-[var(--text-secondary)]">
-                        <span>Hướng dẫn &amp; phản biện / Chi tiết</span>
-                        <StatusPill value={selectedIssue.status} />
-                      </div>
-                      <h2 className="text-lg font-semibold m-0">{selectedIssue.title}</h2>
-                      <p className="text-xs text-[var(--text-secondary)] m-0">
-                        {selectedIssue.code} · {activeProject?.title}
-                      </p>
-
-                      <div className="flex items-center gap-5 pt-2 border-t border-[var(--border-subtle)]" role="tablist">
-                        {(
-                          [
-                            { id: "request", label: "Yêu cầu hướng dẫn" },
-                            { id: "resources", label: "Tài liệu liên quan" },
-                            { id: "history", label: "Lịch sử trao đổi" },
-                          ] as const
-                        ).map((t) => (
                           <button
-                            key={t.id}
                             type="button"
-                            role="tab"
-                            aria-selected={guidanceTab === t.id}
-                            onClick={() => setGuidanceTab(t.id)}
-                            className={`pb-2 text-xs font-medium border-0 border-b-2 bg-transparent cursor-pointer transition-colors ${
-                              guidanceTab === t.id
-                                ? "border-[var(--action-primary)] text-[var(--text-primary)] font-semibold"
-                                : "border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-                            }`}
+                            className="ros-btn-primary !min-h-[32px] !py-1 !px-3.5 !text-xs"
+                            disabled={updateReviewMut.isPending}
+                            onClick={() =>
+                              updateReviewMut.mutate({
+                                status: "approved",
+                                conclusion: reviewNote.trim() || "Đạt yêu cầu, tiếp tục triển khai.",
+                              })
+                            }
                           >
-                            {t.label}
+                            Phê duyệt
                           </button>
-                        ))}
-                      </div>
-                    </div>
-
-                    {guidanceTab === "request" && (
-                      <div className="space-y-4">
-                        <div className="space-y-1">
-                          <h3 className="text-xs font-semibold text-[var(--text-primary)] m-0">Vấn đề cần hướng dẫn</h3>
-                          <p className="text-xs text-[var(--text-secondary)] m-0 leading-relaxed">
-                            {selectedIssue.context || "Nhóm chưa bổ sung mô tả bối cảnh chi tiết cho vấn đề này."}
-                          </p>
                         </div>
-
-                        <div className="space-y-1.5">
-                          <h3 className="text-xs font-semibold text-[var(--text-primary)] m-0">Các phương án đang cân nhắc</h3>
-                          {selectedIssue.options_considered.length === 0 ? (
-                            <p className="text-xs text-[var(--text-secondary)] m-0">Chưa liệt kê phương án so sánh.</p>
-                          ) : (
-                            <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-panel)] divide-y divide-[var(--border-subtle)]">
-                              {selectedIssue.options_considered.map((opt, idx) => (
-                                <div key={idx} className="px-3.5 py-2.5 text-xs">
-                                  <strong className="block text-[var(--text-primary)]">
-                                    {String(idx + 1).padStart(2, "0")} — {opt}
-                                  </strong>
-                                </div>
-                              ))}
-                            </div>
-                          )}
-                        </div>
-
-                        <div className="space-y-1 pb-3 border-b border-[var(--border-subtle)]">
-                          <h3 className="text-xs font-semibold text-[var(--text-primary)] m-0">Câu hỏi dành cho GVHD</h3>
-                          <p className="text-xs text-[var(--text-secondary)] m-0 leading-relaxed">
-                            {selectedIssue.research_question || "Chưa ghi nhận câu hỏi cụ thể."}
-                          </p>
-                        </div>
-
-                        <form
-                          onSubmit={(e) => {
-                            e.preventDefault();
-                            if (guidanceComment.trim()) addIssueCommentMut.mutate();
-                          }}
-                          className="space-y-3"
-                        >
-                          <h3 className="text-xs font-semibold text-[var(--text-primary)] m-0">Ý kiến hướng dẫn</h3>
-                          <textarea
-                            rows={3}
-                            placeholder="Nhập nhận xét, hướng xử lý hoặc yêu cầu bổ sung..."
-                            value={guidanceComment}
-                            onChange={(e) => setGuidanceComment(e.target.value)}
-                            className="m01-notes-textarea"
-                          />
-                          <div className="space-y-1.5 text-xs">
-                            {(
-                              [
-                                { id: "guided", label: "Đã đưa ra hướng dẫn" },
-                                { id: "needs_info", label: "Cần bổ sung thông tin" },
-                                { id: "discuss", label: "Cần trao đổi thêm" },
-                              ] as const
-                            ).map((o) => (
-                              <label key={o.id} className="flex items-center gap-2 cursor-pointer text-[var(--text-primary)]">
-                                <input
-                                  type="radio"
-                                  name="guidance-outcome"
-                                  checked={guidanceOutcome === o.id}
-                                  onChange={() => setGuidanceOutcome(o.id)}
-                                />
-                                <span>{o.label}</span>
-                              </label>
-                            ))}
-                          </div>
-                          <button type="submit" disabled={addIssueCommentMut.isPending} className="ros-btn-primary">
-                            {addIssueCommentMut.isPending ? "Đang gửi…" : "Gửi ý kiến hướng dẫn"}
-                          </button>
-                        </form>
-                      </div>
+                      </section>
                     )}
+                  </article>
+                ) : selectedIssue ? (
+                  <article className="m02-editorial-article">
+                    <header className="m02-editorial-head">
+                      <div className="flex items-center justify-between gap-3">
+                        <span className="text-xs text-[var(--text-secondary)]">Xin hướng dẫn chuyên môn</span>
+                        <span className="m02-guidance-status" data-status={selectedIssue.status}>
+                          {guidanceStatusLabel(selectedIssue.status)}
+                        </span>
+                      </div>
+                      <h2 className="m02-editorial-title">{selectedIssue.title}</h2>
+                      <div className="flex items-center gap-2.5 pt-1">
+                        <UserAvatar name={activeProject?.title || "Nhóm nghiên cứu"} seed={selectedIssue.id} size={26} />
+                        <span className="text-xs text-[var(--text-secondary)]">{activeProject?.title}</span>
+                      </div>
+                    </header>
 
-                    {guidanceTab === "resources" && (
-                      <div className="space-y-2">
-                        {authorizedResources.length === 0 ? (
-                          <p className="m02-sup-empty">Chưa có tài liệu nào được chia sẻ trong phạm vi này.</p>
-                        ) : (
-                          authorizedResources.map((res) => (
+                    <section className="m02-editorial-section space-y-3">
+                      <h3>Vấn đề &amp; Phương án đang cân nhắc</h3>
+                      <p className="text-[13px] text-[var(--text-primary)] m-0 leading-relaxed">
+                        {selectedIssue.context || "Nhóm chưa bổ sung mô tả bối cảnh chi tiết."}
+                      </p>
+                      {selectedIssue.options_considered.length > 0 && (
+                        <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-panel)] divide-y divide-[var(--border-subtle)]">
+                          {selectedIssue.options_considered.map((opt, idx) => (
+                            <div key={idx} className="px-3.5 py-2 text-[12.5px]">
+                              <strong>{String(idx + 1).padStart(2, "0")} — {opt}</strong>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                      {selectedIssue.research_question && (
+                        <div className="text-[13px]">
+                          <span className="text-xs font-semibold text-[var(--text-secondary)] block mb-0.5">
+                            Câu hỏi dành cho GVHD
+                          </span>
+                          <p className="m-0 text-[var(--text-primary)]">{selectedIssue.research_question}</p>
+                        </div>
+                      )}
+                      {authorizedResources.length > 0 && (
+                        <div className="space-y-1.5 pt-1">
+                          <span className="text-xs font-semibold text-[var(--text-secondary)] block">Tài liệu liên quan</span>
+                          {authorizedResources.slice(0, 2).map((res) => (
                             <button
                               key={res.id}
                               type="button"
-                              className="m02-res-row w-full text-left cursor-pointer"
+                              className="m02-editorial-resource"
                               onClick={() => {
                                 setSelectedResource(res);
                                 setPanelOpen(true);
                                 setInspTab("inspector");
                               }}
                             >
-                              <span className="truncate font-medium">{res.title}</span>
-                              <span className="m02-scope-pill">{res.resource_type}</span>
+                              <MaterialIcon name="workspace" size={16} />
+                              <span className="flex-1 min-w-0 text-left">
+                                <strong className="block text-[13px] font-medium truncate">{res.title}</strong>
+                                <small className="block text-[11.5px] text-[var(--text-secondary)]">{res.resource_type}</small>
+                              </span>
+                              <MaterialIcon name="diagonal" size={14} />
                             </button>
-                          ))
-                        )}
-                      </div>
-                    )}
+                          ))}
+                        </div>
+                      )}
+                    </section>
 
-                    {guidanceTab === "history" && (
-                      <div className="space-y-2.5">
-                        {(issueComments.data ?? []).length === 0 ? (
-                          <p className="m02-sup-empty">Chưa có trao đổi nào trong luồng này.</p>
-                        ) : (
-                          (issueComments.data ?? []).map((c) => (
-                            <div key={c.id} className="m02-thread-item">
-                              <strong>{c.author_name}</strong>
-                              <p>{c.body}</p>
+                    <section className="m02-editorial-section">
+                      <h3>Trao đổi trước đó</h3>
+                      {(issueComments.data ?? []).length === 0 ? (
+                        <p className="m02-sup-empty">Chưa có trao đổi nào trong luồng này.</p>
+                      ) : (
+                        <div className="space-y-3">
+                          {(issueComments.data ?? []).map((c) => (
+                            <div key={c.id} className="m02-editorial-comment">
+                              <UserAvatar name={c.author_name} seed={c.author_id || c.author_name} size={26} />
+                              <div className="min-w-0 space-y-0.5">
+                                <div className="flex items-center gap-2">
+                                  <strong className="text-[12.5px]">{c.author_name}</strong>
+                                  <span className="text-[11px] text-[var(--text-secondary)]">{formatShortDate(c.created_at)}</span>
+                                </div>
+                                <p className="text-[13px] text-[var(--text-primary)] m-0 leading-relaxed">{c.body}</p>
+                              </div>
                             </div>
-                          ))
-                        )}
-                      </div>
-                    )}
-                  </div>
+                          ))}
+                        </div>
+                      )}
+                    </section>
+
+                    <section className="m02-editorial-section !border-b-0">
+                      <h3>Phản hồi của bạn</h3>
+                      <form
+                        onSubmit={(e) => {
+                          e.preventDefault();
+                          if (guidanceComment.trim()) addIssueCommentMut.mutate();
+                        }}
+                      >
+                        <div className="m02-editorial-composer">
+                          <textarea
+                            rows={3}
+                            placeholder="Nhập nhận xét chuyên môn hoặc hướng xử lý..."
+                            value={guidanceComment}
+                            onChange={(e) => setGuidanceComment(e.target.value)}
+                          />
+                        </div>
+                        <div className="flex flex-wrap items-center justify-between gap-2 pt-2.5">
+                          <select
+                            aria-label="Kết quả hướng dẫn"
+                            value={guidanceOutcome}
+                            onChange={(e) => setGuidanceOutcome(e.target.value as typeof guidanceOutcome)}
+                            className="ros-input !w-auto !min-h-[32px] !py-1 !px-2.5 !text-xs"
+                          >
+                            <option value="guided">Đã đưa ra hướng dẫn</option>
+                            <option value="needs_info">Cần bổ sung thông tin</option>
+                            <option value="discuss">Cần trao đổi thêm</option>
+                          </select>
+                          <button
+                            type="submit"
+                            disabled={addIssueCommentMut.isPending}
+                            className="ros-btn-primary !min-h-[32px] !py-1 !px-3.5 !text-xs"
+                          >
+                            {addIssueCommentMut.isPending ? "Đang gửi…" : "Gửi phản hồi"}
+                          </button>
+                        </div>
+                      </form>
+                    </section>
+                  </article>
                 ) : (
-                  <p className="m02-sup-empty">Chọn một yêu cầu phản biện hoặc vấn đề ở danh sách bên trái để xem chi tiết và phản hồi.</p>
+                  <p className="m02-sup-empty">Chọn một mục ở danh sách bên trái để xem chi tiết và phản hồi.</p>
                 )}
               </div>
             </div>
