@@ -656,6 +656,19 @@ export async function handleSandboxFetch<T>(path: string, init: RequestInit = {}
   const [cleanPath, queryString] = path.split("?");
   const params = new URLSearchParams(queryString ?? "");
 
+  const avatarMap = (state as unknown as { avatars?: Record<string, string | null> }).avatars ?? {};
+  const activePersonaId = getSandboxPersonaId();
+  const personaObj = SANDBOX_PERSONAS.find((x) => x.id === activePersonaId);
+  const currentUser = personaObj
+    ? {
+        id: personaObj.id,
+        email: personaObj.email,
+        full_name: personaObj.full_name,
+        avatar_url: avatarMap[personaObj.id] ?? null,
+        is_system_admin: false,
+      }
+    : { ...state.me, avatar_url: avatarMap[state.me.id] ?? state.me.avatar_url ?? null };
+
   if (cleanPath === "/health") return { status: "ok", service: "local-sandbox", version: "preview" } as T;
   const attachLinkedScopes = (items: Array<Record<string, unknown>>) => {
     const pLib = (state.personalLibrary ?? []) as Array<Record<string, unknown>>;
@@ -676,7 +689,7 @@ export async function handleSandboxFetch<T>(path: string, init: RequestInit = {}
       created_at: string;
       decided_at: string | null;
     }>;
-    const uid = state.me.id;
+    const uid = currentUser.id;
     const userName = (id: string) =>
       Object.values(state.members)
         .flat()
@@ -684,7 +697,7 @@ export async function handleSandboxFetch<T>(path: string, init: RequestInit = {}
       Object.values(state.workspaceMembers ?? {})
         .flat()
         .find((m) => m.user_id === id)?.full_name ??
-      (id === state.me.id ? state.me.full_name : "Thành viên");
+      (id === currentUser.id ? currentUser.full_name : "Thành viên");
 
     return items.map((item) => {
       const pidPaper = String(item.paper_id ?? "");
@@ -876,7 +889,7 @@ export async function handleSandboxFetch<T>(path: string, init: RequestInit = {}
     if (enriched.can_edit) throw new Error("Bạn đã có quyền chỉnh sửa tài liệu này.");
     const sAny = state as unknown as Record<string, unknown>;
     const reqs = (sAny.libraryEditRequests as Array<Record<string, unknown>> | undefined) ?? [];
-    if (reqs.some((r) => r.library_entry_id === eid && r.requester_id === state.me.id && r.status === "pending")) {
+    if (reqs.some((r) => r.library_entry_id === eid && r.requester_id === currentUser.id && r.status === "pending")) {
       throw new Error("Bạn đã gửi yêu cầu và đang chờ cấp quyền.");
     }
     const reqId = makeId("lib-req");
@@ -890,15 +903,15 @@ export async function handleSandboxFetch<T>(path: string, init: RequestInit = {}
         : `Thư viện đề tài · ${state.projects.find((p) => p.id === found.project_id)?.title ?? ""}`,
       workspace_id: (found.workspace_id as string | null) ?? null,
       project_id: (found.project_id as string | null) ?? null,
-      requester_id: state.me.id,
-      requester_name: state.me.full_name,
+      requester_id: currentUser.id,
+      requester_name: currentUser.full_name,
       owner_id: String(enriched.added_by),
       owner_name: String(enriched.added_by_name ?? "Người đăng"),
       reason: (body.reason as string | null) ?? null,
       status: "pending",
       created_at: new Date().toISOString(),
       decided_at: null,
-      can_decide: String(enriched.added_by) === state.me.id,
+      can_decide: String(enriched.added_by) === currentUser.id,
       can_cancel: true,
       warning_includes_delete: true,
     };
@@ -909,7 +922,7 @@ export async function handleSandboxFetch<T>(path: string, init: RequestInit = {}
         project_id: String(found.project_id ?? "proj-local-01"),
         category: "inbox_action",
         event_type: "library_edit_requested",
-        title: `${state.me.full_name} xin quyền chỉnh sửa tài liệu “${String(found.title ?? "")}”`,
+        title: `${currentUser.full_name} xin quyền chỉnh sửa tài liệu “${String(found.title ?? "")}”`,
         body: (body.reason as string | null) ?? newReq.scope_label,
         target_type: "library_edit_request",
         target_id: reqId,
@@ -933,8 +946,8 @@ export async function handleSandboxFetch<T>(path: string, init: RequestInit = {}
     if (method === "GET" && !action) {
       return {
         ...req,
-        can_decide: req.status === "pending" && req.owner_id === state.me.id,
-        can_cancel: req.status === "pending" && req.requester_id === state.me.id,
+        can_decide: req.status === "pending" && req.owner_id === currentUser.id,
+        can_cancel: req.status === "pending" && req.requester_id === currentUser.id,
         warning_includes_delete: true,
       } as T;
     }
@@ -948,7 +961,7 @@ export async function handleSandboxFetch<T>(path: string, init: RequestInit = {}
       return { ...req, can_decide: false, can_cancel: false } as T;
     }
     if (method === "POST" && (action === "approve" || action === "reject")) {
-      if (req.owner_id !== state.me.id) throw new Error("Chỉ người đăng tài liệu mới có quyền duyệt.");
+      if (req.owner_id !== currentUser.id) throw new Error("Chỉ người đăng tài liệu mới có quyền duyệt.");
       const now = new Date().toISOString();
       req.status = action === "approve" ? "approved" : "rejected";
       req.decided_at = now;
@@ -1066,19 +1079,6 @@ export async function handleSandboxFetch<T>(path: string, init: RequestInit = {}
       return attachLinkedScopes([copied])[0] as T;
     }
   }
-
-  const avatarMap = (state as unknown as { avatars?: Record<string, string | null> }).avatars ?? {};
-  const activePersonaId = getSandboxPersonaId();
-  const personaObj = SANDBOX_PERSONAS.find((x) => x.id === activePersonaId);
-  const currentUser = personaObj
-    ? {
-        id: personaObj.id,
-        email: personaObj.email,
-        full_name: personaObj.full_name,
-        avatar_url: avatarMap[personaObj.id] ?? null,
-        is_system_admin: false,
-      }
-    : { ...state.me, avatar_url: avatarMap[state.me.id] ?? state.me.avatar_url ?? null };
 
   if (cleanPath === "/me") return currentUser as T;
   if (cleanPath === "/auth/sync") {

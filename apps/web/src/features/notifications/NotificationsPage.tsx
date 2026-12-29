@@ -432,7 +432,7 @@ export function NotificationsPage() {
                     </div>
                   )}
 
-                  {ctaLabel && selected.target_type && (
+                  {ctaLabel && selected.target_type && selected.target_type !== "library_edit_request" && (
                     <div className="pt-2">
                       <button
                         type="button"
