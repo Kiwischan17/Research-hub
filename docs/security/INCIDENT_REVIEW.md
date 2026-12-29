@@ -63,3 +63,17 @@ Kiểm tra trực tiếp mã nguồn `git show 704a3dbd:apps/web/src/features/au
 | `dpl_Fe6ZTQLo1Snv8iEHKn8A5F9cRJ5N` | Preview | READY | `451e1e5` | 2026-12-29 17:44:44 | `researchos-web-beta-o8gkjn54a-kiwichan-17.vercel.app` |
 | `dpl_wHX8yzZQibdfNhqKr2L9DkLn4reQ` | Production (cũ) | READY | `8f29056` | 2026-12-29 17:34:34 | `researchos-web-beta-j26131dxx-kiwichan-17.vercel.app` |
 
+---
+
+## 6. Bằng chứng xác minh sau khi xóa (Post-Cleanup Verification)
+
+- **Thời điểm xác minh:** 2026-12-30 04:03 (ICT) / 2026-12-29 21:03 (UTC)
+- **Kết quả kiểm tra `list_deployments` trên `researchos-web-beta`:** Toàn bộ 11 deployment thuộc nhánh `design/my-space-toolkit` (bao gồm `dpl_G43yipj2roEEJoCJoGLhhvEt95DF`) đã bị xóa khỏi Vercel; nhánh GitHub và lịch sử Git vẫn giữ nguyên.
+- **Kết quả kiểm tra HTTP trực tiếp (không xác thực):**
+  - `https://researchos-web-beta-git-design-my-space-toolkit-kiwichan-17.vercel.app` → **`404 Not Found`**
+  - `https://researchos-web-beta-ms7fsteqv-kiwichan-17.vercel.app` → **`404 Not Found`**
+  - `https://researchos-web-beta.vercel.app` → **`404 Not Found`**
+  - `https://poel-lab.vercel.app` → **`302` → `vercel.com/sso-api`** (POEL giữ nguyên, khóa an toàn bởi Vercel SSO)
+  - `https://poel-lab-api.vercel.app/api/v1/health` → **`200 OK`** (`{"status":"ok","service":"researchos-api","version":"0.3.0"}`)
+- **Trạng thái tổng thể:** Đã hoàn tất thu hồi URL cũ, đổi mật khẩu + bật 2FA Google, gửi yêu cầu Google Safe Browsing xem xét lại và lưu bằng chứng đối chiếu.
+
