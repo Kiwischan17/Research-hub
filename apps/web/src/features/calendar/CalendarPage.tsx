@@ -1180,11 +1180,12 @@ export function CalendarPage() {
               </div>
               <button
                 type="button"
-                className="ros-btn-ghost !min-h-[28px] !p-1.5"
+                className="ros-icon-btn ros-icon-btn--sm"
                 onClick={() => setPollHistoryOpen(false)}
                 aria-label="Đóng lịch sử khảo sát"
+                title="Đóng"
               >
-                <MaterialIcon name="close" size={15} />
+                <MaterialIcon name="close" size={16} />
               </button>
             </div>
 
@@ -1244,11 +1245,12 @@ export function CalendarPage() {
               </div>
               <button
                 type="button"
-                className="ros-btn-ghost !min-h-[28px] !p-1.5"
+                className="ros-icon-btn ros-icon-btn--sm"
                 onClick={() => setSelectedItem(null)}
                 aria-label="Đóng bảng chi tiết"
+                title="Đóng"
               >
-                <MaterialIcon name="close" size={15} />
+                <MaterialIcon name="close" size={16} />
               </button>
             </div>
 

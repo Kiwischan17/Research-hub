@@ -1263,8 +1263,8 @@ export function LibraryPage() {
                     <div style={{ width: `${pendingPdf.progress}%` }} />
                   </div>
                 </div>
-                <button type="button" onClick={() => setPendingPdf(null)} aria-label="Gỡ tệp">
-                  <MaterialIcon name="close" size={14} />
+                <button type="button" className="ros-icon-btn ros-icon-btn--sm" onClick={() => setPendingPdf(null)} aria-label="Gỡ tệp" title="Gỡ tệp">
+                  <MaterialIcon name="close" size={15} />
                 </button>
               </div>
             )}

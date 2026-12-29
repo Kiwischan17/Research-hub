@@ -363,13 +363,13 @@ export function ProjectsPage() {
                   {sideWsMenuId === ws.id && (
                     <div
                       role="menu"
-                      className="absolute right-1 top-8 z-30 min-w-[172px] rounded-lg border border-[#E5E5E5] bg-white py-1 shadow-sm"
+                      className="absolute right-1 top-8 z-30 min-w-[172px] rounded-lg border border-[var(--border-subtle)] bg-[var(--card-bg)] py-1 shadow-sm"
                       onClick={(e) => e.stopPropagation()}
                     >
                       <button
                         type="button"
                         role="menuitem"
-                        className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-[13px] text-[#303036] hover:bg-[#F0F0F0]"
+                        className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-[13px] text-[var(--text-primary)] hover:bg-[var(--surface-muted)]"
                         onClick={() => {
                           setSelectedWsId(ws.id);
                           setSideWsMenuId(null);
@@ -615,7 +615,7 @@ export function ProjectsPage() {
                             <div className="relative inline-flex items-center gap-1">
                               <button
                                 type="button"
-                                className="inline-flex h-7 w-7 items-center justify-center rounded-md text-[var(--text-muted)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)]"
+                                className="ros-icon-btn ros-icon-btn--sm"
                                 aria-label={`Tùy chọn cho ${p.title}`}
                                 aria-expanded={openMenuId === p.id}
                                 onClick={(e) => {
@@ -628,13 +628,13 @@ export function ProjectsPage() {
                               {openMenuId === p.id && (
                                 <div
                                   role="menu"
-                                  className="absolute right-0 top-8 z-20 min-w-[168px] rounded-lg border border-[var(--border-subtle)] bg-white py-1 text-left shadow-sm"
+                                  className="absolute right-0 top-8 z-20 min-w-[168px] rounded-lg border border-[var(--border-subtle)] bg-[var(--card-bg)] py-1 text-left shadow-sm"
                                   onClick={(e) => e.stopPropagation()}
                                 >
                                   <button
                                     type="button"
                                     role="menuitem"
-                                    className="flex w-full items-center gap-2 px-3 py-1.5 text-[13px] text-[var(--text-primary)] hover:bg-[var(--surface-hover)]"
+                                    className="flex w-full items-center gap-2 px-3 py-1.5 text-[13px] text-[var(--text-primary)] hover:bg-[var(--surface-muted)]"
                                     onClick={() => {
                                       setOpenMenuId(null);
                                       setDetailProject(p);

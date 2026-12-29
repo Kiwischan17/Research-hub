@@ -1666,7 +1666,7 @@ export function WorkspacePage() {
             </div>
             <button
               type="button"
-              className="w-7 h-7 rounded-md border-0 bg-transparent hover:bg-[var(--surface-muted)] text-[var(--text-secondary)] grid place-items-center cursor-pointer"
+              className="ros-icon-btn ros-icon-btn--sm"
               onClick={() => {
                 setPanelOpen(false);
                 setSelectedMemberId(null);
@@ -1674,7 +1674,7 @@ export function WorkspacePage() {
               aria-label="Đóng bảng thông tin"
               title="Đóng"
             >
-              <MaterialIcon name="close" size={15} />
+              <MaterialIcon name="close" size={16} />
             </button>
           </div>
 

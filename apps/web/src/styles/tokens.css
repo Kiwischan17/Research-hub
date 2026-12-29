@@ -343,6 +343,54 @@ textarea {
   background-color: var(--surface-tint);
 }
 
+/* Ghost Icon Button (Notion & Linear style: borderless, transparent, hover surface) */
+.ros-icon-btn {
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border-radius: 7px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-secondary);
+  display: inline-grid;
+  place-items: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  font-size: 16px;
+  line-height: 1;
+  box-shadow: none;
+  transition: background-color 140ms ease, color 140ms ease;
+}
+
+.ros-icon-btn:hover:not(:disabled),
+.ros-icon-btn[aria-expanded="true"] {
+  background-color: var(--surface-muted);
+  color: var(--text-primary);
+}
+
+.ros-icon-btn:active:not(:disabled) {
+  background-color: color-mix(in srgb, var(--text-primary) 10%, transparent);
+}
+
+.ros-icon-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.ros-icon-btn--sm {
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+}
+
+@media (hover: none), (max-width: 768px) {
+  .ros-icon-btn,
+  .ros-icon-btn--sm {
+    min-width: 36px;
+    min-height: 36px;
+  }
+}
+
 /* Semantic Pastel Tint Pills */
 .ros-pill {
   display: inline-flex;

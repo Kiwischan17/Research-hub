@@ -239,7 +239,7 @@ export function ObservatoryPage() {
       {notice && (
         <div className="font-technical text-xs px-4 py-2.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-panel)] flex items-center justify-between">
           <span>{notice}</span>
-          <button type="button" onClick={() => setNotice(null)} className="text-[var(--text-muted)] cursor-pointer bg-transparent border-0">
+          <button type="button" onClick={() => setNotice(null)} className="ros-icon-btn ros-icon-btn--sm" aria-label="Đóng thông báo" title="Đóng">
             <MaterialIcon name="close" size={15} />
           </button>
         </div>

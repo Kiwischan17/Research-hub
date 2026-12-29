@@ -869,7 +869,7 @@ export function TasksPage() {
               </div>
               <div className="flex flex-wrap items-center gap-2">
                 <div className="inline-flex items-center gap-1">
-                  <button type="button" onClick={() => shiftTl(-1)} className="ros-btn-ghost !min-h-[28px] !py-0.5 !px-2 !text-xs" aria-label="Khoảng trước">‹</button>
+                  <button type="button" onClick={() => shiftTl(-1)} className="ros-icon-btn ros-icon-btn--sm" aria-label="Khoảng trước" title="Khoảng trước">‹</button>
                   <button
                     type="button"
                     onClick={() => {
@@ -880,7 +880,7 @@ export function TasksPage() {
                   >
                     Hôm nay
                   </button>
-                  <button type="button" onClick={() => shiftTl(1)} className="ros-btn-ghost !min-h-[28px] !py-0.5 !px-2 !text-xs" aria-label="Khoảng sau">›</button>
+                  <button type="button" onClick={() => shiftTl(1)} className="ros-icon-btn ros-icon-btn--sm" aria-label="Khoảng sau" title="Khoảng sau">›</button>
                 </div>
                 <div className="m02-view-switch" role="group" aria-label="Đơn vị thời gian">
                   {(["day", "week", "month"] as const).map((s) => (
@@ -1126,10 +1126,11 @@ export function TasksPage() {
                   <button
                     type="button"
                     onClick={() => setTlQuickTask(null)}
-                    className="ros-btn-ghost !min-h-[28px] !py-1 !px-2 !text-xs"
+                    className="ros-icon-btn ros-icon-btn--sm"
                     aria-label="Đóng thông tin nhanh"
+                    title="Đóng"
                   >
-                    <MaterialIcon name="close" size={14} />
+                    <MaterialIcon name="close" size={16} />
                   </button>
                 </div>
               </div>
