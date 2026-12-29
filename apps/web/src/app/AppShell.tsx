@@ -2,14 +2,24 @@ import { FormEvent, useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { SearchHit, researchApi } from "../shared/api/client";
+import {
+  SANDBOX_PERSONAS,
+  getSandboxPersonaId,
+  isSandboxAllowed,
+  isSandboxEnabled,
+  resetSandboxData,
+  setSandboxEnabled,
+  setSandboxPersonaId,
+} from "../shared/api/localSandbox";
 import { supabase } from "../shared/api/supabase";
 import { SettingsModal, SettingsTab } from "../shared/ui/SettingsModal";
+import { FloatingFocusTimer } from "../features/toolkit/FloatingFocusTimer";
 import { MaterialIcon, MaterialIconName } from "../shared/ui/MaterialIcon";
 import { UserAvatar } from "../shared/ui/UserAvatar";
 import { buildEntityUrl } from "../shared/lib/deepLinks";
 
 const GLOBAL_NAV: { to: string; match: string[]; label: string; shortcut: string; icon: MaterialIconName }[] = [
-  { to: "/", match: ["/"], label: "Trang cá nhân", shortcut: "1", icon: "home" },
+  { to: "/", match: ["/", "/toolkit/notebook", "/toolkit/map"], label: "Trang cá nhân", shortcut: "1", icon: "home" },
   { to: "/projects", match: ["/projects", "/workspace", "/tasks"], label: "Nhóm & Đề tài", shortcut: "2", icon: "folder" },
   { to: "/library", match: ["/library"], label: "Thư viện cá nhân", shortcut: "3", icon: "library" },
   { to: "/calendar", match: ["/calendar"], label: "Lịch", shortcut: "4", icon: "calendar" },
@@ -45,6 +55,10 @@ export function AppShell() {
     setSettingsTab(tab);
     setSettingsOpen(true);
   };
+  const [sandbox, setSandbox] = useState<boolean>(() => isSandboxEnabled());
+  const [sandboxPersonaId, setSandboxPersonaState] = useState<string>(() => getSandboxPersonaId());
+  const [timerSignal, setTimerSignal] = useState(0);
+  const openFocusTimer = () => setTimerSignal((s) => s + 1);
   const request=useRef(0), dialog=useRef<HTMLDialogElement>(null), input=useRef<HTMLInputElement>(null), trigger=useRef<HTMLButtonElement>(null);
   const health=useQuery({queryKey:["api-health"],queryFn:researchApi.health,retry:false});
   const me=useQuery({queryKey:["me"],queryFn:researchApi.getMe,enabled:Boolean(email),retry:false});
@@ -52,6 +66,23 @@ export function AppShell() {
   const displayName = me.data?.full_name || email || "Tài khoản";
   const initials = displayName.split(/\s+/).filter(Boolean).slice(-2).map((w) => w[0]?.toUpperCase() ?? "").join("") || "U";
 
+  function toggleSandbox(next: boolean) {
+    if (!isSandboxAllowed()) {
+      setSandboxEnabled(false);
+      setSandbox(false);
+      return;
+    }
+    setSandboxEnabled(next);
+    setSandbox(next);
+    queryClient.clear();
+    void queryClient.resetQueries();
+  }
+  function switchSandboxPersona(nextId: string) {
+    setSandboxPersonaId(nextId);
+    setSandboxPersonaState(nextId);
+    queryClient.clear();
+    void queryClient.resetQueries();
+  }
   useEffect(()=>{
     document.documentElement.dataset.theme = theme;
     localStorage.setItem("ros-theme", theme);
@@ -63,6 +94,13 @@ export function AppShell() {
     supabase.auth.getSession().then(({data})=>{if(mounted)setEmail(data.session?.user.email??null)});
     const {data:sub}=supabase.auth.onAuthStateChange((event,session)=>{
       setEmail(session?.user.email??null);
+      if(event==="SIGNED_IN" && session){
+        const meta = (session.user.user_metadata ?? {}) as Record<string, unknown>;
+        const fullName = typeof meta.full_name === "string" ? meta.full_name : (typeof meta.name === "string" ? meta.name : undefined);
+        const avatarUrl = typeof meta.avatar_url === "string" ? meta.avatar_url : undefined;
+        researchApi.syncAuth(fullName).catch(()=>{});
+        void avatarUrl;
+      }
       if(event==="SIGNED_OUT"){queryClient.clear();setResult(null);}
     });
     return ()=>{mounted=false;sub.subscription.unsubscribe()};
@@ -156,6 +194,16 @@ export function AppShell() {
       <div className="ros-rail-group">
         <button
           type="button"
+          className="ros-rail-btn"
+          onClick={openFocusTimer}
+          data-tooltip="Đồng hồ tập trung"
+          aria-label="Mở đồng hồ tập trung"
+          title="Đồng hồ tập trung"
+        >
+          <MaterialIcon name="timer" size={19} />
+        </button>
+        <button
+          type="button"
           ref={trigger}
           className="ros-rail-btn"
           onClick={() => setSearchOpen(true)}
@@ -220,7 +268,7 @@ export function AppShell() {
 
     <div className="ros-workspace-frame" data-project-dock={inProjectWorkspace}>
       {signOutError&&<p className="folio-global-error" role="alert">Chưa đăng xuất được. Hãy thử lại.</p>}
-      <main id="researchos-content" tabIndex={-1} className="mp-app-main" data-home={fullBleed}><Outlet context={{ openSettings }} /></main>
+      <main id="researchos-content" tabIndex={-1} className="mp-app-main" data-home={fullBleed} data-toolkit={location.pathname.startsWith("/toolkit/")}><Outlet context={{ openSettings, openFocusTimer }} /></main>
       {inProjectWorkspace && (
         <nav className="ros-context-dock" aria-label="Điều hướng trong đề tài">
           {activeProjectForDock && (
@@ -276,5 +324,6 @@ export function AppShell() {
       initials={initials}
       onSignOut={signOut}
     />
+    <FloatingFocusTimer userId={me.data?.id || "default"} openSignal={timerSignal} />
   </div>
 }

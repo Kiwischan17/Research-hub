@@ -23,6 +23,7 @@ import { SearchPage } from "./features/search/SearchPage";
 import { WorkspacePage } from "./features/research-workspace/WorkspacePage";
 import { ProjectsPage } from "./features/system-core/ProjectsPage";
 import { SystemCorePage } from "./features/system-core/SystemCorePage";
+import { ThinkingCanvasPage } from "./features/toolkit/ThinkingCanvasPage";
 import { ToastProvider } from "./shared/ui/ToastProvider";
 
 const queryClient = new QueryClient();
@@ -43,6 +44,8 @@ createRoot(document.getElementById("root")!).render(
             <Route path="/calendar" element={<CalendarPage />} />
             <Route path="/notifications" element={<NotificationsPage />} />
             <Route path="/search" element={<SearchPage />} />
+            <Route path="/toolkit/notebook" element={<ThinkingCanvasPage mode="notebook" />} />
+            <Route path="/toolkit/map" element={<ThinkingCanvasPage mode="map" />} />
             <Route path="/observatory" element={<Navigate to="/workspace" replace />} />
             <Route
               path="*"

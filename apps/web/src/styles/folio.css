@@ -20,36 +20,228 @@
 .folio-inline-warning {border-left:3px solid #E23D8B;padding:10px 12px;color:var(--text);background:var(--surface-tint);font-size:12px;line-height:1.6}
 .folio-inline-warning a,.folio-inline-warning button {text-decoration:underline;color:var(--action)}
 
-/* Login: an original printed composition, form independent of art. */
-.folio-login {display:grid;grid-template-columns: minmax(0,1.25fr) minmax(0,1fr);min-height:100svh;background:#F6FBFA;color:#151525}
-.folio-login-art{position:relative;min-height:100svh;isolation:isolate;display:flex;flex-direction:column;justify-content:space-between;background:#2A28AD;color:#F6FBFA;overflow:hidden;padding:clamp(26px,4vw,66px)}
-.folio-login-mark{position:relative;z-index:2;font-family:var(--font-display);font-size:32px;line-height:1;font-weight:600}
-.folio-unfold{position:absolute;inset:7% 4% 24%;z-index:-1;display:flex;align-items:center;justify-content:center}
-.folio-login-image{width:100%;height:100%;object-fit:contain;object-position:center 46%;display:block;mix-blend-mode:normal}
-.folio-unfold-play{animation:folio-unfold .85s cubic-bezier(.2,.7,.25,1) both;transform-origin:center}
-@keyframes folio-unfold {from{clip-path:inset(0 50% 0 50%);transform:scale(.92)}to{clip-path:inset(0);transform:scale(1)}}
-.folio-login-caption {position:relative;margin-top:auto;padding-top:34px;max-width:560px;z-index:1}
-.folio-login-caption h1{font-family:var(--font-display);font-size:clamp(42px,4.8vw,68px);font-weight:600;line-height:1.1;letter-spacing:-.015em;margin:0 0 20px}
-.folio-login-caption h1 em{font-style:italic;color:#FBF09E}
-.folio-login-caption p {color:#F6FBFA;font-size:14px;line-height:1.6;max-width:380px;margin:0}
-.folio-skip{position:absolute;top:33px;right:32px;z-index:4;background:#151525;border:1px solid #F6FBFA80;border-radius:4px;color:#F6FBFA;font-size:11px;padding:9px 12px}
-.folio-login-main{padding:clamp(30px,5vw,88px);display:flex;align-items:center;justify-content:center;position:relative;background:#F6FBFA}
-.folio-login-smallmark{display:none}
-.folio-login-form{width:min(100%,400px);margin:auto}
-.folio-login-form h2{font-family:var(--font-display);font-size:clamp(44px,4.6vw,68px);font-weight:600;line-height:1.08;letter-spacing:-.015em;margin:0 0 24px}
-.folio-login-form .folio-muted{font-size:14px;max-width:340px;margin:0 0 43px}
-.folio-login-fields{display:grid;gap:21px}
-.folio-login-fields label{font-size:13px;font-weight:600;display:grid;gap:10px}
-.folio-login-fields input{width:100%;border:1px solid #BFCAC8;border-radius:5px;background:transparent;padding:14px 13px;font-size:14px;color:#151525}
-.folio-login-fields input::placeholder{color:#777786}
-.folio-password{position:relative}
-.folio-password input{padding-right:67px}
-.folio-password button{position:absolute;right:8px;top:7px;bottom:7px;border:none;background:transparent;color:#222174;font-size:12px;padding:0 10px}
-.folio-login-submit{background:#2A28AD;color:#F6FBFA;justify-content:space-between;padding:16px 19px;font-size:15px;margin-top:8px}
-.folio-login-submit span{font-size:23px;line-height:1}
-.folio-form-error{font-size:12px;line-height:1.55;color:#8a1649;background:#E23D8B12;border-left:3px solid #E23D8B;padding:12px;margin-top:18px}
-.folio-login-note{font-size:12px;color:#565672;line-height:1.6;margin:24px 0 0;padding-top:20px;border-top:1px solid #15152526}
-.folio-login-foot{position:absolute;bottom:29px;right:clamp(30px,5vw,88px);font-family:var(--font-display);font-size:17px;font-style:italic;color:#565672}
+/* Minimal Authentication UI (Notion / Linear inspired) */
+.ros-auth-shell {
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  background: var(--canvas);
+  color: var(--text-primary);
+  font-family: var(--font-functional);
+}
+
+.ros-auth-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 20px 28px;
+}
+
+.ros-auth-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  color: var(--text-primary);
+}
+
+.ros-auth-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--action-primary);
+}
+
+.ros-auth-main {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px 20px 64px;
+}
+
+.ros-auth-form {
+  width: 100%;
+  max-width: 360px;
+}
+
+.ros-auth-heading {
+  margin-bottom: 24px;
+}
+
+.ros-auth-heading h1 {
+  margin: 0 0 6px;
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 1.25;
+  letter-spacing: -0.025em;
+  color: var(--text-primary);
+}
+
+.ros-auth-heading p {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+
+.ros-auth-fields {
+  display: grid;
+  gap: 16px;
+}
+
+.ros-auth-label {
+  display: grid;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-primary);
+}
+
+.ros-auth-input {
+  width: 100%;
+  height: 40px;
+  padding: 0 12px;
+  border: 1px solid var(--border-input);
+  border-radius: 6px;
+  background: var(--canvas);
+  color: var(--text-primary);
+  font-family: inherit;
+  font-size: 14px;
+  transition: border-color 140ms ease, background-color 140ms ease;
+}
+
+.ros-auth-input::placeholder {
+  color: var(--text-secondary);
+  opacity: 0.75;
+}
+
+.ros-auth-input:hover {
+  border-color: var(--text-secondary);
+}
+
+.ros-auth-input:focus {
+  outline: none;
+  border-color: var(--action-primary);
+}
+
+.ros-auth-password {
+  position: relative;
+}
+
+.ros-auth-password .ros-auth-input {
+  padding-right: 54px;
+}
+
+.ros-auth-toggle-pw {
+  position: absolute;
+  right: 6px;
+  top: 50%;
+  transform: translateY(-50%);
+  height: 28px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.ros-auth-toggle-pw:hover {
+  color: var(--text-primary);
+  background: var(--surface-muted);
+}
+
+.ros-auth-submit {
+  width: 100%;
+  height: 40px;
+  margin-top: 4px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--action-primary);
+  color: var(--action-on-primary);
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 140ms ease, opacity 140ms ease;
+}
+
+.ros-auth-submit:hover:not(:disabled) {
+  background: var(--action-primary-hover);
+}
+
+.ros-auth-submit:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+
+.ros-auth-divider {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 18px 0;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.ros-auth-divider::before,
+.ros-auth-divider::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--border-subtle);
+}
+
+.ros-auth-secondary {
+  width: 100%;
+  height: 38px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-primary);
+  font-family: inherit;
+  font-size: 13.5px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+
+.ros-auth-secondary:hover {
+  background: var(--surface-panel);
+  border-color: var(--border-input);
+}
+
+.ros-auth-error {
+  margin: 14px 0 0;
+  padding: 10px 12px;
+  border-radius: 6px;
+  background: var(--review-fill);
+  color: var(--review-text);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+.ros-auth-note {
+  margin: 22px 0 0;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--text-secondary);
+  text-align: center;
+}
+
+@media (max-width: 480px) {
+  .ros-auth-header {
+    padding: 16px 20px;
+  }
+  .ros-auth-main {
+    padding: 20px 20px 48px;
+  }
+}
 
 /* App shell: aligned masthead and real adaptive navigation, not a floating dashboard dock. */
 .folio-shell {min-height:100svh;background:var(--surface);display:grid;grid-template-rows:auto auto 1fr;grid-template-columns:1fr}

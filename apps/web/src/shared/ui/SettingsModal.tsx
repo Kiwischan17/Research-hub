@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { NotificationPreferences, researchApi } from "../api/client";
+import { isSandboxAllowed } from "../api/localSandbox";
 import { MaterialIcon } from "./MaterialIcon";
 import { DEFAULT_AVATARS, UserAvatar } from "./UserAvatar";
 import { useToast } from "./ToastProvider";
@@ -322,6 +323,42 @@ export function SettingsModal({
                     }}
                   />
                 </label>
+
+                {isSandboxAllowed() && (
+                  <>
+                    <label className="ros-settings-row cursor-pointer">
+                      <div>
+                        <div className="ros-settings-label">Chế độ dùng thử (Lưu tạm)</div>
+                        <div className="ros-settings-desc">Lưu dữ liệu thử nghiệm trên trình duyệt, không ghi vào hệ thống thật.</div>
+                      </div>
+                      <input
+                        type="checkbox"
+                        className="ros-switch"
+                        checked={sandbox}
+                        onChange={(e) => onToggleSandbox(e.target.checked)}
+                      />
+                    </label>
+
+                    {sandbox && (
+                      <div className="ros-settings-row">
+                        <div>
+                          <div className="ros-settings-label">Đặt lại dữ liệu dùng thử</div>
+                          <div className="ros-settings-desc">Khôi phục toàn bộ dữ liệu mẫu ban đầu trên trình duyệt.</div>
+                        </div>
+                        <button
+                          type="button"
+                          className="ros-btn-ghost !min-h-[32px] !py-1 !px-3 !text-xs shrink-0"
+                          onClick={() => {
+                            onResetSandbox();
+                            toast.success("Đã khôi phục dữ liệu mẫu");
+                          }}
+                        >
+                          Đặt lại
+                        </button>
+                      </div>
+                    )}
+                  </>
+                )}
               </div>
             )}
 

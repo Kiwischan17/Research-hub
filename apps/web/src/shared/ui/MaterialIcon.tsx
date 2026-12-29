@@ -1,3 +1,6 @@
+import appsIcon from "@material-design-icons/svg/outlined/apps.svg?raw";
+import timerIcon from "@material-design-icons/svg/outlined/timer.svg?raw";
+import accountTreeIcon from "@material-design-icons/svg/outlined/account_tree.svg?raw";
 import homeIcon from "@material-design-icons/svg/outlined/home.svg?raw";
 import menuBookIcon from "@material-design-icons/svg/outlined/menu_book.svg?raw";
 import codeIcon from "@material-design-icons/svg/outlined/code.svg?raw";
@@ -19,6 +22,8 @@ import infoIcon from "@material-design-icons/svg/outlined/info.svg?raw";
 import archiveIcon from "@material-design-icons/svg/outlined/archive.svg?raw";
 import pinIcon from "@material-design-icons/svg/outlined/push_pin.svg?raw";
 import pinFilledIcon from "@material-design-icons/svg/filled/push_pin.svg?raw";
+import volumeUpIcon from "@material-design-icons/svg/outlined/volume_up.svg?raw";
+import volumeOffIcon from "@material-design-icons/svg/outlined/volume_off.svg?raw";
 
 import arrowRightIcon from "@material-design-icons/svg/outlined/arrow_forward.svg?raw";
 import arrowUpRightIcon from "@material-design-icons/svg/outlined/north_east.svg?raw";
@@ -27,6 +32,9 @@ const ICON_REGISTRY = {
   arrow: arrowRightIcon,
   diagonal: arrowUpRightIcon,
   home: homeIcon,
+  apps: appsIcon,
+  timer: timerIcon,
+  accountTree: accountTreeIcon,
   library: menuBookIcon,
   workspace: codeIcon,
   tasks: taskAltIcon,
@@ -47,6 +55,8 @@ const ICON_REGISTRY = {
   archive: archiveIcon,
   pin: pinIcon,
   pinFilled: pinFilledIcon,
+  volumeUp: volumeUpIcon,
+  volumeOff: volumeOffIcon,
 } as const;
 
 export type MaterialIconName = keyof typeof ICON_REGISTRY;

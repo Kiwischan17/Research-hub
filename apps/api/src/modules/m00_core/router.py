@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 
 from core.errors import ProblemDetailException
 from core.security import AuthenticatedUser, get_current_user, get_db_session, require_project_role
+from core.validation import validate_safe_http_url
 from modules.m00_core.models import AuditLog, Project, ProjectMember, User, Workspace, WorkspaceMember
 
 router = APIRouter(tags=["M00 System Core"])
@@ -137,7 +138,8 @@ def sync_user_profile(
     auth_user: AuthenticatedUser = Depends(get_current_user),
     db: Session = Depends(get_db_session),
 ) -> UserProfileOut:
-    user = _ensure_user_row(db, auth_user, full_name=body.full_name, avatar_url=body.avatar_url)
+    safe_avatar = validate_safe_http_url(body.avatar_url, field_name="avatar_url", allow_relative_static=True)
+    user = _ensure_user_row(db, auth_user, full_name=body.full_name, avatar_url=safe_avatar if body.avatar_url is not None else None)
     db.commit()
     db.refresh(user)
     return UserProfileOut(

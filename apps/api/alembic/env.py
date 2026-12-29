@@ -4,6 +4,7 @@ import os
 from alembic import context
 from sqlalchemy import engine_from_config, pool
 
+from core.config import Settings
 from core.db import Base
 
 config = context.config
@@ -14,7 +15,12 @@ target_metadata = Base.metadata
 
 
 def get_migration_url() -> str:
-    return os.getenv("DATABASE_MIGRATION_URL") or config.get_main_option("sqlalchemy.url") or ""
+    env_url = os.getenv("DATABASE_MIGRATION_URL")
+    if env_url:
+        return env_url
+    root_env = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "..", ".env"))
+    settings = Settings(_env_file=root_env if os.path.exists(root_env) else ".env")
+    return settings.database_migration_url or config.get_main_option("sqlalchemy.url") or ""
 
 
 def run_migrations_offline() -> None:

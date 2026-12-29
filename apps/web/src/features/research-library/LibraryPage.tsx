@@ -1,10 +1,12 @@
 import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { sanitizeCsvCell } from "../../shared/lib/safeUrl";
 import { LibraryEntryItem, researchApi } from "../../shared/api/client";
 import { CenteredDialog, CopyChip, StatusPill } from "../../shared/ui/EditorialPrimitives";
 import { MaterialIcon } from "../../shared/ui/MaterialIcon";
 import { PaperCoverSvg } from "./PaperCoverSvg";
+import { loadLocalFile, saveLocalFile } from "../../shared/lib/localFileStore";
 import { useToast } from "../../shared/ui/ToastProvider";
 
 type ArchiveViewMode = "archive" | "profile" | "reader";
@@ -61,9 +63,13 @@ export function LibraryPage() {
   const workspaces = useQuery({ queryKey: ["workspaces"], queryFn: () => researchApi.listWorkspaces(), retry: false });
   const projects = useQuery({ queryKey: ["projects", "all"], queryFn: () => researchApi.listProjects(), retry: false });
 
+  const navParam = searchParams.get("nav");
   const [viewMode, setViewMode] = useState<ArchiveViewMode>("archive");
   const [layoutMode, setLayoutMode] = useState<LayoutMode>("gallery");
-  const [navFilter, setNavFilter] = useState<NavFilter>("all");
+  const [navFilter, setNavFilter] = useState<NavFilter>(navParam === "pinned" ? "pinned" : "all");
+  useEffect(() => {
+    if (navParam === "pinned") setNavFilter("pinned");
+  }, [navParam]);
   const [selectedTag, setSelectedTag] = useState<string | null>(null);
   const [sortBy, setSortBy] = useState<SortMode>("recent");
   const [searchQuery, setSearchQuery] = useState("");
@@ -76,6 +82,7 @@ export function LibraryPage() {
   const [manualTitle, setManualTitle] = useState("");
   const [pinOnAdd, setPinOnAdd] = useState(false);
   const [localPdfMap, setLocalPdfMap] = useState<Record<string, { name: string; size: string; url: string }>>({});
+  const [pendingPdfFile, setPendingPdfFile] = useState<File | null>(null);
   const [pendingPdf, setPendingPdf] = useState<{ name: string; size: string; url: string; progress: number } | null>(null);
   const [uploadError, setUploadError] = useState<string | null>(null);
 
@@ -200,6 +207,14 @@ export function LibraryPage() {
   function openReader(item: LibraryEntryItem) {
     syncForm(item);
     setViewMode("reader");
+    if (!localPdfMap[item.id]) {
+      void loadLocalFile(item.id).then((stored) => {
+        if (!stored) return;
+        const url = URL.createObjectURL(stored.blob);
+        const size = `${(stored.size / (1024 * 1024)).toFixed(1)} MB`;
+        setLocalPdfMap((prev) => ({ ...prev, [item.id]: { name: stored.name, size, url } }));
+      });
+    }
   }
 
   function attachLocalPdf(file: File | undefined, targetEntryId?: string) {
@@ -213,8 +228,10 @@ export function LibraryPage() {
     const size = `${(file.size / (1024 * 1024)).toFixed(1)} MB`;
     if (targetEntryId) {
       setLocalPdfMap((prev) => ({ ...prev, [targetEntryId]: { name: file.name, size, url } }));
-      toast.success(`Đã nạp PDF "${file.name}" vào không gian đọc cục bộ.`);
+      void saveLocalFile(targetEntryId, file);
+      toast.success(`Đã nạp PDF "${file.name}" vào không gian đọc cục bộ (lưu bền vững trên trình duyệt).`);
     } else {
+      setPendingPdfFile(file);
       setPendingPdf({ name: file.name, size, url, progress: 100 });
     }
   }
@@ -234,6 +251,8 @@ export function LibraryPage() {
     onSuccess: (created) => {
       if (pendingPdf) {
         setLocalPdfMap((prev) => ({ ...prev, [created.id]: pendingPdf }));
+        if (pendingPdfFile) void saveLocalFile(created.id, pendingPdfFile);
+        setPendingPdfFile(null);
         setPendingPdf(null);
       }
       setDoiInput("");
@@ -251,6 +270,8 @@ export function LibraryPage() {
     onSuccess: (created) => {
       if (pendingPdf) {
         setLocalPdfMap((prev) => ({ ...prev, [created.id]: pendingPdf }));
+        if (pendingPdfFile) void saveLocalFile(created.id, pendingPdfFile);
+        setPendingPdfFile(null);
         setPendingPdf(null);
       }
       setManualTitle("");
@@ -393,8 +414,7 @@ export function LibraryPage() {
   }, [allEntries]);
 
   const featuredEntries = useMemo(() => {
-    const pinned = allEntries.filter((e) => e.is_pinned);
-    return (pinned.length > 0 ? pinned : allEntries).slice(0, 4);
+    return allEntries.filter((e) => e.is_pinned).slice(0, 4);
   }, [allEntries]);
 
   const visibleEntries = useMemo(() => {
@@ -520,7 +540,7 @@ export function LibraryPage() {
                             e.research_gap ?? "",
                             e.key_findings ?? "",
                           ]
-                            .map((v) => `"${v.replace(/"/g, '""')}"`)
+                            .map((v) => `"${sanitizeCsvCell(v).replace(/"/g, '""')}"`)
                             .join(",")
                         );
                         downloadText("literature-matrix.csv", `\uFEFF${header.join(",")}\n${rows.join("\n")}`, "text/csv;charset=utf-8");
@@ -1415,7 +1435,7 @@ export function LibraryPage() {
                             e.research_gap ?? "",
                             e.key_findings ?? "",
                           ]
-                            .map((v) => `"${v.replace(/"/g, '""')}"`)
+                            .map((v) => `"${sanitizeCsvCell(v).replace(/"/g, '""')}"`)
                             .join(",")
                         );
                         downloadText("literature-matrix.csv", `\uFEFF${header.join(",")}\n${rows.join("\n")}`, "text/csv;charset=utf-8");

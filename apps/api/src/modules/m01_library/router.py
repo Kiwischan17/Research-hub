@@ -2,6 +2,7 @@ import csv
 import io
 from datetime import datetime, timezone
 from typing import Literal
+from urllib.parse import quote
 from uuid import UUID
 
 import httpx
@@ -12,6 +13,7 @@ from sqlalchemy.orm import Session
 
 from core.errors import ProblemDetailException
 from core.security import AuthenticatedUser, get_current_user, get_db_session, get_project_role, get_workspace_role, require_project_role, require_workspace_role
+from core.validation import sanitize_csv_cell, validate_doi, validate_safe_http_url
 from modules.m00_core.models import AuditLog, Project, ProjectMember, User, Workspace, WorkspaceMember
 from modules.m01_library.models import LibraryEditRequest, LibraryEntry, LibraryEntryPermission, LiteratureMatrixRow, Paper
 from modules.m05_notifications.models import Notification
@@ -126,11 +128,12 @@ class CopyLibraryEntryIn(BaseModel):
 
 
 async def _crossref_lookup(raw_doi: str) -> dict:
-    doi = raw_doi.strip().removeprefix("https://doi.org/").removeprefix("http://doi.org/")
-    url = f"https://api.crossref.org/works/{doi}"
+    doi = validate_doi(raw_doi)
+    encoded_doi = quote(doi, safe="")
+    url = f"https://api.crossref.org/works/{encoded_doi}"
     try:
-        async with httpx.AsyncClient(timeout=8.0) as client:
-            resp = await client.get(url, headers={"User-Agent": "ResearchOS/0.1 (mailto:researchos@local)"})
+        async with httpx.AsyncClient(timeout=8.0, follow_redirects=False) as client:
+            resp = await client.get(url, headers={"User-Agent": "ResearchOS/0.3 (mailto:security@researchos.local)"})
             if resp.status_code != 200:
                 raise ProblemDetailException(404, "DOI Not Found", f"Crossref returned {resp.status_code} for DOI {doi}.")
             msg = resp.json().get("message", {})
@@ -144,18 +147,23 @@ async def _crossref_lookup(raw_doi: str) -> dict:
             issued = msg.get("issued", {}).get("date-parts", [])
             if issued and issued[0]:
                 year = issued[0][0]
+            upstream_url = msg.get("URL")
+            try:
+                safe_url = validate_safe_http_url(upstream_url, field_name="source_url") or f"https://doi.org/{doi}"
+            except ProblemDetailException:
+                safe_url = f"https://doi.org/{doi}"
             return {
                 "doi": doi,
                 "title": title,
                 "authors": authors,
                 "venue": venue,
                 "published_year": year,
-                "source_url": msg.get("URL") or f"https://doi.org/{doi}",
+                "source_url": safe_url,
             }
     except ProblemDetailException:
         raise
     except Exception as exc:
-        raise ProblemDetailException(502, "Upstream Error", f"Failed to query Crossref: {exc}") from exc
+        raise ProblemDetailException(502, "Upstream Error", "Failed to query Crossref metadata service.") from exc
 
 
 def _linked_scopes_map(db: Session, user_id: UUID, paper_ids: list[UUID]) -> dict[UUID, list[LinkedScopeOut]]:
@@ -290,6 +298,7 @@ def _to_entry_out(
             for perm, u in perm_rows
         ]
 
+    can_see_private_notes = (entry.scope_type == "personal" and entry.owner_user_id == user_id) or entry.added_by == user_id
     return LibraryEntryOut(
         id=entry.id,
         scope_type=entry.scope_type,
@@ -307,7 +316,7 @@ def _to_entry_out(
         assigned_to=entry.assigned_to,
         tags=entry.tags,
         is_pinned=entry.is_pinned,
-        private_notes=entry.private_notes,
+        private_notes=entry.private_notes if can_see_private_notes else None,
         research_gap=matrix.research_gap if matrix else None,
         methodology=matrix.methodology if matrix else None,
         dataset_used=matrix.dataset_used if matrix else None,
@@ -390,7 +399,8 @@ def _create_scoped_entry(
     target_id: UUID | None,
     body: PaperCreateIn,
 ) -> LibraryEntryOut:
-    clean_doi = body.doi.strip() if body.doi else None
+    clean_doi = validate_doi(body.doi) if body.doi and body.doi.strip() else None
+    safe_source_url = validate_safe_http_url(body.source_url, field_name="source_url")
     paper = db.execute(select(Paper).where(Paper.doi == clean_doi)).scalar_one_or_none() if clean_doi else None
     if paper is None:
         paper = Paper(
@@ -400,7 +410,7 @@ def _create_scoped_entry(
             venue=body.venue,
             published_year=body.published_year,
             abstract=body.abstract,
-            source_url=body.source_url,
+            source_url=safe_source_url,
         )
         db.add(paper)
         db.flush()
@@ -1064,6 +1074,25 @@ def export_library_matrix_csv(
     writer = csv.writer(buf)
     writer.writerow(["DOI", "Title", "Year", "Venue", "Status", "Methodology", "Dataset", "Research Gap", "Key Findings"])
     for e in entries:
-        writer.writerow([e.doi or "", e.title, e.published_year or "", e.venue or "", e.reading_status, e.methodology or "", e.dataset_used or "", e.research_gap or "", e.key_findings or ""])
+        writer.writerow(
+            [
+                sanitize_csv_cell(e.doi or ""),
+                sanitize_csv_cell(e.title),
+                sanitize_csv_cell(e.published_year or ""),
+                sanitize_csv_cell(e.venue or ""),
+                sanitize_csv_cell(e.reading_status),
+                sanitize_csv_cell(e.methodology or ""),
+                sanitize_csv_cell(e.dataset_used or ""),
+                sanitize_csv_cell(e.research_gap or ""),
+                sanitize_csv_cell(e.key_findings or ""),
+            ]
+        )
     content = "\ufeff" + buf.getvalue()
-    return Response(content=content, media_type="text/csv; charset=utf-8", headers={"Content-Disposition": "attachment; filename=literature_matrix.csv"})
+    return Response(
+        content=content,
+        media_type="text/csv; charset=utf-8",
+        headers={
+            "Content-Disposition": "attachment; filename=literature_matrix.csv",
+            "X-Content-Type-Options": "nosniff",
+        },
+    )

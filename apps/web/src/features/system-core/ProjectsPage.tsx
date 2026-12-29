@@ -2,7 +2,7 @@ import { FormEvent, useState } from "react";
 import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
 import { ProjectMember, ProjectSummary, researchApi } from "../../shared/api/client";
-import { CenteredDialog } from "../../shared/ui/EditorialPrimitives";
+import { CenteredDialog, PortalMenu } from "../../shared/ui/EditorialPrimitives";
 import { MaterialIcon } from "../../shared/ui/MaterialIcon";
 import { buildEntityUrl } from "../../shared/lib/deepLinks";
 import { UserAvatar } from "../../shared/ui/UserAvatar";
@@ -18,6 +18,7 @@ export function ProjectsPage() {
   const toast = useToast();
 
   const [selectedWsId, setSelectedWsId] = useState<string>("all");
+  const [openMenuAnchor, setOpenMenuAnchor] = useState<HTMLElement | null>(null);
   const [selectedProjectId, setSelectedProjectId] = useState<string | null>(null);
   const [expandedWs, setExpandedWs] = useState<Record<string, boolean>>(() => {
     try {
@@ -170,6 +171,24 @@ export function ProjectsPage() {
     onSuccess: () => {
       toast.success("Đã thu hồi quyền thành viên.");
       queryClient.invalidateQueries({ queryKey: ["project-members", activeId] });
+    },
+    onError: (err: Error) => toast.error(err.message),
+  });
+
+  const updateProjStatusMut = useMutation({
+    mutationFn: ({ projectId, status }: { projectId: string; status: string }) =>
+      researchApi.updateProjectStatus(projectId, status),
+    onSuccess: (updated) => {
+      const label =
+        updated.status === "paused"
+          ? "Tạm dừng"
+          : updated.status === "completed"
+            ? "Hoàn thành"
+            : updated.status === "archived"
+              ? "Lưu trữ"
+              : "Đang thực hiện";
+      toast.success(`Đã chuyển đề tài sang trạng thái ${label}.`);
+      queryClient.invalidateQueries({ queryKey: ["projects"] });
     },
     onError: (err: Error) => toast.error(err.message),
   });
@@ -620,7 +639,13 @@ export function ProjectsPage() {
                           <td>
                             <span className="pm-status-inline">
                               <i style={{ background: dotColors[idx % dotColors.length] }} />
-                              {p.status === "archived" ? "Lưu trữ" : "Đang thực hiện"}
+                              {p.status === "archived"
+                                ? "Lưu trữ"
+                                : p.status === "paused"
+                                  ? "Tạm dừng"
+                                  : p.status === "completed"
+                                    ? "Hoàn thành"
+                                    : "Đang thực hiện"}
                             </span>
                           </td>
                           <td>{roleLabel(p.my_role)}</td>
@@ -633,23 +658,33 @@ export function ProjectsPage() {
                                 aria-expanded={openMenuId === p.id}
                                 onClick={(e) => {
                                   e.stopPropagation();
-                                  setOpenMenuId((prev) => (prev === p.id ? null : p.id));
+                                  if (openMenuId === p.id) {
+                                    setOpenMenuId(null);
+                                    setOpenMenuAnchor(null);
+                                  } else {
+                                    setOpenMenuAnchor(e.currentTarget);
+                                    setOpenMenuId(p.id);
+                                  }
                                 }}
                               >
                                 <MaterialIcon name="more_horiz" size={16} />
                               </button>
-                              {openMenuId === p.id && (
-                                <div
-                                  role="menu"
-                                  className="absolute right-0 top-8 z-20 min-w-[168px] rounded-lg border border-[var(--border-subtle)] bg-[var(--card-bg)] py-1 text-left shadow-sm"
-                                  onClick={(e) => e.stopPropagation()}
-                                >
+                              <PortalMenu
+                                open={openMenuId === p.id}
+                                anchorEl={openMenuAnchor}
+                                onClose={() => {
+                                  setOpenMenuId(null);
+                                  setOpenMenuAnchor(null);
+                                }}
+                                minWidth={176}
+                              >
                                   <button
                                     type="button"
                                     role="menuitem"
-                                    className="flex w-full items-center gap-2 px-3 py-1.5 text-[13px] text-[var(--text-primary)] hover:bg-[var(--surface-muted)]"
+                                    className="flex w-full items-center gap-2 px-3 py-1.5 text-[13px] text-[var(--text-primary)] bg-transparent border-0 cursor-pointer hover:bg-[var(--surface-muted)]"
                                     onClick={() => {
                                       setOpenMenuId(null);
+                                      setOpenMenuAnchor(null);
                                       setDetailProject(p);
                                     }}
                                   >
@@ -657,23 +692,70 @@ export function ProjectsPage() {
                                     <span>Thông tin chi tiết</span>
                                   </button>
                                   {p.my_role === "lead" && p.status !== "archived" && (
-                                    <button
-                                      type="button"
-                                      role="menuitem"
-                                      className="flex w-full items-center gap-2 px-3 py-1.5 text-[13px] text-[var(--text-primary)] hover:bg-[var(--surface-hover)]"
-                                      onClick={() => {
-                                        setOpenMenuId(null);
-                                        if (window.confirm(`Lưu trữ đề tài "${p.title}"? Dữ liệu vẫn được giữ nguyên.`)) {
-                                          archiveProjMut.mutate(p.id);
-                                        }
-                                      }}
-                                    >
-                                      <MaterialIcon name="archive" size={15} />
-                                      <span>Lưu trữ</span>
-                                    </button>
+                                    <>
+                                      {p.status !== "paused" && (
+                                        <button
+                                          type="button"
+                                          role="menuitem"
+                                          className="flex w-full items-center gap-2 px-3 py-1.5 text-[13px] text-[var(--text-primary)] bg-transparent border-0 cursor-pointer hover:bg-[var(--surface-hover)]"
+                                          onClick={() => {
+                                            setOpenMenuId(null);
+                                            setOpenMenuAnchor(null);
+                                            updateProjStatusMut.mutate({ projectId: p.id, status: "paused" });
+                                          }}
+                                        >
+                                          <MaterialIcon name="info" size={15} />
+                                          <span>Tạm dừng</span>
+                                        </button>
+                                      )}
+                                      {p.status === "paused" && (
+                                        <button
+                                          type="button"
+                                          role="menuitem"
+                                          className="flex w-full items-center gap-2 px-3 py-1.5 text-[13px] text-[var(--text-primary)] bg-transparent border-0 cursor-pointer hover:bg-[var(--surface-hover)]"
+                                          onClick={() => {
+                                            setOpenMenuId(null);
+                                            setOpenMenuAnchor(null);
+                                            updateProjStatusMut.mutate({ projectId: p.id, status: "active" });
+                                          }}
+                                        >
+                                          <MaterialIcon name="check" size={15} />
+                                          <span>Tiếp tục thực hiện</span>
+                                        </button>
+                                      )}
+                                      {p.status !== "completed" && (
+                                        <button
+                                          type="button"
+                                          role="menuitem"
+                                          className="flex w-full items-center gap-2 px-3 py-1.5 text-[13px] text-[var(--text-primary)] bg-transparent border-0 cursor-pointer hover:bg-[var(--surface-hover)]"
+                                          onClick={() => {
+                                            setOpenMenuId(null);
+                                            setOpenMenuAnchor(null);
+                                            updateProjStatusMut.mutate({ projectId: p.id, status: "completed" });
+                                          }}
+                                        >
+                                          <MaterialIcon name="check" size={15} />
+                                          <span>Đánh dấu hoàn thành</span>
+                                        </button>
+                                      )}
+                                      <button
+                                        type="button"
+                                        role="menuitem"
+                                        className="flex w-full items-center gap-2 px-3 py-1.5 text-[13px] text-[var(--text-primary)] bg-transparent border-0 cursor-pointer hover:bg-[var(--surface-hover)]"
+                                        onClick={() => {
+                                          setOpenMenuId(null);
+                                          setOpenMenuAnchor(null);
+                                          if (window.confirm(`Lưu trữ đề tài "${p.title}"? Dữ liệu vẫn được giữ nguyên.`)) {
+                                            archiveProjMut.mutate(p.id);
+                                          }
+                                        }}
+                                      >
+                                        <MaterialIcon name="archive" size={15} />
+                                        <span>Lưu trữ</span>
+                                      </button>
+                                    </>
                                   )}
-                                </div>
-                              )}
+                              </PortalMenu>
                               <button
                                 type="button"
                                 className="pm-row-arrow"
