@@ -5,6 +5,7 @@ import { CalendarEventItem, researchApi } from "../../shared/api/client";
 import { EditorialEmptyState, StatusPill } from "../../shared/ui/EditorialPrimitives";
 import { MaterialIcon } from "../../shared/ui/MaterialIcon";
 import { useToast } from "../../shared/ui/ToastProvider";
+import { buildEntityUrl } from "../../shared/lib/deepLinks";
 
 type CalView = "day" | "week" | "month" | "agenda" | "timeline";
 type PollGridMode = "mine" | "group";
@@ -199,8 +200,8 @@ export function CalendarPage() {
 
   useEffect(() => {
     const reqEvent = new URLSearchParams(location.search).get("event");
-    if (reqEvent && events.data && events.data.length > 0) {
-      const found = events.data.find((ev) => ev.id === reqEvent);
+    if (reqEvent && events.isSuccess) {
+      const found = (events.data ?? []).find((ev) => ev.id === reqEvent);
       if (found) {
         setSelectedItem({
           id: found.id,
@@ -210,9 +211,11 @@ export function CalendarPage() {
           endIso: found.end_at,
           eventRef: found,
         });
+      } else {
+        toast.warning("Không tìm thấy cuộc họp/sự kiện được yêu cầu hoặc bạn không có quyền truy cập.");
       }
     }
-  }, [location.search, events.data]);
+  }, [location.search, events.isSuccess, events.data]);
   const polls = useQuery({
     queryKey: ["polls", projectId],
     queryFn: () => researchApi.listPolls(projectId),
@@ -1301,9 +1304,18 @@ export function CalendarPage() {
                 <button
                   type="button"
                   className="ros-btn-primary w-full"
-                  onClick={() => navigate(projectId ? `/tasks?project=${projectId}` : "/tasks")}
+                  onClick={() => {
+                    const rawId = selectedItem.id.replace(/^(task|ms)-/, "");
+                    navigate(
+                      buildEntityUrl({
+                        entityType: selectedItem.kind === "milestone" ? "milestone" : "task",
+                        entityId: rawId,
+                        projectId,
+                      })
+                    );
+                  }}
                 >
-                  Mở trong Công việc →
+                  {selectedItem.kind === "milestone" ? "Mở tiến độ & cột mốc →" : "Mở chi tiết công việc →"}
                 </button>
               </div>
             )}

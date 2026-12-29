@@ -104,11 +104,12 @@ export function TasksPage() {
   });
   useEffect(() => {
     const reqTask = new URLSearchParams(location.search).get("task");
-    if (reqTask && tasks.data && tasks.data.length > 0) {
-      const found = tasks.data.find((t) => t.id === reqTask);
+    if (reqTask && tasks.isSuccess) {
+      const found = (tasks.data ?? []).find((t) => t.id === reqTask);
       if (found) setSelectedTask(found);
+      else toast.warning("Không tìm thấy công việc được yêu cầu hoặc bạn không có quyền truy cập.");
     }
-  }, [location.search, tasks.data]);
+  }, [location.search, tasks.isSuccess, tasks.data]);
 
   const milestones = useQuery({
     queryKey: ["milestones", projectId],
@@ -1314,7 +1315,7 @@ export function TasksPage() {
                   </p>
                   <div className="flex gap-2 pt-1">
                     <button type="button" className="ros-btn-ghost !text-xs" onClick={() => navigate(projectId ? `/library?project=${encodeURIComponent(projectId)}` : "/library")}>Mở thư viện</button>
-                    <button type="button" className="ros-btn-ghost !text-xs" onClick={() => navigate(`/workspace?project=${encodeURIComponent(projectId)}`)}>Mở tài nguyên</button>
+                    <button type="button" className="ros-btn-ghost !text-xs" onClick={() => navigate(`/workspace?project=${encodeURIComponent(projectId)}&room=files`)}>Mở tài nguyên</button>
                   </div>
                 </div>
               </>

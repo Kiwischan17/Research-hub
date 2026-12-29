@@ -363,29 +363,35 @@ export function WorkspacePage() {
     const reqIssue = sp.get("issue");
     const reqReview = sp.get("review");
     const reqResource = sp.get("resource");
-    if (reqIssue && issueList.length > 0) {
+    if (reqIssue && issues.isSuccess) {
       const found = issueList.find((i) => i.id === reqIssue);
       if (found) {
         setSelectedReview(null);
         setSelectedIssue(found);
+      } else {
+        toast.warning("Không tìm thấy vấn đề được yêu cầu hoặc bạn không có quyền truy cập.");
       }
     }
-    if (reqReview && reviewList.length > 0) {
+    if (reqReview && reviews.isSuccess) {
       const found = reviewList.find((r) => r.id === reqReview);
       if (found) {
         setSelectedIssue(null);
         setSelectedReview(found);
+      } else {
+        toast.warning("Không tìm thấy yêu cầu phản biện hoặc bạn không có quyền truy cập.");
       }
     }
-    if (reqResource && authorizedResources.length > 0) {
+    if (reqResource && resources.isSuccess) {
       const found = authorizedResources.find((r) => r.id === reqResource);
       if (found) {
         setSelectedResource(found);
         setPanelOpen(true);
         setInspTab("inspector");
+      } else {
+        toast.warning("Không tìm thấy tài nguyên hoặc tài nguyên không thuộc phạm vi quyền của bạn.");
       }
     }
-  }, [location.search, issueList, reviewList, authorizedResources]);
+  }, [location.search, issues.isSuccess, reviews.isSuccess, resources.isSuccess, issueList, reviewList, authorizedResources]);
   const pendingReviews = reviewList.filter((r) => r.status === "pending" || r.status === "in_review");
   const waitingIssues = issueList.filter((i) => i.status === "waiting_supervisor");
   const pendingFeedbackCount = pendingReviews.length + waitingIssues.length;
@@ -1721,7 +1727,7 @@ export function WorkspacePage() {
                             key={t.id}
                             type="button"
                             className="m02-res-row w-full text-left cursor-pointer"
-                            onClick={() => navigate(`/tasks?project=${projectId}`)}
+                            onClick={() => navigate(buildEntityUrl({ entityType: "task", entityId: t.id, projectId }))}
                           >
                             <span className="truncate font-medium">{t.title}</span>
                             <span className="text-[10.5px] text-[var(--text-secondary)] shrink-0">

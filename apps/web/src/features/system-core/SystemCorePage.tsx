@@ -644,7 +644,7 @@ export function SystemCorePage() {
                       title: t.title,
                       subtitle: `${t.is_overdue ? "Quá hạn" : t.due_at ? shortDay(t.due_at) : "Chưa đặt hạn"} · Ưu tiên ${t.priority}`,
                       detail: t.description || "Mở bảng nhiệm vụ để cập nhật tiến độ và tài nguyên liên quan.",
-                      to: `/tasks${pq}`,
+                      to: buildEntityUrl({ entityType: "task", entityId: t.id, projectId: t.project_id || activeId }),
                       actionLabel: "Mở công việc",
                     })
                   }
@@ -682,7 +682,7 @@ export function SystemCorePage() {
                               title: t.title,
                               subtitle: `${t.is_overdue ? "Quá hạn" : t.due_at ? shortDay(t.due_at) : "Chưa đặt hạn"} · Ưu tiên ${t.priority}`,
                               detail: t.description || "Bấm nút bên dưới để cập nhật tiến độ, checklist và phụ thuộc công việc.",
-                              to: `/tasks${pq}`,
+                              to: buildEntityUrl({ entityType: "task", entityId: t.id, projectId: t.project_id || activeId }),
                               actionLabel: "Mở công việc",
                             });
                           } else {

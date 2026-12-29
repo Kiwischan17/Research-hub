@@ -138,11 +138,12 @@ export function LibraryPage() {
 
   useEffect(() => {
     const reqEntry = searchParams.get("entry");
-    if (reqEntry && entries.data && entries.data.length > 0) {
-      const found = entries.data.find((e) => e.id === reqEntry || e.paper_id === reqEntry);
+    if (reqEntry && entries.isSuccess) {
+      const found = (entries.data ?? []).find((e) => e.id === reqEntry || e.paper_id === reqEntry);
       if (found) openProfile(found);
+      else toast.warning("Không tìm thấy tài liệu được yêu cầu hoặc bạn không có quyền truy cập.");
     }
-  }, [searchParams, entries.data]);
+  }, [searchParams, entries.isSuccess, entries.data]);
 
   const projectMembers = useQuery({
     queryKey: ["project-members", activeTargetId],
