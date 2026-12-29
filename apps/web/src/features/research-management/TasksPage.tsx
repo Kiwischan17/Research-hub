@@ -3,7 +3,7 @@ import { useLocation, useNavigate } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { TaskItem, researchApi } from "../../shared/api/client";
 import { deriveResponsibilityProfile } from "../../shared/lib/responsibilities";
-import { EditorialEmptyState, SlideDrawer, StatusPill } from "../../shared/ui/EditorialPrimitives";
+import { EditorialEmptyState, PortalMenu, SlideDrawer, StatusPill } from "../../shared/ui/EditorialPrimitives";
 import { MaterialIcon } from "../../shared/ui/MaterialIcon";
 import { ResourcePicker } from "../../shared/ui/ResourcePicker";
 import { UserAvatar } from "../../shared/ui/UserAvatar";
@@ -98,6 +98,7 @@ export function TasksPage() {
   const [msTitle, setMsTitle] = useState("");
   const [msDueAt, setMsDueAt] = useState("");
   const [openMenuId, setOpenMenuId] = useState<string | null>(null);
+  const [openMenuAnchor, setOpenMenuAnchor] = useState<HTMLElement | null>(null);
   const [editingTask, setEditingTask] = useState(false);
   const [editTitle, setEditTitle] = useState("");
   const [editDesc, setEditDesc] = useState("");
@@ -105,13 +106,6 @@ export function TasksPage() {
   const [editDueAt, setEditDueAt] = useState("");
   const [editPriority, setEditPriority] = useState<TaskItem["priority"]>("medium");
   const [editMilestoneId, setEditMilestoneId] = useState("");
-
-  useEffect(() => {
-    if (!openMenuId) return;
-    const close = () => setOpenMenuId(null);
-    window.addEventListener("click", close);
-    return () => window.removeEventListener("click", close);
-  }, [openMenuId]);
 
   useEffect(() => {
     setEditingTask(false);
@@ -284,17 +278,26 @@ export function TasksPage() {
           title="Tùy chọn nhiệm vụ"
           onClick={(e) => {
             e.stopPropagation();
-            setOpenMenuId((prev) => (prev === menuKey ? null : menuKey));
+            if (isOpen) {
+              setOpenMenuId(null);
+              setOpenMenuAnchor(null);
+            } else {
+              setOpenMenuAnchor(e.currentTarget);
+              setOpenMenuId(menuKey);
+            }
           }}
         >
           <MaterialIcon name="more_horiz" size={16} />
         </button>
-        {isOpen && (
-          <div
-            role="menu"
-            className="absolute right-0 top-8 z-30 min-w-[186px] rounded-lg border border-[var(--border-subtle)] bg-[var(--card-bg)] py-1 text-left shadow-sm"
-            onClick={(e) => e.stopPropagation()}
-          >
+        <PortalMenu
+          open={isOpen}
+          anchorEl={openMenuAnchor}
+          onClose={() => {
+            setOpenMenuId(null);
+            setOpenMenuAnchor(null);
+          }}
+          minWidth={186}
+        >
             {!t.deleted_at && (
               <button
                 type="button"
@@ -302,6 +305,7 @@ export function TasksPage() {
                 className="flex w-full items-center gap-2 px-3 py-1.5 text-[12.5px] text-[var(--text-primary)] bg-transparent border-0 cursor-pointer hover:bg-[var(--surface-muted)]"
                 onClick={() => {
                   setOpenMenuId(null);
+                  setOpenMenuAnchor(null);
                   startEditTask(t);
                 }}
               >
@@ -316,6 +320,7 @@ export function TasksPage() {
                 className="flex w-full items-center gap-2 px-3 py-1.5 text-[12.5px] text-[var(--text-primary)] bg-transparent border-0 cursor-pointer hover:bg-[var(--surface-muted)]"
                 onClick={() => {
                   setOpenMenuId(null);
+                  setOpenMenuAnchor(null);
                   updateStatusMut.mutate({ taskId: t.id, status: "cancelled" });
                 }}
               >
@@ -330,6 +335,7 @@ export function TasksPage() {
                 className="flex w-full items-center gap-2 px-3 py-1.5 text-[12.5px] text-[var(--text-primary)] bg-transparent border-0 cursor-pointer hover:bg-[var(--surface-muted)]"
                 onClick={() => {
                   setOpenMenuId(null);
+                  setOpenMenuAnchor(null);
                   updateStatusMut.mutate({ taskId: t.id, is_archived: true });
                 }}
               >
@@ -344,6 +350,7 @@ export function TasksPage() {
                 className="flex w-full items-center gap-2 px-3 py-1.5 text-[12.5px] text-[var(--action-primary)] bg-transparent border-0 cursor-pointer hover:bg-[var(--surface-muted)]"
                 onClick={() => {
                   setOpenMenuId(null);
+                  setOpenMenuAnchor(null);
                   restoreTaskMut.mutate(t.id);
                 }}
               >
@@ -358,6 +365,7 @@ export function TasksPage() {
                 className="flex w-full items-center gap-2 px-3 py-1.5 text-[12.5px] text-[var(--review-text)] bg-transparent border-0 cursor-pointer hover:bg-[var(--surface-muted)]"
                 onClick={() => {
                   setOpenMenuId(null);
+                  setOpenMenuAnchor(null);
                   if (
                     window.confirm(
                       `Xóa nhiệm vụ "${t.title}"?\nNhiệm vụ sẽ được chuyển vào mục đã xóa (có thể khôi phục), lịch & thông báo được đồng bộ, và tài nguyên gốc không bị xóa.`
@@ -371,8 +379,7 @@ export function TasksPage() {
                 <span>Xóa nhiệm vụ</span>
               </button>
             )}
-          </div>
-        )}
+        </PortalMenu>
       </div>
     );
   };

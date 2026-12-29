@@ -1,4 +1,5 @@
-import { ButtonHTMLAttributes, ReactNode, useEffect, useRef, useState } from "react";
+import { ButtonHTMLAttributes, ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { MaterialIcon } from "./MaterialIcon";
 
 interface IconButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
@@ -228,5 +229,107 @@ export function EditorialEmptyState({
         </button>
       )}
     </div>
+  );
+}
+
+interface PortalMenuProps {
+  open: boolean;
+  anchorEl: HTMLElement | null;
+  onClose: () => void;
+  align?: "left" | "right";
+  minWidth?: number;
+  className?: string;
+  children: ReactNode;
+}
+
+export function PortalMenu({
+  open,
+  anchorEl,
+  onClose,
+  align = "right",
+  minWidth = 186,
+  className = "",
+  children,
+}: PortalMenuProps) {
+  const menuRef = useRef<HTMLDivElement>(null);
+  const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
+
+  useLayoutEffect(() => {
+    if (!open || !anchorEl) {
+      setPos(null);
+      return;
+    }
+    const updatePosition = () => {
+      const rect = anchorEl.getBoundingClientRect();
+      const menuRect = menuRef.current?.getBoundingClientRect();
+      const menuW = menuRect?.width || minWidth;
+      const menuH = menuRect?.height || 180;
+      const gap = 6;
+      const vw = window.innerWidth;
+      const vh = window.innerHeight;
+
+      let top = rect.bottom + gap;
+      if (top + menuH > vh - 12 && rect.top - gap - menuH >= 12) {
+        top = rect.top - gap - menuH;
+      } else if (top + menuH > vh - 12) {
+        top = Math.max(12, vh - 12 - menuH);
+      }
+
+      let left = align === "right" ? rect.right - menuW : rect.left;
+      if (left + menuW > vw - 12) left = vw - 12 - menuW;
+      if (left < 12) left = 12;
+
+      setPos({ top, left });
+    };
+
+    updatePosition();
+    const raf = window.requestAnimationFrame(updatePosition);
+    window.addEventListener("resize", updatePosition);
+    window.addEventListener("scroll", updatePosition, true);
+    return () => {
+      window.cancelAnimationFrame(raf);
+      window.removeEventListener("resize", updatePosition);
+      window.removeEventListener("scroll", updatePosition, true);
+    };
+  }, [open, anchorEl, align, minWidth]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    const onPointerDown = (e: MouseEvent) => {
+      const target = e.target as Node | null;
+      if (menuRef.current?.contains(target) || anchorEl?.contains(target)) return;
+      onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    window.addEventListener("mousedown", onPointerDown);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("mousedown", onPointerDown);
+    };
+  }, [open, anchorEl, onClose]);
+
+  if (!open || !anchorEl || typeof document === "undefined") return null;
+
+  return createPortal(
+    <div
+      ref={menuRef}
+      role="menu"
+      onClick={(e) => e.stopPropagation()}
+      style={{
+        position: "fixed",
+        top: pos?.top ?? -9999,
+        left: pos?.left ?? -9999,
+        minWidth,
+        zIndex: 9999,
+        visibility: pos ? "visible" : "hidden",
+      }}
+      className={`rounded-lg border border-[var(--border-subtle)] bg-[var(--card-bg)] py-1 text-left shadow-md ${className}`}
+    >
+      {children}
+    </div>,
+    document.body
   );
 }
