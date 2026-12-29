@@ -11,6 +11,7 @@ import { buildEntityUrl } from "../../shared/lib/deepLinks";
 import { SlideDrawer, StatusPill } from "../../shared/ui/EditorialPrimitives";
 import { MaterialIcon } from "../../shared/ui/MaterialIcon";
 import { UserAvatar } from "../../shared/ui/UserAvatar";
+import { useToast } from "../../shared/ui/ToastProvider";
 
 const SCOPE_LABELS: Record<ResourceItem["share_scope"], string> = {
   project: "Nội bộ đề tài",
@@ -49,6 +50,7 @@ export function WorkspacePage() {
   const location = useLocation();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const toast = useToast();
   const projects = useQuery({ queryKey: ["projects", "all"], queryFn: () => researchApi.listProjects(), retry: false });
 
   const [projectId, setProjectId] = useState<string>("");
@@ -75,7 +77,6 @@ export function WorkspacePage() {
   const [guidanceOutcome, setGuidanceOutcome] = useState<"guided" | "needs_info" | "discuss">("guided");
   const [reviewNote, setReviewNote] = useState("");
   const [guidanceComment, setGuidanceComment] = useState("");
-  const [guidanceNotice, setGuidanceNotice] = useState<string | null>(null);
   const [studioCollapsed, setStudioCollapsed] = useState(false);
   const [studioFocus, setStudioFocus] = useState<
     | { kind: "overview" }
@@ -105,7 +106,6 @@ export function WorkspacePage() {
     const reqIssue = sp.get("issue");
     const reqReview = sp.get("review");
     const reqResource = sp.get("resource");
-    setGuidanceNotice(null);
     if (reqRoom === "guidance" || reqIssue || reqReview) {
       setRoom("guidance");
     } else if (reqRoom === "files" || reqResource) {
@@ -250,10 +250,11 @@ export function WorkspacePage() {
     onSuccess: (updated) => {
       setSelectedReview(updated);
       setReviewNote("");
-      setGuidanceNotice("Đã cập nhật kết quả phản biện.");
+      toast.success("Đã cập nhật kết quả phản biện.");
       queryClient.invalidateQueries({ queryKey: ["reviews", projectId] });
       queryClient.invalidateQueries({ queryKey: ["supervisor-view", projectId] });
     },
+    onError: (err: Error) => toast.error(err.message),
   });
 
   const addIssueCommentMut = useMutation({
@@ -269,9 +270,10 @@ export function WorkspacePage() {
     },
     onSuccess: () => {
       setGuidanceComment("");
-      setGuidanceNotice("Đã gửi ý kiến hướng dẫn chuyên môn (nhiệm vụ sinh viên không tự động đánh dấu hoàn thành).");
+      toast.success("Đã gửi ý kiến hướng dẫn chuyên môn.");
       queryClient.invalidateQueries({ queryKey: ["comments", projectId, "issue", selectedIssue?.id] });
     },
+    onError: (err: Error) => toast.error(err.message),
   });
 
   const createIssueMut = useMutation({
@@ -1333,7 +1335,6 @@ export function WorkspacePage() {
                       onClick={() => {
                         setSelectedIssue(null);
                         setSelectedReview(rev);
-                        setGuidanceNotice(null);
                       }}
                     >
                       <div className="flex items-center justify-between gap-2 min-w-0">
@@ -1360,7 +1361,6 @@ export function WorkspacePage() {
                       onClick={() => {
                         setSelectedReview(null);
                         setSelectedIssue(iss);
-                        setGuidanceNotice(null);
                       }}
                     >
                       <div className="flex items-center justify-between gap-2 min-w-0">
@@ -1378,13 +1378,6 @@ export function WorkspacePage() {
               </div>
 
               <div className="m02-guidance-detail">
-                {guidanceNotice && (
-                  <div className="m01-profile-feedback mb-3" role="status">
-                    <MaterialIcon name="check" size={14} />
-                    <span>{guidanceNotice}</span>
-                  </div>
-                )}
-
                 {selectedReview ? (
                   <div className="space-y-4">
                     <div className="space-y-1 pb-3 border-b border-[var(--border-subtle)]">

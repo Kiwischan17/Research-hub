@@ -5,6 +5,7 @@ import { LibraryEntryItem, researchApi } from "../../shared/api/client";
 import { CenteredDialog, CopyChip, StatusPill } from "../../shared/ui/EditorialPrimitives";
 import { MaterialIcon } from "../../shared/ui/MaterialIcon";
 import { PaperCoverSvg } from "./PaperCoverSvg";
+import { useToast } from "../../shared/ui/ToastProvider";
 
 type ArchiveViewMode = "archive" | "profile" | "reader";
 type LayoutMode = "gallery" | "list" | "matrix";
@@ -50,6 +51,7 @@ export function LibraryPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const toast = useToast();
 
   const wsParam = searchParams.get("workspace");
   const projParam = searchParams.get("project");
@@ -85,7 +87,6 @@ export function LibraryPage() {
   const [method, setMethod] = useState("");
   const [dataset, setDataset] = useState("");
   const [findings, setFindings] = useState("");
-  const [feedback, setFeedback] = useState<string | null>(null);
 
   // Split Reader Resizer & Focus Mode (Image 06)
   const [splitPct, setSplitPct] = useState(58);
@@ -182,7 +183,7 @@ export function LibraryPage() {
     const size = `${(file.size / (1024 * 1024)).toFixed(1)} MB`;
     if (targetEntryId) {
       setLocalPdfMap((prev) => ({ ...prev, [targetEntryId]: { name: file.name, size, url } }));
-      setFeedback(`Đã nạp PDF "${file.name}" vào không gian đọc cục bộ.`);
+      toast.success(`Đã nạp PDF "${file.name}" vào không gian đọc cục bộ.`);
     } else {
       setPendingPdf({ name: file.name, size, url, progress: 100 });
     }
@@ -207,10 +208,10 @@ export function LibraryPage() {
       setDoiInput("");
       setAddOpen(false);
       openProfile(created);
-      setFeedback("Đã tra cứu Crossref và lưu ấn phẩm vào thư viện.");
+      toast.success("Đã tra cứu Crossref và lưu ấn phẩm vào thư viện.");
       queryClient.invalidateQueries({ queryKey: ["library"] });
     },
-    onError: (err: Error) => setFeedback(err.message),
+    onError: (err: Error) => toast.error(err.message),
   });
 
   const addManualMut = useMutation({
@@ -223,10 +224,10 @@ export function LibraryPage() {
       setManualTitle("");
       setAddOpen(false);
       openProfile(created);
-      setFeedback("Đã thêm tài liệu vào thư viện.");
+      toast.success("Đã thêm tài liệu vào thư viện.");
       queryClient.invalidateQueries({ queryKey: ["library"] });
     },
-    onError: (err: Error) => setFeedback(err.message),
+    onError: (err: Error) => toast.error(err.message),
   });
 
   const updateMatrixMut = useMutation({
@@ -246,10 +247,10 @@ export function LibraryPage() {
     },
     onSuccess: (updated) => {
       syncForm(updated);
-      setFeedback("Đã lưu ghi chú và bảng tổng quan tài liệu.");
+      toast.success("Đã lưu ghi chú và bảng tổng quan tài liệu.");
       queryClient.invalidateQueries({ queryKey: ["library"] });
     },
-    onError: (err: Error) => setFeedback(err.message),
+    onError: (err: Error) => toast.error(err.message),
   });
 
   const copyEntryMut = useMutation({
@@ -268,14 +269,14 @@ export function LibraryPage() {
           : prev
       );
       setShareMenuOpen(false);
-      setFeedback(
+      toast.success(
         vars.target_scope === "personal"
           ? "Đã lưu bản sao vào Thư viện cá nhân của bạn."
           : "Đã thêm tài liệu vào thư viện đích (giữ nguyên bản gốc tại thư viện nguồn)."
       );
       queryClient.invalidateQueries({ queryKey: ["library"] });
     },
-    onError: (err: Error) => setFeedback(err.message),
+    onError: (err: Error) => toast.error(err.message),
   });
 
   function onLookup(e: FormEvent) {
@@ -517,12 +518,6 @@ export function LibraryPage() {
               <strong className="text-sm">Ghi chú bên lề &amp; Matrix</strong>
               <StatusPill value={readingStatus} />
             </div>
-
-            {feedback && (
-              <div className="text-xs px-3 py-2 rounded border border-[var(--border-subtle)] bg-[var(--surface-panel)]">
-                {feedback}
-              </div>
-            )}
 
             <form
               onSubmit={(e) => {
@@ -776,13 +771,6 @@ export function LibraryPage() {
                 </button>
               </div>
 
-              {feedback && (
-                <div className="m01-profile-feedback" role="status">
-                  <MaterialIcon name="check" size={15} />
-                  <span>{feedback}</span>
-                </div>
-              )}
-
               <div className="m01-synthesis-list">
                 <label className="m01-synthesis-field">
                   <span>Phương pháp</span>
@@ -953,15 +941,6 @@ export function LibraryPage() {
 
       {/* Main Archive Canvas */}
       <div className="m01-main">
-        {feedback && (
-          <div className="text-xs px-4 py-2.5 mb-4 rounded-md border border-[var(--border-subtle)] bg-[var(--surface-panel)] flex items-center justify-between">
-            <span>{feedback}</span>
-            <button type="button" onClick={() => setFeedback(null)} aria-label="Đóng thông báo">
-              <MaterialIcon name="close" size={15} />
-            </button>
-          </div>
-        )}
-
         {/* Top Search & Action Strip (Contextual Ownership Header) */}
         <header className="m01-topbar">
           <div>

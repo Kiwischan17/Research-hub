@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CalendarEventItem, researchApi } from "../../shared/api/client";
 import { EditorialEmptyState, StatusPill } from "../../shared/ui/EditorialPrimitives";
 import { MaterialIcon } from "../../shared/ui/MaterialIcon";
+import { useToast } from "../../shared/ui/ToastProvider";
 
 type CalView = "day" | "week" | "month" | "agenda" | "timeline";
 type PollGridMode = "mine" | "group";
@@ -128,6 +129,7 @@ export function CalendarPage() {
   const location = useLocation();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const toast = useToast();
   const projects = useQuery({ queryKey: ["projects", "all"], queryFn: () => researchApi.listProjects(), retry: false });
 
   const [projectId, setProjectId] = useState("");
@@ -163,7 +165,6 @@ export function CalendarPage() {
   const [inlineNewPollOpen, setInlineNewPollOpen] = useState(false);
   const [dragPaint, setDragPaint] = useState<{ active: boolean; mode: "add" | "remove" }>({ active: false, mode: "add" });
   const [selectedGroupSlot, setSelectedGroupSlot] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
 
   // Create Event form
   const [evTitle, setEvTitle] = useState("");
@@ -291,13 +292,13 @@ export function CalendarPage() {
       });
       if (pollToClose) {
         closePollMut.mutate(pollToClose);
-        setNotice("Đã chốt lịch họp trên lịch và chuyển khảo sát vào lịch sử.");
+        toast.success("Đã chốt lịch họp trên lịch và chuyển khảo sát vào lịch sử.");
       } else {
-        setNotice(wasMeeting ? "Đã tạo lịch họp mới." : "Đã tạo sự kiện mới.");
+        toast.success(wasMeeting ? "Đã tạo lịch họp mới." : "Đã tạo sự kiện mới.");
       }
       queryClient.invalidateQueries({ queryKey: ["events", projectId] });
     },
-    onError: (err: Error) => setNotice(err.message),
+    onError: (err: Error) => toast.error(err.message),
   });
 
   const closePollMut = useMutation({
@@ -305,7 +306,7 @@ export function CalendarPage() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["polls", projectId] });
     },
-    onError: (err: Error) => setNotice(err.message),
+    onError: (err: Error) => toast.error(err.message),
   });
 
   const createPollMut = useMutation({
@@ -317,20 +318,20 @@ export function CalendarPage() {
     onSuccess: () => {
       setPollTitle("");
       setInlineNewPollOpen(false);
-      setNotice("Đã mở khảo sát thời gian rảnh.");
+      toast.success("Đã mở khảo sát thời gian rảnh.");
       queryClient.invalidateQueries({ queryKey: ["polls", projectId] });
     },
-    onError: (err: Error) => setNotice(err.message),
+    onError: (err: Error) => toast.error(err.message),
   });
 
   const respondPollMut = useMutation({
     mutationFn: ({ pollId, slots }: { pollId: string; slots: string[] }) =>
       researchApi.respondPoll(projectId, pollId, slots),
     onSuccess: () => {
-      setNotice("Đã lưu thời gian rảnh của bạn.");
+      toast.success("Đã lưu thời gian rảnh của bạn.");
       queryClient.invalidateQueries({ queryKey: ["polls", projectId] });
     },
-    onError: (err: Error) => setNotice(err.message),
+    onError: (err: Error) => toast.error(err.message),
   });
 
   const saveMinutesMut = useMutation({
@@ -342,10 +343,10 @@ export function CalendarPage() {
         decisions: decisionsText.split("\n").map((s) => s.trim()).filter(Boolean),
       }),
     onSuccess: () => {
-      setNotice("Đã lưu nội dung và biên bản cuộc họp.");
+      toast.success("Đã lưu nội dung và biên bản cuộc họp.");
       queryClient.invalidateQueries({ queryKey: ["minutes", projectId, selectedEvent?.id] });
     },
-    onError: (err: Error) => setNotice(err.message),
+    onError: (err: Error) => toast.error(err.message),
   });
 
   function togglePollSlot(pollId: string, slot: string) {
@@ -372,7 +373,7 @@ export function CalendarPage() {
     setPendingConfirmPollId(pollId ?? null);
     setPollModalOpen(false);
     setCreateKind("meeting");
-    setNotice(`Đã chọn khung giờ "${slotLabel}" vào biểu mẫu tạo lịch họp.`);
+    toast.info(`Đã chọn khung giờ "${slotLabel}" vào biểu mẫu tạo lịch họp.`);
   }
 
   function shiftAnchor(dir: -1 | 1) {
@@ -715,15 +716,6 @@ export function CalendarPage() {
           </div>
         </div>
       </header>
-
-      {notice && (
-        <div className="font-technical text-xs px-4 py-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--card-bg)] flex items-center justify-between">
-          <span>{notice}</span>
-          <button type="button" onClick={() => setNotice(null)} className="text-[var(--text-secondary)] bg-transparent border-0 cursor-pointer">
-            <MaterialIcon name="close" size={14} />
-          </button>
-        </div>
-      )}
 
       {/* Main 3-Zone Workspace (Sample 01 — Notion Calendar) */}
       <div className={`m04-workspace ${selectedItem || pollHistoryOpen ? "has-panel" : ""}`}>

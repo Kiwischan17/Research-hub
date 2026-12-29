@@ -4,6 +4,7 @@ import { Link } from "react-router-dom";
 import { ProjectMember, ProjectSummary, researchApi } from "../../shared/api/client";
 import { deriveResponsibilityProfile, projectRoleLabel } from "../../shared/lib/responsibilities";
 import { buildEntityUrl } from "../../shared/lib/deepLinks";
+import { useToast } from "../../shared/ui/ToastProvider";
 import { CopyChip, SlideDrawer, StatusPill } from "../../shared/ui/EditorialPrimitives";
 import { MaterialIcon } from "../../shared/ui/MaterialIcon";
 
@@ -23,6 +24,7 @@ interface InspectorItem {
 
 export function SystemCorePage() {
   const queryClient = useQueryClient();
+  const toast = useToast();
   const [wsFilter, setWsFilter] = useState<WorkspaceFilter>("all");
   const [projectScope, setProjectScope] = useState<string>("all");
   const [selectedProject, setSelectedProject] = useState<ProjectSummary | null>(null);
@@ -51,7 +53,6 @@ export function SystemCorePage() {
   const [projDesc, setProjDesc] = useState("");
   const [memberEmail, setMemberEmail] = useState("");
   const [memberRole, setMemberRole] = useState<ProjectMember["role"]>("member");
-  const [feedback, setFeedback] = useState<string | null>(null);
 
   const [pinnedIds, setPinnedIds] = useState<string[]>(() => {
     try {
@@ -138,10 +139,10 @@ export function SystemCorePage() {
       setWsSlug("");
       setWsDesc("");
       setDrawer("manage");
-      setFeedback("Đã khởi tạo nhóm nghiên cứu mới.");
+      toast.success("Đã khởi tạo nhóm nghiên cứu mới.");
       queryClient.invalidateQueries({ queryKey: ["workspaces"] });
     },
-    onError: (err: Error) => setFeedback(err.message),
+    onError: (err: Error) => toast.error(err.message),
   });
 
   const createProjectMut = useMutation({
@@ -152,10 +153,10 @@ export function SystemCorePage() {
       setProjDesc("");
       setSelectedProject(created);
       setDrawer("manage");
-      setFeedback("Đã khởi tạo đề tài nghiên cứu.");
+      toast.success("Đã khởi tạo đề tài nghiên cứu.");
       queryClient.invalidateQueries({ queryKey: ["projects"] });
     },
-    onError: (err: Error) => setFeedback(err.message),
+    onError: (err: Error) => toast.error(err.message),
   });
 
   const upsertMemberMut = useMutation({
@@ -164,20 +165,20 @@ export function SystemCorePage() {
     onSuccess: () => {
       setMemberEmail("");
       setDrawer("manage");
-      setFeedback("Đã cập nhật phân quyền thành viên.");
+      toast.success("Đã cập nhật phân quyền thành viên.");
       queryClient.invalidateQueries({ queryKey: ["project-members", activeId] });
     },
-    onError: (err: Error) => setFeedback(err.message),
+    onError: (err: Error) => toast.error(err.message),
   });
 
   const removeMemberMut = useMutation({
     mutationFn: ({ projectId, userId }: { projectId: string; userId: string }) =>
       researchApi.removeProjectMember(projectId, userId),
     onSuccess: () => {
-      setFeedback("Đã thu hồi quyền thành viên khỏi đề tài.");
+      toast.success("Đã thu hồi quyền thành viên khỏi đề tài.");
       queryClient.invalidateQueries({ queryKey: ["project-members", activeId] });
     },
-    onError: (err: Error) => setFeedback(err.message),
+    onError: (err: Error) => toast.error(err.message),
   });
 
   function onCreateWorkspace(e: FormEvent) {
@@ -609,15 +610,6 @@ export function SystemCorePage() {
           </button>
         </div>
       </div>
-
-      {feedback && (
-        <div className="folio-feedback" role="status">
-          <span>{feedback}</span>
-          <button onClick={() => setFeedback(null)} aria-label="Đóng thông báo" type="button">
-            <MaterialIcon name="close" size={16} />
-          </button>
-        </div>
-      )}
 
       {/* Main Dot-Grid Timeline Canvas */}
       <section className="mp-canvas" aria-label="Dòng thời gian nghiên cứu theo ngữ cảnh">

@@ -6,6 +6,7 @@ import { deriveResponsibilityProfile } from "../../shared/lib/responsibilities";
 import { EditorialEmptyState, SlideDrawer, StatusPill } from "../../shared/ui/EditorialPrimitives";
 import { MaterialIcon } from "../../shared/ui/MaterialIcon";
 import { UserAvatar } from "../../shared/ui/UserAvatar";
+import { useToast } from "../../shared/ui/ToastProvider";
 
 type M03PrimaryTab = "tasks" | "progress";
 type M03TaskView = "table" | "list" | "board" | "timeline";
@@ -52,6 +53,7 @@ export function TasksPage() {
   const location = useLocation();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const toast = useToast();
   const me = useQuery({ queryKey: ["me"], queryFn: () => researchApi.getMe(), retry: false });
   const workspaces = useQuery({ queryKey: ["workspaces"], queryFn: researchApi.listWorkspaces, retry: false });
   const projects = useQuery({ queryKey: ["projects", "all"], queryFn: () => researchApi.listProjects(), retry: false });
@@ -148,17 +150,21 @@ export function TasksPage() {
       setDueAt("");
       setMilestoneId("");
       setDrawer(null);
+      toast.success("Đã tạo nhiệm vụ mới.");
       queryClient.invalidateQueries({ queryKey: ["tasks", projectId] });
     },
+    onError: (err: Error) => toast.error(err.message),
   });
 
   const updateStatusMut = useMutation({
     mutationFn: ({ taskId, status }: { taskId: string; status: TaskItem["status"] }) =>
       researchApi.updateTask(projectId, taskId, { status }),
     onSuccess: (updated) => {
+      toast.success("Đã cập nhật trạng thái công việc.");
       queryClient.invalidateQueries({ queryKey: ["tasks", projectId] });
       if (selectedTask?.id === updated.id) setSelectedTask(updated);
     },
+    onError: (err: Error) => toast.error(err.message),
   });
 
   const checklists = useQuery({

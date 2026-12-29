@@ -23,13 +23,15 @@ import { SearchPage } from "./features/search/SearchPage";
 import { WorkspacePage } from "./features/research-workspace/WorkspacePage";
 import { ProjectsPage } from "./features/system-core/ProjectsPage";
 import { SystemCorePage } from "./features/system-core/SystemCorePage";
+import { ToastProvider } from "./shared/ui/ToastProvider";
 
 const queryClient = new QueryClient();
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>
-      <BrowserRouter>
+      <ToastProvider>
+        <BrowserRouter>
         <Routes>
           <Route path="/login" element={<LoginPage />} />
           <Route element={<AppShell />}>
@@ -58,7 +60,8 @@ createRoot(document.getElementById("root")!).render(
             />
           </Route>
         </Routes>
-      </BrowserRouter>
+        </BrowserRouter>
+      </ToastProvider>
     </QueryClientProvider>
   </StrictMode>
 );

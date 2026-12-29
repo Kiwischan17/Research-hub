@@ -6,6 +6,7 @@ import { CenteredDialog } from "../../shared/ui/EditorialPrimitives";
 import { MaterialIcon } from "../../shared/ui/MaterialIcon";
 import { buildEntityUrl } from "../../shared/lib/deepLinks";
 import { UserAvatar } from "../../shared/ui/UserAvatar";
+import { useToast } from "../../shared/ui/ToastProvider";
 
 type ProjectTab = "projects" | "members" | "resources" | "library" | "meetings";
 type ActiveModal = "invite" | "create-project" | "create-workspace" | null;
@@ -14,6 +15,7 @@ export function ProjectsPage() {
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const toast = useToast();
 
   const [selectedWsId, setSelectedWsId] = useState<string>("all");
   const [selectedProjectId, setSelectedProjectId] = useState<string | null>(null);
@@ -40,7 +42,6 @@ export function ProjectsPage() {
   const [inviteTab, setInviteTab] = useState<"email" | "link">("email");
   const [openMenuId, setOpenMenuId] = useState<string | null>(null);
   const [detailProject, setDetailProject] = useState<ProjectSummary | null>(null);
-  const [feedback, setFeedback] = useState<string | null>(null);
 
   // Forms
   const [wsName, setWsName] = useState("");
@@ -118,10 +119,10 @@ export function ProjectsPage() {
       setWsDesc("");
       setSelectedWsId(created.id);
       setModal(null);
-      setFeedback("Đã tạo nhóm nghiên cứu mới.");
+      toast.success("Đã tạo nhóm nghiên cứu mới.");
       queryClient.invalidateQueries({ queryKey: ["workspaces"] });
     },
-    onError: (err: Error) => setFeedback(err.message),
+    onError: (err: Error) => toast.error(err.message),
   });
 
   const createProjMut = useMutation({
@@ -132,10 +133,10 @@ export function ProjectsPage() {
       setProjDesc("");
       setSelectedProjectId(created.id);
       setModal(null);
-      setFeedback("Đã tạo đề tài nghiên cứu mới.");
+      toast.success("Đã tạo đề tài nghiên cứu mới.");
       queryClient.invalidateQueries({ queryKey: ["projects"] });
     },
-    onError: (err: Error) => setFeedback(err.message),
+    onError: (err: Error) => toast.error(err.message),
   });
 
   const inviteMut = useMutation({
@@ -144,29 +145,29 @@ export function ProjectsPage() {
     onSuccess: () => {
       setMemberEmail("");
       setModal(null);
-      setFeedback("Đã gửi lời mời và cập nhật phân quyền.");
+      toast.success("Đã gửi lời mời và cập nhật phân quyền.");
       queryClient.invalidateQueries({ queryKey: ["project-members", activeId] });
     },
-    onError: (err: Error) => setFeedback(err.message),
+    onError: (err: Error) => toast.error(err.message),
   });
 
   const removeMemberMut = useMutation({
     mutationFn: ({ projectId, userId }: { projectId: string; userId: string }) =>
       researchApi.removeProjectMember(projectId, userId),
     onSuccess: () => {
-      setFeedback("Đã thu hồi quyền thành viên.");
+      toast.success("Đã thu hồi quyền thành viên.");
       queryClient.invalidateQueries({ queryKey: ["project-members", activeId] });
     },
-    onError: (err: Error) => setFeedback(err.message),
+    onError: (err: Error) => toast.error(err.message),
   });
 
   const archiveProjMut = useMutation({
     mutationFn: researchApi.archiveProject,
     onSuccess: () => {
-      setFeedback("Đã chuyển đề tài sang trạng thái Lưu trữ.");
+      toast.success("Đã chuyển đề tài sang trạng thái Lưu trữ.");
       queryClient.invalidateQueries({ queryKey: ["projects"] });
     },
-    onError: (err: Error) => setFeedback(err.message),
+    onError: (err: Error) => toast.error(err.message),
   });
 
   function handleCreateWs(e: FormEvent) {
@@ -484,14 +485,6 @@ export function ProjectsPage() {
             >
               <span>»</span>
               <span>Nhóm và đề tài</span>
-            </button>
-          </div>
-        )}
-        {feedback && (
-          <div className="folio-feedback mb-4" role="status">
-            <span>{feedback}</span>
-            <button onClick={() => setFeedback(null)} aria-label="Đóng thông báo" type="button">
-              <MaterialIcon name="close" size={16} />
             </button>
           </div>
         )}

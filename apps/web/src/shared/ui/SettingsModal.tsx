@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { NotificationPreferences, researchApi } from "../api/client";
 import { MaterialIcon } from "./MaterialIcon";
 import { DEFAULT_AVATARS, UserAvatar } from "./UserAvatar";
+import { useToast } from "./ToastProvider";
 
 export type SettingsTab = "profile" | "preferences" | "notifications";
 
@@ -40,15 +41,14 @@ export function SettingsModal({
 }: SettingsModalProps) {
   const ref = useRef<HTMLDialogElement>(null);
   const queryClient = useQueryClient();
+  const toast = useToast();
   const [tab, setTab] = useState<SettingsTab>(initialTab);
-  const [saveNotice, setSaveNotice] = useState<string | null>(null);
   const [confirmSignOut, setConfirmSignOut] = useState(false);
   const [avatarPickerOpen, setAvatarPickerOpen] = useState(false);
 
   useEffect(() => {
     if (open) {
       setTab(initialTab);
-      setSaveNotice(null);
       setConfirmSignOut(false);
     }
   }, [open, initialTab]);
@@ -75,11 +75,10 @@ export function SettingsModal({
     mutationFn: researchApi.updateNotificationPreferences,
     onSuccess: (updated) => {
       queryClient.setQueryData(["notification-preferences"], updated);
-      setSaveNotice("Đã lưu thay đổi");
-      window.setTimeout(() => setSaveNotice((curr) => (curr === "Đã lưu thay đổi" ? null : curr)), 2200);
+      toast.success("Đã lưu tùy chọn thông báo");
     },
     onError: (err: Error) => {
-      setSaveNotice(err.message || "Chưa lưu được tùy chọn");
+      toast.error(err.message || "Chưa lưu được tùy chọn");
     },
   });
 
@@ -90,18 +89,17 @@ export function SettingsModal({
       queryClient.setQueryData(["me", sandbox], updated);
       queryClient.setQueryData(["me"], updated);
       queryClient.invalidateQueries({ queryKey: ["me"] });
-      setSaveNotice("Đã lưu ảnh đại diện");
-      window.setTimeout(() => setSaveNotice((curr) => (curr === "Đã lưu ảnh đại diện" ? null : curr)), 2200);
+      toast.success("Đã lưu ảnh đại diện");
     },
     onError: (err: Error) => {
-      setSaveNotice(err.message || "Chưa lưu được ảnh đại diện");
+      toast.error(err.message || "Chưa lưu được ảnh đại diện");
     },
   });
 
   function handleUploadAvatar(file?: File) {
     if (!file) return;
     if (!file.type.startsWith("image/")) {
-      setSaveNotice("Vui lòng chọn tệp ảnh hợp lệ.");
+      toast.error("Vui lòng chọn tệp ảnh hợp lệ.");
       return;
     }
     const reader = new FileReader();
@@ -200,11 +198,6 @@ export function SettingsModal({
               {tab === "profile" ? "Hồ sơ tài khoản" : tab === "preferences" ? "Tùy chọn hiển thị" : "Thông báo"}
             </h2>
             <div className="flex items-center gap-2">
-              {saveNotice && (
-                <span className="text-[11.5px] font-medium text-[var(--action-primary)]" role="status">
-                  {saveNotice}
-                </span>
-              )}
               <button
                 type="button"
                 onClick={onClose}
@@ -332,7 +325,7 @@ export function SettingsModal({
                     checked={theme === "dark"}
                     onChange={() => {
                       onToggleTheme();
-                      setSaveNotice("Đã cập nhật giao diện");
+                      toast.success("Đã cập nhật giao diện");
                     }}
                   />
                 </label>
@@ -361,7 +354,7 @@ export function SettingsModal({
                       className="ros-btn-ghost !min-h-[32px] !py-1 !px-3 !text-xs shrink-0"
                       onClick={() => {
                         onResetSandbox();
-                        setSaveNotice("Đã khôi phục dữ liệu mẫu");
+                        toast.success("Đã khôi phục dữ liệu mẫu");
                       }}
                     >
                       Đặt lại

@@ -1149,6 +1149,27 @@
   .m02-living-canvas { border-right: none; border-bottom: 1px solid var(--border-subtle); min-height: 320px; padding-bottom: 16px; }
 }
 
+/* Standardized Top-Right Floating Toast System */
+.ros-toast-region { position: fixed; top: 18px; right: 20px; z-index: 9999; display: grid; gap: 8px; width: min(360px, calc(100vw - 32px)); pointer-events: none; }
+.ros-toast { pointer-events: auto; display: flex; align-items: flex-start; gap: 10px; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--border-subtle); background: color-mix(in srgb, var(--canvas) 90%, transparent); backdrop-filter: blur(10px); box-shadow: 0 10px 28px rgba(21, 21, 37, 0.12); color: var(--text-primary); font-size: 12.5px; line-height: 1.45; animation: ros-toast-in 220ms cubic-bezier(0.22, 1, 0.36, 1); transition: opacity 220ms ease, transform 220ms ease; }
+[data-theme="dark"] .ros-toast { background: color-mix(in srgb, var(--surface-panel) 92%, transparent); box-shadow: 0 10px 28px rgba(0, 0, 0, 0.42); }
+.ros-toast[data-closing="true"] { opacity: 0; transform: translateY(-6px); }
+.ros-toast-icon { width: 22px; height: 22px; border-radius: 6px; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; margin-top: 1px; background: var(--surface-muted); color: var(--text-primary); }
+.ros-toast[data-tone="success"] .ros-toast-icon { background: var(--pastel-sage-bg); color: var(--pastel-sage-fg); }
+.ros-toast[data-tone="error"] .ros-toast-icon { background: var(--pastel-rose-bg); color: var(--pastel-rose-fg); }
+.ros-toast[data-tone="warning"] .ros-toast-icon { background: var(--pastel-butter-bg); color: var(--pastel-butter-fg); }
+.ros-toast[data-tone="info"] .ros-toast-icon { background: var(--pastel-lavender-bg); color: var(--pastel-lavender-fg); }
+.ros-toast-msg { flex: 1; min-width: 0; font-weight: 500; }
+.ros-toast-close { width: 22px; height: 22px; border: none; border-radius: 5px; background: transparent; color: var(--text-secondary); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; flex-shrink: 0; }
+.ros-toast-close:hover { background: var(--surface-muted); color: var(--text-primary); }
+@keyframes ros-toast-in {
+  from { opacity: 0; transform: translateY(-8px) translateX(8px); }
+  to { opacity: 1; transform: translateY(0) translateX(0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ros-toast { animation: none; transition: none; }
+}
+
 /* Interactive 2.5D Office Canvas */
 .m02-office-canvas { flex: 1; min-height: 0; position: relative; display: grid; place-items: center; padding: 8px 16px 56px; background: #F7F7F5; overflow: hidden; }
 [data-theme="dark"] .m02-office-canvas { background: var(--surface-panel); }
