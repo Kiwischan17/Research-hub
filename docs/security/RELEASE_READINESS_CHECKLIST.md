@@ -14,8 +14,8 @@
 | 3 | Supabase PostgreSQL: 45/45 bảng bật RLS, `PUBLIC`/`anon`/`authenticated` = 0 quyền | **PASS** | Đã xác minh trực tiếp trên DB. |
 | 4 | Không còn form mật khẩu & không còn Sandbox UI trên `main` | **PASS** | Đã xác minh code + `tsc --noEmit` + `pytest` 18/18. |
 | 5 | Bảo vệ `poel-lab.vercel.app` bằng Vercel SSO (`deploymentType = "all"`) | **PASS** | Đã sửa & xác minh trả `302` → SSO. |
-| 6 | Đồng bộ biến môi trường cho cả `Production` và `Preview` trên Vercel | **NOT TESTED** | Chủ dự án cần tick thêm `Preview` nếu dùng Preview URL. |
-| 7 | Kiểm thử thực tế Google OAuth đăng nhập qua Supabase trên `poel-lab.vercel.app` | **NOT TESTED** | Chờ bật Google Provider trên Supabase & test phiên thật. |
+| 6 | Cấu hình Google Provider & Redirect URLs trên Supabase | **PASS** | Đã xác minh live `302` → `accounts.google.com` (`scope=['email profile']`). |
+| 7 | Kiểm thử thực tế Google OAuth (Login, Sync, Logout, Revoke) | **NOT TESTED** | Chờ POEL đăng nhập thủ công bằng Google trên `poel-lab.vercel.app`. |
 | 8 | Kiểm thử thực tế 5 vai trò (Chủ nhóm, Lead, Member, GVHD, Người ngoài) & đa thiết bị | **NOT TESTED** | Chờ thực hiện ở giai đoạn Kiểm thử nội bộ. |
 | 9 | Kết nối Google Drive OAuth (`drive.file`) & test upload/chia sẻ | **NOT TESTED** | Thực hiện ở Bước 4 sau khi kiểm thử nội bộ xong. |
 | 10 | Gỡ cảnh báo Safe Browsing cho URL cũ & xóa preview deployment cũ | **NOT TESTED** | Chủ dự án gửi form xem xét lại của Google. |
