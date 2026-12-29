@@ -7,6 +7,7 @@ import {
   ReviewRequestItem,
   researchApi,
 } from "../../shared/api/client";
+import { buildEntityUrl } from "../../shared/lib/deepLinks";
 import { SlideDrawer, StatusPill } from "../../shared/ui/EditorialPrimitives";
 import { MaterialIcon } from "../../shared/ui/MaterialIcon";
 import { UserAvatar } from "../../shared/ui/UserAvatar";
@@ -75,6 +76,12 @@ export function WorkspacePage() {
   const [reviewNote, setReviewNote] = useState("");
   const [guidanceComment, setGuidanceComment] = useState("");
   const [guidanceNotice, setGuidanceNotice] = useState<string | null>(null);
+  const [studioCollapsed, setStudioCollapsed] = useState(false);
+  const [studioFocus, setStudioFocus] = useState<
+    | { kind: "overview" }
+    | { kind: "member"; userId: string }
+    | { kind: "hotspot"; spot: "board" | "files" | "meetings" | "books" }
+  >({ kind: "overview" });
 
   useEffect(() => {
     if (!projects.data || projects.data.length === 0) return;
@@ -163,17 +170,30 @@ export function WorkspacePage() {
     retry: false,
   });
 
+  const me = useQuery({
+    queryKey: ["me"],
+    queryFn: () => researchApi.getMe(),
+    retry: false,
+  });
+
   const milestones = useQuery({
     queryKey: ["milestones", projectId],
     queryFn: () => researchApi.listMilestones(projectId),
-    enabled: Boolean(projectId && isSupervisorInProject),
+    enabled: Boolean(projectId),
     retry: false,
   });
 
   const events = useQuery({
     queryKey: ["events", projectId],
     queryFn: () => researchApi.listEvents(projectId),
-    enabled: Boolean(projectId && isSupervisorInProject),
+    enabled: Boolean(projectId),
+    retry: false,
+  });
+
+  const libraryQuery = useQuery({
+    queryKey: ["library", "project", projectId],
+    queryFn: () => researchApi.listLibrary(projectId),
+    enabled: Boolean(projectId),
     retry: false,
   });
 
@@ -479,7 +499,7 @@ export function WorkspacePage() {
 
       {/* Center Stage */}
       <section className="m02-stage" aria-label="Không gian nghiên cứu M02">
-        {room !== "overview" && (
+        {room !== "overview" && room !== "studio" && (
           <header className="m02-stage-head">
             <div className="min-w-0">
               <h1 className="font-display text-xl sm:text-2xl font-bold m-0 text-[var(--text-primary)] truncate">
@@ -500,268 +520,702 @@ export function WorkspacePage() {
           </header>
         )}
 
-        {room === "overview" && isSupervisorInProject && (
-          <div className="m02-stage-scroll">
-            <div className="m02-sup-overview">
-              <header className="m02-sup-header">
-                <div className="m02-sup-crumb">
-                  {activeWorkspace?.name || "Nhóm nghiên cứu"} / Đề tài
-                </div>
-                <h1 className="m02-sup-title">{activeProject?.title ?? "Đề tài nghiên cứu"}</h1>
-                <p className="m02-sup-role">Giảng viên hướng dẫn</p>
-              </header>
+        {(room === "overview" || room === "studio") && (
+          <div className="m02-living-grid" data-collapsed={studioCollapsed}>
+            {!studioCollapsed && (
+              <div className="m02-living-canvas">
+                <div className="m02-office-stage">
+                  <img
+                    src="/studio/research-studio-25d.jpg"
+                    alt="Không gian văn phòng nghiên cứu 2.5D Research Studio"
+                    loading="lazy"
+                    className="m02-office-bg"
+                  />
 
-              <section className="m02-sup-section" aria-label="Cần phản hồi">
-                <div className="m02-sup-section-head">
-                  <h2>Cần phản hồi</h2>
-                  <button type="button" className="m02-sup-link" onClick={() => setRoom("guidance")}>
-                    Xem tất cả
-                  </button>
-                </div>
-                {pendingFeedbackCount === 0 ? (
-                  <p className="m02-sup-empty">Không có yêu cầu phản biện hay câu hỏi chờ góp ý.</p>
-                ) : (
-                  <div className="m02-sup-list">
-                    {pendingReviews.map((rev) => (
-                      <button
-                        key={rev.id}
-                        type="button"
-                        className="m02-sup-row"
-                        onClick={() => {
-                          setSelectedIssue(null);
-                          setSelectedReview(rev);
-                          setRoom("guidance");
-                        }}
-                      >
-                        <span className="m02-sup-row-icon" data-tone="butter">
-                          <MaterialIcon name="tasks" size={16} />
-                        </span>
-                        <span className="m02-sup-row-body">
-                          <strong>{rev.title}</strong>
-                          <small>Yêu cầu phản biện · {formatShortDate(rev.created_at)}</small>
-                        </span>
-                        <span className="m02-sup-row-trail" aria-hidden="true">›</span>
-                      </button>
-                    ))}
-                    {waitingIssues.map((iss) => (
-                      <button
-                        key={iss.id}
-                        type="button"
-                        className="m02-sup-row"
-                        onClick={() => {
-                          setSelectedReview(null);
-                          setSelectedIssue(iss);
-                          setRoom("guidance");
-                        }}
-                      >
-                        <span className="m02-sup-row-icon" data-tone="lavender">
-                          <MaterialIcon name="info" size={16} />
-                        </span>
-                        <span className="m02-sup-row-body">
-                          <strong>{iss.title}</strong>
-                          <small>{iss.code} · Vấn đề chờ hướng dẫn</small>
-                        </span>
-                        <span className="m02-sup-row-trail" aria-hidden="true">›</span>
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </section>
-
-              <section className="m02-sup-section" aria-label="Kết quả mới được chia sẻ">
-                <div className="m02-sup-section-head">
-                  <h2>Kết quả mới được chia sẻ</h2>
-                </div>
-                {authorizedResources.length === 0 ? (
-                  <p className="m02-sup-empty">Chưa có tài nguyên nào được chia sẻ với GVHD.</p>
-                ) : (
-                  <div className="m02-sup-list">
-                    {authorizedResources.slice(0, 5).map((res) => (
-                      <button
-                        key={res.id}
-                        type="button"
-                        className="m02-sup-row"
-                        onClick={() => {
-                          setSelectedResource(res);
-                          setPanelOpen(true);
-                          setInspTab("inspector");
-                        }}
-                      >
-                        <span className="m02-sup-row-icon" data-tone="sage">
-                          <MaterialIcon name="folder" size={16} />
-                        </span>
-                        <span className="m02-sup-row-body">
-                          <strong>{res.title}</strong>
-                          <small>
-                            {res.resource_type} · {SCOPE_LABELS[res.share_scope]}
-                          </small>
-                        </span>
-                        <span className="m02-sup-row-trail" aria-hidden="true">›</span>
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </section>
-
-              <section className="m02-sup-section" aria-label="Cột mốc sắp tới">
-                <div className="m02-sup-section-head">
-                  <h2>Cột mốc sắp tới</h2>
+                  {/* Interactive Office Hotspots with Real Attention Badges */}
                   <button
                     type="button"
-                    className="m02-sup-link"
-                    onClick={() => navigate(projectId ? `/tasks?project=${projectId}&tab=progress` : "/tasks")}
+                    className="m02-office-hotspot"
+                    data-active={studioFocus.kind === "hotspot" && studioFocus.spot === "books"}
+                    style={{ left: "44.5%", top: "27.5%" }}
+                    onClick={() => setStudioFocus({ kind: "hotspot", spot: "books" })}
+                    title="Xem tài liệu nghiên cứu của đề tài"
                   >
-                    Xem tiến độ
+                    <span className="m02-hotspot-dot" style={{ background: "#2A28AD" }} />
+                    <span>Tủ sách</span>
+                    {(libraryQuery.data ?? []).length > 0 && (
+                      <span className="m02-hotspot-count">{(libraryQuery.data ?? []).length}</span>
+                    )}
                   </button>
-                </div>
-                {upcomingMilestones.length === 0 ? (
-                  <p className="m02-sup-empty">Chưa có cột mốc nào được thiết lập.</p>
-                ) : (
-                  <div className="m02-sup-list">
-                    {upcomingMilestones.map((ms) => (
-                      <button
-                        key={ms.id}
-                        type="button"
-                        className="m02-sup-row"
-                        onClick={() => navigate(projectId ? `/tasks?project=${projectId}&tab=progress` : "/tasks")}
-                      >
-                        <MaterialIcon name="tasks" size={15} />
-                        <span className="m02-sup-row-body">
-                          <strong>{ms.title}</strong>
-                        </span>
-                        <span className="m02-sup-row-date">{formatShortDate(ms.due_at)}</span>
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </section>
 
-              <section className="m02-sup-section" aria-label="Lịch hướng dẫn">
-                <div className="m02-sup-section-head">
-                  <h2>Lịch hướng dẫn</h2>
                   <button
                     type="button"
-                    className="m02-sup-link"
-                    onClick={() => navigate(projectId ? `/calendar?project=${projectId}` : "/calendar")}
+                    className="m02-office-hotspot"
+                    data-active={studioFocus.kind === "hotspot" && studioFocus.spot === "board"}
+                    style={{ left: "57.5%", top: "30.0%" }}
+                    onClick={() => setStudioFocus({ kind: "hotspot", spot: "board" })}
+                    title="Xem vấn đề cần hướng dẫn và yêu cầu phản biện"
                   >
-                    Mở lịch
+                    <span className="m02-hotspot-dot" style={{ background: "#E23D8B" }} />
+                    <span>Bảng nghiên cứu</span>
+                    {pendingFeedbackCount > 0 && (
+                      <span className="m02-hotspot-alert" aria-label={`${pendingFeedbackCount} mục cần chú ý`}>
+                        {pendingFeedbackCount}
+                      </span>
+                    )}
+                  </button>
+
+                  <button
+                    type="button"
+                    className="m02-office-hotspot"
+                    data-active={studioFocus.kind === "hotspot" && studioFocus.spot === "meetings"}
+                    style={{ left: "61.0%", top: "48.0%" }}
+                    onClick={() => setStudioFocus({ kind: "hotspot", spot: "meetings" })}
+                    title="Xem lịch họp và điều phối"
+                  >
+                    <span className="m02-hotspot-dot" style={{ background: "#5DEA90" }} />
+                    <span>Bàn họp</span>
+                    {upcomingMeetings.length > 0 && (
+                      <span className="m02-hotspot-count">{upcomingMeetings.length}</span>
+                    )}
+                  </button>
+
+                  <button
+                    type="button"
+                    className="m02-office-hotspot"
+                    data-active={studioFocus.kind === "hotspot" && studioFocus.spot === "files"}
+                    style={{ left: "68.5%", top: "66.5%" }}
+                    onClick={() => setStudioFocus({ kind: "hotspot", spot: "files" })}
+                    title="Xem tài nguyên được phép truy cập"
+                  >
+                    <span className="m02-hotspot-dot" style={{ background: "#45214D" }} />
+                    <span>Tủ tài liệu</span>
+                    {authorizedResources.length > 0 && (
+                      <span className="m02-hotspot-count">{authorizedResources.length}</span>
+                    )}
+                  </button>
+
+                  {/* Floating Circular Member Avatars at Workstations */}
+                  {memberList.map((m, idx) => {
+                    const spot = DESK_SPOTS[idx % DESK_SPOTS.length];
+                    const isSelected = studioFocus.kind === "member" && studioFocus.userId === m.user_id;
+                    const shortName = m.full_name.split(" ").slice(-1)[0] || m.full_name;
+                    return (
+                      <button
+                        key={m.user_id}
+                        type="button"
+                        className="m02-office-avatar"
+                        style={{ left: spot.x, top: spot.y }}
+                        data-selected={isSelected}
+                        aria-pressed={isSelected}
+                        aria-label={`${m.full_name} · ${roleLabel(m.role)}`}
+                        onClick={() => setStudioFocus({ kind: "member", userId: m.user_id })}
+                      >
+                        <span className="m02-office-avatar-ring">
+                          <UserAvatar
+                            name={m.full_name}
+                            avatarUrl={m.avatar_url}
+                            seed={m.user_id || m.email || m.full_name}
+                            size={36}
+                            decorative
+                          />
+                        </span>
+                        <span className="m02-office-avatar-name">{shortName}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {/* Right Contextual Business Panel (40-45%, expands to 100% when Studio collapsed) */}
+            <div className="m02-living-panel" aria-label="Nội dung nghiệp vụ theo ngữ cảnh">
+              <div className="m02-living-topbar">
+                <div className="flex items-center gap-2 min-w-0">
+                  {studioFocus.kind !== "overview" ? (
+                    <button
+                      type="button"
+                      className="m02-sup-link !px-0"
+                      onClick={() => setStudioFocus({ kind: "overview" })}
+                    >
+                      ← Tổng quan
+                    </button>
+                  ) : (
+                    <span className="text-xs text-[var(--text-secondary)] truncate">
+                      {activeWorkspace?.name || "Nhóm nghiên cứu"} / Đề tài
+                    </span>
+                  )}
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  {canAuthorInProject && (
+                    <button
+                      type="button"
+                      className="ros-btn-ghost !min-h-[28px] !py-0.5 !px-2.5 !text-[11.5px]"
+                      onClick={() => setDrawer("issue")}
+                    >
+                      + Nêu vấn đề
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    className="ros-btn-ghost !min-h-[28px] !py-0.5 !px-2.5 !text-[11.5px]"
+                    onClick={() => setStudioCollapsed((v) => !v)}
+                  >
+                    {studioCollapsed ? "Mở Studio" : "Thu gọn Studio"}
                   </button>
                 </div>
-                {upcomingMeetings.length === 0 ? (
-                  <p className="m02-sup-empty">Chưa có lịch họp hướng dẫn sắp tới.</p>
-                ) : (
-                  <div className="m02-sup-list">
-                    {upcomingMeetings.map((ev) => (
+              </div>
+
+              <div className="m02-living-scroll">
+                {/* 1. OVERVIEW MODE: Adapts to GVHD, Leader, or Member */}
+                {studioFocus.kind === "overview" && (
+                  <div className="m02-sup-overview !max-w-none">
+                    <header className="m02-sup-header">
+                      <h1 className="m02-sup-title">{activeProject?.title ?? "Đề tài nghiên cứu"}</h1>
+                      <p className="m02-sup-role">
+                        {isSupervisorInProject
+                          ? "Giảng viên hướng dẫn"
+                          : activeProject?.my_role === "lead"
+                            ? "Trưởng đề tài"
+                            : "Thành viên nghiên cứu"}
+                      </p>
+                    </header>
+
+                    {isSupervisorInProject ? (
+                      <>
+                        <section className="m02-sup-section" aria-label="Cần phản hồi">
+                          <div className="m02-sup-section-head">
+                            <h2>Cần phản hồi</h2>
+                            <button type="button" className="m02-sup-link" onClick={() => setRoom("guidance")}>
+                              Xem tất cả
+                            </button>
+                          </div>
+                          {pendingFeedbackCount === 0 ? (
+                            <p className="m02-sup-empty">Không có yêu cầu phản biện hay câu hỏi chờ góp ý.</p>
+                          ) : (
+                            <div className="m02-sup-list">
+                              {pendingReviews.map((rev) => (
+                                <button
+                                  key={rev.id}
+                                  type="button"
+                                  className="m02-sup-row"
+                                  onClick={() => {
+                                    setSelectedIssue(null);
+                                    setSelectedReview(rev);
+                                    setRoom("guidance");
+                                  }}
+                                >
+                                  <span className="m02-sup-row-icon" data-tone="butter">
+                                    <MaterialIcon name="tasks" size={16} />
+                                  </span>
+                                  <span className="m02-sup-row-body">
+                                    <strong>{rev.title}</strong>
+                                    <small>Yêu cầu phản biện · {formatShortDate(rev.created_at)}</small>
+                                  </span>
+                                  <span className="m02-sup-row-trail" aria-hidden="true">›</span>
+                                </button>
+                              ))}
+                              {waitingIssues.map((iss) => (
+                                <button
+                                  key={iss.id}
+                                  type="button"
+                                  className="m02-sup-row"
+                                  onClick={() => {
+                                    setSelectedReview(null);
+                                    setSelectedIssue(iss);
+                                    setRoom("guidance");
+                                  }}
+                                >
+                                  <span className="m02-sup-row-icon" data-tone="lavender">
+                                    <MaterialIcon name="info" size={16} />
+                                  </span>
+                                  <span className="m02-sup-row-body">
+                                    <strong>{iss.title}</strong>
+                                    <small>{iss.code} · Vấn đề chờ hướng dẫn</small>
+                                  </span>
+                                  <span className="m02-sup-row-trail" aria-hidden="true">›</span>
+                                </button>
+                              ))}
+                            </div>
+                          )}
+                        </section>
+
+                        <section className="m02-sup-section" aria-label="Kết quả mới được chia sẻ">
+                          <div className="m02-sup-section-head">
+                            <h2>Kết quả mới được chia sẻ</h2>
+                          </div>
+                          {authorizedResources.length === 0 ? (
+                            <p className="m02-sup-empty">Chưa có tài nguyên nào được chia sẻ với GVHD.</p>
+                          ) : (
+                            <div className="m02-sup-list">
+                              {authorizedResources.slice(0, 4).map((res) => (
+                                <button
+                                  key={res.id}
+                                  type="button"
+                                  className="m02-sup-row"
+                                  onClick={() => {
+                                    setSelectedResource(res);
+                                    setStudioFocus({ kind: "hotspot", spot: "files" });
+                                  }}
+                                >
+                                  <span className="m02-sup-row-icon" data-tone="sage">
+                                    <MaterialIcon name="folder" size={16} />
+                                  </span>
+                                  <span className="m02-sup-row-body">
+                                    <strong>{res.title}</strong>
+                                    <small>{res.resource_type} · {SCOPE_LABELS[res.share_scope]}</small>
+                                  </span>
+                                  <span className="m02-sup-row-trail" aria-hidden="true">›</span>
+                                </button>
+                              ))}
+                            </div>
+                          )}
+                        </section>
+                      </>
+                    ) : (
+                      <>
+                        {(() => {
+                          const allOpen = (tasksQuery.data ?? []).filter(
+                            (t) => t.status !== "done" && t.status !== "cancelled"
+                          );
+                          const myTasks = allOpen.filter((t) => !me.data?.id || t.assignee_id === me.data.id);
+                          const coordTasks = allOpen.filter(
+                            (t) => !t.assignee_id || t.status === "blocked" || t.status === "in_review"
+                          );
+                          return (
+                            <>
+                              <section className="m02-sup-section" aria-label="Công việc của tôi">
+                                <div className="m02-sup-section-head">
+                                  <h2>Công việc của tôi ({myTasks.length})</h2>
+                                  <button
+                                    type="button"
+                                    className="m02-sup-link"
+                                    onClick={() => navigate(projectId ? `/tasks?project=${projectId}` : "/tasks")}
+                                  >
+                                    Mở bảng công việc
+                                  </button>
+                                </div>
+                                {myTasks.length === 0 ? (
+                                  <p className="m02-sup-empty">Bạn chưa có công việc đang mở trong đề tài này.</p>
+                                ) : (
+                                  <div className="m02-sup-list">
+                                    {myTasks.slice(0, 4).map((t) => (
+                                      <button
+                                        key={t.id}
+                                        type="button"
+                                        className="m02-sup-row"
+                                        onClick={() =>
+                                          navigate(buildEntityUrl({ entityType: "task", entityId: t.id, projectId }))
+                                        }
+                                      >
+                                        <span className="m02-sup-row-icon" data-tone="lavender">
+                                          <MaterialIcon name="tasks" size={16} />
+                                        </span>
+                                        <span className="m02-sup-row-body">
+                                          <strong>{t.title}</strong>
+                                          <small>Hạn {formatShortDate(t.due_at)}</small>
+                                        </span>
+                                        <span className="m02-sup-row-trail" aria-hidden="true">›</span>
+                                      </button>
+                                    ))}
+                                  </div>
+                                )}
+                              </section>
+
+                              {activeProject?.my_role === "lead" && (
+                                <section className="m02-sup-section" aria-label="Cần điều phối">
+                                  <div className="m02-sup-section-head">
+                                    <h2>Cần điều phối ({coordTasks.length})</h2>
+                                  </div>
+                                  {coordTasks.length === 0 ? (
+                                    <p className="m02-sup-empty">Không có công việc tắc nghẽn hay chờ duyệt.</p>
+                                  ) : (
+                                    <div className="m02-sup-list">
+                                      {coordTasks.slice(0, 3).map((t) => (
+                                        <button
+                                          key={t.id}
+                                          type="button"
+                                          className="m02-sup-row"
+                                          onClick={() =>
+                                            navigate(buildEntityUrl({ entityType: "task", entityId: t.id, projectId }))
+                                          }
+                                        >
+                                          <span className="m02-sup-row-icon" data-tone="butter">
+                                            <MaterialIcon name="info" size={16} />
+                                          </span>
+                                          <span className="m02-sup-row-body">
+                                            <strong>{t.title}</strong>
+                                            <small>{t.assignee_id ? "Chờ xử lý / duyệt" : "Chưa phân công"}</small>
+                                          </span>
+                                          <span className="m02-sup-row-trail" aria-hidden="true">›</span>
+                                        </button>
+                                      ))}
+                                    </div>
+                                  )}
+                                </section>
+                              )}
+
+                              <section className="m02-sup-section" aria-label="Trao đổi & Vấn đề">
+                                <div className="m02-sup-section-head">
+                                  <h2>Trao đổi &amp; Vấn đề ({issueList.length})</h2>
+                                  <button
+                                    type="button"
+                                    className="m02-sup-link"
+                                    onClick={() => setStudioFocus({ kind: "hotspot", spot: "board" })}
+                                  >
+                                    Xem tất cả
+                                  </button>
+                                </div>
+                                {issueList.length === 0 ? (
+                                  <p className="m02-sup-empty">Chưa có vấn đề nào cần trao đổi.</p>
+                                ) : (
+                                  <div className="m02-sup-list">
+                                    {issueList.slice(0, 3).map((iss) => (
+                                      <button
+                                        key={iss.id}
+                                        type="button"
+                                        className="m02-sup-row"
+                                        onClick={() => {
+                                          setSelectedReview(null);
+                                          setSelectedIssue(iss);
+                                          setRoom("guidance");
+                                        }}
+                                      >
+                                        <span className="m02-sup-row-icon" data-tone="sage">
+                                          <MaterialIcon name="info" size={16} />
+                                        </span>
+                                        <span className="m02-sup-row-body">
+                                          <strong>{iss.code} · {iss.title}</strong>
+                                          <small>{iss.research_question || "Thảo luận phương pháp"}</small>
+                                        </span>
+                                        <span className="m02-sup-row-trail" aria-hidden="true">›</span>
+                                      </button>
+                                    ))}
+                                  </div>
+                                )}
+                              </section>
+                            </>
+                          );
+                        })()}
+                      </>
+                    )}
+
+                    <section className="m02-sup-section" aria-label="Cột mốc sắp tới">
+                      <div className="m02-sup-section-head">
+                        <h2>Cột mốc sắp tới</h2>
+                        <button
+                          type="button"
+                          className="m02-sup-link"
+                          onClick={() => navigate(projectId ? `/tasks?project=${projectId}&tab=progress` : "/tasks")}
+                        >
+                          Xem tiến độ
+                        </button>
+                      </div>
+                      {upcomingMilestones.length === 0 ? (
+                        <p className="m02-sup-empty">Chưa có cột mốc nào được thiết lập.</p>
+                      ) : (
+                        <div className="m02-sup-list">
+                          {upcomingMilestones.map((ms) => (
+                            <button
+                              key={ms.id}
+                              type="button"
+                              className="m02-sup-row"
+                              onClick={() => navigate(projectId ? `/tasks?project=${projectId}&tab=progress` : "/tasks")}
+                            >
+                              <MaterialIcon name="tasks" size={15} />
+                              <span className="m02-sup-row-body">
+                                <strong>{ms.title}</strong>
+                              </span>
+                              <span className="m02-sup-row-date">{formatShortDate(ms.due_at)}</span>
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </section>
+
+                    <section className="m02-sup-section" aria-label="Lịch hướng dẫn">
+                      <div className="m02-sup-section-head">
+                        <h2>{isSupervisorInProject ? "Lịch hướng dẫn" : "Lịch họp sắp tới"}</h2>
+                        <button
+                          type="button"
+                          className="m02-sup-link"
+                          onClick={() => navigate(projectId ? `/calendar?project=${projectId}` : "/calendar")}
+                        >
+                          Mở lịch
+                        </button>
+                      </div>
+                      {upcomingMeetings.length === 0 ? (
+                        <p className="m02-sup-empty">Chưa có lịch họp sắp tới.</p>
+                      ) : (
+                        <div className="m02-sup-list">
+                          {upcomingMeetings.map((ev) => (
+                            <button
+                              key={ev.id}
+                              type="button"
+                              className="m02-sup-row"
+                              onClick={() =>
+                                navigate(buildEntityUrl({ entityType: "event", entityId: ev.id, projectId }))
+                              }
+                            >
+                              <MaterialIcon name="calendar" size={15} />
+                              <span className="m02-sup-row-body">
+                                <strong>{ev.title}</strong>
+                              </span>
+                              <span className="m02-sup-row-date">
+                                {formatShortTime(ev.start_at)} · {formatShortDate(ev.start_at)}
+                              </span>
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </section>
+                  </div>
+                )}
+
+                {/* 2. MEMBER SELECTED IN STUDIO */}
+                {studioFocus.kind === "member" && (() => {
+                  const m = memberList.find((x) => x.user_id === studioFocus.userId);
+                  if (!m) return <p className="m02-sup-empty">Không tìm thấy thông tin thành viên.</p>;
+                  const memberTasks = (tasksQuery.data ?? []).filter(
+                    (t) => t.assignee_id === m.user_id && t.status !== "done" && t.status !== "cancelled"
+                  );
+                  return (
+                    <div className="m02-sup-overview !max-w-none">
+                      <div className="flex items-center gap-3 pb-4 border-b border-[var(--border-subtle)]">
+                        <UserAvatar
+                          name={m.full_name}
+                          avatarUrl={m.avatar_url}
+                          seed={m.user_id || m.email || m.full_name}
+                          size={44}
+                        />
+                        <div className="min-w-0">
+                          <h2 className="text-base font-semibold m-0 text-[var(--text-primary)] truncate">{m.full_name}</h2>
+                          <p className="text-xs text-[var(--text-secondary)] m-0">{roleLabel(m.role)} · {m.email}</p>
+                        </div>
+                      </div>
+
+                      <section className="m02-sup-section">
+                        <div className="m02-sup-section-head">
+                          <h2>Công việc đang thực hiện ({memberTasks.length})</h2>
+                        </div>
+                        {memberTasks.length === 0 ? (
+                          <p className="m02-sup-empty">Chưa có công việc đang mở.</p>
+                        ) : (
+                          <div className="m02-sup-list">
+                            {memberTasks.map((t) => (
+                              <button
+                                key={t.id}
+                                type="button"
+                                className="m02-sup-row"
+                                onClick={() => navigate(buildEntityUrl({ entityType: "task", entityId: t.id, projectId }))}
+                              >
+                                <span className="m02-sup-row-body">
+                                  <strong>{t.title}</strong>
+                                  <small>Hạn {formatShortDate(t.due_at)}</small>
+                                </span>
+                                <span className="m02-sup-row-date">{t.status}</span>
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                      </section>
+
+                      <section className="m02-sup-section">
+                        <div className="m02-sup-section-head">
+                          <h2>Tài nguyên được phép truy cập ({authorizedResources.length})</h2>
+                        </div>
+                        <div className="m02-sup-list">
+                          {authorizedResources.slice(0, 5).map((r) => (
+                            <button
+                              key={r.id}
+                              type="button"
+                              className="m02-sup-row"
+                              onClick={() => {
+                                setSelectedResource(r);
+                                setStudioFocus({ kind: "hotspot", spot: "files" });
+                              }}
+                            >
+                              <span className="m02-sup-row-body">
+                                <strong>{r.title}</strong>
+                                <small>{r.resource_type} · {SCOPE_LABELS[r.share_scope]}</small>
+                              </span>
+                              <span className="m02-sup-row-trail">›</span>
+                            </button>
+                          ))}
+                        </div>
+                      </section>
+                    </div>
+                  );
+                })()}
+
+                {/* 3. HOTSPOT SELECTED IN STUDIO */}
+                {studioFocus.kind === "hotspot" && studioFocus.spot === "board" && (
+                  <div className="m02-sup-overview !max-w-none">
+                    <header className="m02-sup-header">
+                      <h2 className="m02-sup-title !text-lg">Bảng nghiên cứu — Hướng dẫn &amp; Phản biện</h2>
+                      <p className="m02-sup-role">Chọn một mục để xem chi tiết và trao đổi trực tiếp.</p>
+                    </header>
+                    <div className="m02-sup-list">
+                      {reviewList.map((rev) => (
+                        <button
+                          key={rev.id}
+                          type="button"
+                          className="m02-sup-row"
+                          onClick={() => {
+                            setSelectedIssue(null);
+                            setSelectedReview(rev);
+                            setRoom("guidance");
+                          }}
+                        >
+                          <span className="m02-sup-row-body">
+                            <strong>{rev.title}</strong>
+                            <small>Yêu cầu phản biện · {formatShortDate(rev.created_at)}</small>
+                          </span>
+                          <StatusPill value={rev.status} />
+                        </button>
+                      ))}
+                      {issueList.map((iss) => (
+                        <button
+                          key={iss.id}
+                          type="button"
+                          className="m02-sup-row"
+                          onClick={() => {
+                            setSelectedReview(null);
+                            setSelectedIssue(iss);
+                            setRoom("guidance");
+                          }}
+                        >
+                          <span className="m02-sup-row-body">
+                            <strong>{iss.code} · {iss.title}</strong>
+                            <small>{iss.research_question || "Thảo luận phương pháp"}</small>
+                          </span>
+                          <StatusPill value={iss.status} />
+                        </button>
+                      ))}
+                      {reviewList.length === 0 && issueList.length === 0 && (
+                        <p className="m02-sup-empty">Chưa có yêu cầu phản biện hay vấn đề nào.</p>
+                      )}
+                    </div>
+                  </div>
+                )}
+
+                {studioFocus.kind === "hotspot" && studioFocus.spot === "files" && (
+                  <div className="m02-sup-overview !max-w-none">
+                    <header className="m02-sup-header flex items-center justify-between gap-2">
+                      <div>
+                        <h2 className="m02-sup-title !text-lg">Tủ tài liệu</h2>
+                        <p className="m02-sup-role">Tài nguyên &amp; phiên bản trong phạm vi quyền của bạn.</p>
+                      </div>
+                      {canAuthorInProject && (
+                        <button type="button" className="ros-btn-ghost !text-xs" onClick={() => setDrawer("resource")}>
+                          + Thêm tài nguyên
+                        </button>
+                      )}
+                    </header>
+                    <div className="m02-sup-list">
+                      {authorizedResources.map((r) => (
+                        <button
+                          key={r.id}
+                          type="button"
+                          className="m02-sup-row"
+                          onClick={() => {
+                            setSelectedResource(r);
+                            setPanelOpen(true);
+                            setInspTab("inspector");
+                          }}
+                        >
+                          <span className="m02-sup-row-body">
+                            <strong>{r.title}</strong>
+                            <small>{r.resource_type} · {SCOPE_LABELS[r.share_scope]}</small>
+                          </span>
+                          <span className="m02-sup-row-trail">›</span>
+                        </button>
+                      ))}
+                      {authorizedResources.length === 0 && (
+                        <p className="m02-sup-empty">Chưa có tài nguyên nào.</p>
+                      )}
+                    </div>
+                  </div>
+                )}
+
+                {studioFocus.kind === "hotspot" && studioFocus.spot === "meetings" && (
+                  <div className="m02-sup-overview !max-w-none">
+                    <header className="m02-sup-header flex items-center justify-between gap-2">
+                      <div>
+                        <h2 className="m02-sup-title !text-lg">Bàn họp — Lịch họp đề tài</h2>
+                        <p className="m02-sup-role">Bấm vào cuộc họp để mở chi tiết &amp; biên bản.</p>
+                      </div>
                       <button
-                        key={ev.id}
                         type="button"
-                        className="m02-sup-row"
+                        className="m02-sup-link"
                         onClick={() => navigate(projectId ? `/calendar?project=${projectId}` : "/calendar")}
                       >
-                        <MaterialIcon name="calendar" size={15} />
-                        <span className="m02-sup-row-body">
-                          <strong>{ev.title}</strong>
-                        </span>
-                        <span className="m02-sup-row-date">
-                          {formatShortTime(ev.start_at)} · {formatShortDate(ev.start_at)}
-                        </span>
+                        Mở Lịch
                       </button>
-                    ))}
+                    </header>
+                    <div className="m02-sup-list">
+                      {upcomingMeetings.map((ev) => (
+                        <button
+                          key={ev.id}
+                          type="button"
+                          className="m02-sup-row"
+                          onClick={() => navigate(buildEntityUrl({ entityType: "event", entityId: ev.id, projectId }))}
+                        >
+                          <span className="m02-sup-row-body">
+                            <strong>{ev.title}</strong>
+                            <small>{ev.location || "Trực tuyến"}</small>
+                          </span>
+                          <span className="m02-sup-row-date">
+                            {formatShortTime(ev.start_at)} · {formatShortDate(ev.start_at)}
+                          </span>
+                        </button>
+                      ))}
+                      {upcomingMeetings.length === 0 && (
+                        <p className="m02-sup-empty">Chưa có lịch họp nào được lên lịch.</p>
+                      )}
+                    </div>
                   </div>
                 )}
-              </section>
-            </div>
-          </div>
-        )}
 
-        {room === "studio" && (
-          <div className="m02-office-canvas">
-            <div className="m02-office-stage">
-              <img
-                src="/studio/research-studio-25d.jpg"
-                alt="Không gian văn phòng nghiên cứu 2.5D Research Studio"
-                loading="lazy"
-                className="m02-office-bg"
-              />
-
-              {/* Interactive Office Hotspots */}
-              <button
-                type="button"
-                className="m02-office-hotspot"
-                style={{ left: "44.5%", top: "27.5%" }}
-                onClick={() => navigate(projectId ? `/library?project=${projectId}` : "/library")}
-                title="Mở thư viện tài liệu đề tài"
-              >
-                <span className="m02-hotspot-dot" style={{ background: "#2A28AD" }} />
-                <span>Tủ sách</span>
-              </button>
-
-              <button
-                type="button"
-                className="m02-office-hotspot"
-                style={{ left: "57.5%", top: "30.0%" }}
-                onClick={() => setRoom("issues")}
-                title="Xem kết quả và vấn đề nghiên cứu"
-              >
-                <span className="m02-hotspot-dot" style={{ background: "#E23D8B" }} />
-                <span>Bảng nghiên cứu</span>
-              </button>
-
-              <button
-                type="button"
-                className="m02-office-hotspot"
-                style={{ left: "61.0%", top: "48.0%" }}
-                onClick={() => navigate(projectId ? `/calendar?project=${projectId}` : "/calendar")}
-                title="Mở lịch họp và biên bản"
-              >
-                <span className="m02-hotspot-dot" style={{ background: "#5DEA90" }} />
-                <span>Bàn họp</span>
-              </button>
-
-              <button
-                type="button"
-                className="m02-office-hotspot"
-                style={{ left: "68.5%", top: "66.5%" }}
-                onClick={() => setRoom("files")}
-                title="Mở kho tài nguyên chung"
-              >
-                <span className="m02-hotspot-dot" style={{ background: "#45214D" }} />
-                <span>Tủ tài liệu</span>
-              </button>
-
-              {/* Floating Circular Member Avatars at Workstations */}
-              {memberList.map((m, idx) => {
-                const spot = DESK_SPOTS[idx % DESK_SPOTS.length];
-                const isSelected = panelOpen && activeMember?.user_id === m.user_id;
-                const shortName = m.full_name.split(" ").slice(-1)[0] || m.full_name;
-                return (
-                  <button
-                    key={m.user_id}
-                    type="button"
-                    className="m02-office-avatar"
-                    style={{ left: spot.x, top: spot.y }}
-                    data-selected={isSelected}
-                    aria-pressed={isSelected}
-                    aria-label={`${m.full_name} · ${roleLabel(m.role)}`}
-                    onClick={() => {
-                      setSelectedMemberId(m.user_id);
-                      setPanelOpen(true);
-                      setInspTab("inspector");
-                    }}
-                  >
-                    <span className="m02-office-avatar-ring">
-                      <UserAvatar
-                        name={m.full_name}
-                        avatarUrl={m.avatar_url}
-                        seed={m.user_id || m.email || m.full_name}
-                        size={36}
-                        decorative
-                      />
-                    </span>
-                    <span className="m02-office-avatar-name">{shortName}</span>
-                  </button>
-                );
-              })}
+                {studioFocus.kind === "hotspot" && studioFocus.spot === "books" && (
+                  <div className="m02-sup-overview !max-w-none">
+                    <header className="m02-sup-header flex items-center justify-between gap-2">
+                      <div>
+                        <h2 className="m02-sup-title !text-lg">Tủ sách — Thư viện đề tài</h2>
+                        <p className="m02-sup-role">Bấm vào bài báo để mở hồ sơ &amp; không gian đọc.</p>
+                      </div>
+                      <button
+                        type="button"
+                        className="m02-sup-link"
+                        onClick={() => navigate(projectId ? `/library?project=${projectId}` : "/library")}
+                      >
+                        Mở toàn bộ thư viện
+                      </button>
+                    </header>
+                    <div className="m02-sup-list">
+                      {(libraryQuery.data ?? []).slice(0, 6).map((entry) => (
+                        <button
+                          key={entry.id}
+                          type="button"
+                          className="m02-sup-row"
+                          onClick={() =>
+                            navigate(buildEntityUrl({ entityType: "library_entry", entityId: entry.id, projectId }))
+                          }
+                        >
+                          <span className="m02-sup-row-body">
+                            <strong>{entry.title}</strong>
+                            <small>{entry.venue || "Ấn phẩm"} · {entry.published_year ?? "n.d."}</small>
+                          </span>
+                          <span className="m02-sup-row-trail">›</span>
+                        </button>
+                      ))}
+                      {(libraryQuery.data ?? []).length === 0 && (
+                        <p className="m02-sup-empty">Chưa có tài liệu nào trong thư viện đề tài.</p>
+                      )}
+                    </div>
+                  </div>
+                )}
+              </div>
             </div>
           </div>
         )}
