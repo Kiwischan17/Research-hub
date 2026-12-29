@@ -95,6 +95,11 @@ export function WorkspacePage() {
   const [guidanceOutcome, setGuidanceOutcome] = useState<"guided" | "needs_info" | "discuss">("guided");
   const [reviewNote, setReviewNote] = useState("");
   const [guidanceComment, setGuidanceComment] = useState("");
+  const [newReviewOpen, setNewReviewOpen] = useState(false);
+  const [newRevTitle, setNewRevTitle] = useState("");
+  const [newRevKind, setNewRevKind] = useState<"review" | "guidance" | "quick_feedback">("review");
+  const [newRevNote, setNewRevNote] = useState("");
+  const [newRevResourceId, setNewRevResourceId] = useState<string>("");
   const [studioCollapsed, setStudioCollapsed] = useState(false);
   const [studioFocus, setStudioFocus] = useState<
     | { kind: "overview" }
@@ -271,6 +276,55 @@ export function WorkspacePage() {
       toast.success("Đã cập nhật kết quả phản biện.");
       queryClient.invalidateQueries({ queryKey: ["reviews", projectId] });
       queryClient.invalidateQueries({ queryKey: ["supervisor-view", projectId] });
+    },
+    onError: (err: Error) => toast.error(err.message),
+  });
+
+  const createReviewMut = useMutation({
+    mutationFn: () =>
+      researchApi.createReview(projectId, {
+        title: newRevTitle.trim(),
+        request_kind: newRevKind,
+        scope_note: newRevNote.trim() || undefined,
+        resource_id: newRevResourceId || null,
+      }),
+    onSuccess: (created) => {
+      setNewRevTitle("");
+      setNewRevNote("");
+      setNewRevResourceId("");
+      setNewReviewOpen(false);
+      setSelectedIssue(null);
+      setSelectedReview(created);
+      toast.success("Đã gửi yêu cầu phản biện / hướng dẫn.");
+      queryClient.invalidateQueries({ queryKey: ["reviews", projectId] });
+      queryClient.invalidateQueries({ queryKey: ["supervisor-view", projectId] });
+    },
+    onError: (err: Error) => toast.error(err.message),
+  });
+
+  const convertToTaskMut = useMutation({
+    mutationFn: (payload: { title: string; description?: string; input_resource_ids?: string[] }) =>
+      researchApi.createTask(projectId, {
+        title: payload.title,
+        description: payload.description,
+        priority: "high",
+        input_resource_ids: payload.input_resource_ids,
+      }),
+    onSuccess: (created) => {
+      toast.success(`Đã chuyển thành nhiệm vụ "${created.title}".`);
+      queryClient.invalidateQueries({ queryKey: ["tasks", projectId] });
+      navigate(buildEntityUrl({ entityType: "task", entityId: created.id, projectId }));
+    },
+    onError: (err: Error) => toast.error(err.message),
+  });
+
+  const updateResourceShareMut = useMutation({
+    mutationFn: ({ resourceId, share_scope, shared_with }: { resourceId: string; share_scope: ResourceItem["share_scope"]; shared_with?: string[] }) =>
+      researchApi.updateResource(projectId, resourceId, { share_scope, shared_with }),
+    onSuccess: (updated) => {
+      setSelectedResource(updated);
+      queryClient.invalidateQueries({ queryKey: ["resources", projectId] });
+      toast.success("Đã cập nhật quyền truy cập tài nguyên.");
     },
     onError: (err: Error) => toast.error(err.message),
   });
@@ -1401,9 +1455,75 @@ export function WorkspacePage() {
           <div className="m02-stage-scroll">
             <div className="m02-guidance-grid">
               <aside className="m02-guidance-list" aria-label="Danh sách cần phản hồi">
-                <div className="m02-guidance-list-head">
+                <div className="m02-guidance-list-head flex items-center justify-between gap-2">
                   <strong>Cần phản hồi</strong>
+                  {canAuthorInProject && (
+                    <button
+                      type="button"
+                      className="text-[11.5px] font-medium text-[var(--action-primary)] bg-transparent border-0 cursor-pointer p-0 hover:underline"
+                      onClick={() => setNewReviewOpen((v) => !v)}
+                    >
+                      {newReviewOpen ? "Đóng" : "+ Tạo yêu cầu"}
+                    </button>
+                  )}
                 </div>
+
+                {newReviewOpen && (
+                  <form
+                    className="p-2.5 mb-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-panel)] space-y-2 text-xs"
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      if (newRevTitle.trim()) createReviewMut.mutate();
+                    }}
+                  >
+                    <input
+                      type="text"
+                      required
+                      value={newRevTitle}
+                      onChange={(e) => setNewRevTitle(e.target.value)}
+                      placeholder="Tiêu đề yêu cầu phản biện / hỏi GVHD..."
+                      className="ros-input !text-xs !py-1.5"
+                    />
+                    <select
+                      aria-label="Loại yêu cầu"
+                      value={newRevKind}
+                      onChange={(e) => setNewRevKind(e.target.value as typeof newRevKind)}
+                      className="ros-input !text-xs !py-1"
+                    >
+                      <option value="review">Yêu cầu phản biện chính thức</option>
+                      <option value="guidance">Xin ý kiến GVHD</option>
+                      <option value="quick_feedback">Phản hồi nhanh</option>
+                    </select>
+                    <textarea
+                      rows={2}
+                      value={newRevNote}
+                      onChange={(e) => setNewRevNote(e.target.value)}
+                      placeholder="Câu hỏi cụ thể hoặc nội dung cần xem xét (không bắt buộc đính kèm tệp)..."
+                      className="ros-input !text-xs resize-y"
+                    />
+                    <select
+                      aria-label="Liên kết tài nguyên (tùy chọn)"
+                      value={newRevResourceId}
+                      onChange={(e) => setNewRevResourceId(e.target.value)}
+                      className="ros-input !text-xs !py-1"
+                    >
+                      <option value="">Không đính kèm tài nguyên</option>
+                      {authorizedResources.map((r) => (
+                        <option key={r.id} value={r.id}>
+                          {r.title}
+                        </option>
+                      ))}
+                    </select>
+                    <div className="flex justify-end gap-1.5">
+                      <button type="button" className="ros-btn-ghost !min-h-[28px] !py-1 !px-2.5 !text-[11px]" onClick={() => setNewReviewOpen(false)}>
+                        Hủy
+                      </button>
+                      <button type="submit" disabled={createReviewMut.isPending} className="ros-btn-primary !min-h-[28px] !py-1 !px-2.5 !text-[11px]">
+                        {createReviewMut.isPending ? "Đang gửi..." : "Gửi yêu cầu"}
+                      </button>
+                    </div>
+                  </form>
+                )}
 
                 {reviewList.length === 0 && issueList.length === 0 ? (
                   <p className="m02-sup-empty px-2">Chưa có yêu cầu phản biện hay xin hướng dẫn nào.</p>
@@ -1472,33 +1592,43 @@ export function WorkspacePage() {
 
                     <section className="m02-editorial-section">
                       <h3>Nội dung phản biện</h3>
-                      {authorizedResources.length === 0 ? (
-                        <p className="m02-sup-empty">Chưa có tài liệu đính kèm trong phạm vi chia sẻ.</p>
-                      ) : (
-                        <div className="space-y-2">
-                          {authorizedResources.slice(0, 3).map((res) => (
-                            <button
-                              key={res.id}
-                              type="button"
-                              className="m02-editorial-resource"
-                              onClick={() => {
-                                setSelectedResource(res);
-                                setPanelOpen(true);
-                                setInspTab("inspector");
-                              }}
-                            >
-                              <MaterialIcon name="workspace" size={16} />
-                              <span className="flex-1 min-w-0 text-left">
-                                <strong className="block text-[13px] font-medium truncate">{res.title}</strong>
-                                <small className="block text-[11.5px] text-[var(--text-secondary)]">
-                                  {res.resource_type} · {SCOPE_LABELS[res.share_scope]}
-                                </small>
-                              </span>
-                              <MaterialIcon name="diagonal" size={14} />
-                            </button>
-                          ))}
-                        </div>
+                      {selectedReview.scope_note && (
+                        <p className="text-[13px] text-[var(--text-primary)] m-0 mb-2.5 leading-relaxed">
+                          {selectedReview.scope_note}
+                        </p>
                       )}
+                      {(() => {
+                        const linkedRes = selectedReview.resource_id
+                          ? authorizedResources.filter((r) => r.id === selectedReview.resource_id)
+                          : authorizedResources.slice(0, 2);
+                        return linkedRes.length === 0 ? (
+                          <p className="m02-sup-empty">Không có tài liệu đính kèm (trao đổi trực tiếp theo ngữ cảnh).</p>
+                        ) : (
+                          <div className="space-y-2">
+                            {linkedRes.map((res) => (
+                              <button
+                                key={res.id}
+                                type="button"
+                                className="m02-editorial-resource"
+                                onClick={() => {
+                                  setSelectedResource(res);
+                                  setPanelOpen(true);
+                                  setInspTab("inspector");
+                                }}
+                              >
+                                <MaterialIcon name="workspace" size={16} />
+                                <span className="flex-1 min-w-0 text-left">
+                                  <strong className="block text-[13px] font-medium truncate">{res.title}</strong>
+                                  <small className="block text-[11.5px] text-[var(--text-secondary)]">
+                                    {res.resource_type} · {SCOPE_LABELS[res.share_scope]}
+                                  </small>
+                                </span>
+                                <MaterialIcon name="diagonal" size={14} />
+                              </button>
+                            ))}
+                          </div>
+                        );
+                      })()}
                     </section>
 
                     <section className="m02-editorial-section">
@@ -1530,6 +1660,25 @@ export function WorkspacePage() {
                         </div>
                       )}
                     </section>
+
+                    {canAuthorInProject && (
+                      <div className="pt-2 flex flex-wrap items-center justify-end gap-2">
+                        <button
+                          type="button"
+                          className="ros-btn-ghost !min-h-[30px] !py-1 !px-3 !text-xs"
+                          disabled={convertToTaskMut.isPending}
+                          onClick={() =>
+                            convertToTaskMut.mutate({
+                              title: `Xử lý phản hồi: ${selectedReview.title}`,
+                              description: selectedReview.conclusion || selectedReview.scope_note || undefined,
+                              input_resource_ids: selectedReview.resource_id ? [selectedReview.resource_id] : undefined,
+                            })
+                          }
+                        >
+                          Chuyển góp ý thành nhiệm vụ →
+                        </button>
+                      </div>
+                    )}
 
                     {isSupervisorInProject && (
                       <section className="m02-editorial-section !border-b-0">
@@ -1695,6 +1844,27 @@ export function WorkspacePage() {
                           </button>
                         </div>
                       </form>
+                      {canAuthorInProject && (
+                        <div className="pt-2 flex justify-end">
+                          <button
+                            type="button"
+                            className="ros-btn-ghost !min-h-[30px] !py-1 !px-3 !text-xs"
+                            disabled={convertToTaskMut.isPending}
+                            onClick={() =>
+                              convertToTaskMut.mutate({
+                                title: `Triển khai hướng dẫn: ${selectedIssue.title}`,
+                                description:
+                                  (issueComments.data ?? []).slice(-1)[0]?.body ||
+                                  selectedIssue.research_question ||
+                                  selectedIssue.context ||
+                                  undefined,
+                              })
+                            }
+                          >
+                            Chuyển thành nhiệm vụ →
+                          </button>
+                        </div>
+                      )}
                     </section>
                   </article>
                 ) : (
@@ -1835,6 +2005,62 @@ export function WorkspacePage() {
                           {Array.isArray(c.source) ? c.source.join("") : c.source}
                         </pre>
                       ))}
+                    </div>
+                  )}
+                  {(currentResource.can_share || canAuthorInProject) && (
+                    <div className="pt-2.5 mt-2 border-t border-[var(--border-subtle)] space-y-2 text-xs">
+                      <label className="block space-y-1">
+                        <span className="text-[11px] font-semibold text-[var(--text-secondary)]">Phạm vi truy cập</span>
+                        <select
+                          aria-label="Phạm vi truy cập tài nguyên"
+                          value={currentResource.share_scope}
+                          onChange={(e) =>
+                            updateResourceShareMut.mutate({
+                              resourceId: currentResource.id,
+                              share_scope: e.target.value as ResourceItem["share_scope"],
+                              shared_with: currentResource.shared_with ?? [],
+                            })
+                          }
+                          className="ros-input !text-xs !py-1"
+                        >
+                          <option value="restricted">Riêng tư / Chỉ người được chia sẻ</option>
+                          <option value="project">Thành viên đề tài</option>
+                          <option value="shared_with_supervisor">Chia sẻ với GVHD</option>
+                          <option value="lead_only">Chỉ Trưởng đề tài</option>
+                        </select>
+                      </label>
+                      {currentResource.share_scope === "restricted" && memberList.length > 0 && (
+                        <div className="space-y-1">
+                          <span className="text-[11px] font-semibold text-[var(--text-secondary)] block">
+                            Chia sẻ riêng cho thành viên:
+                          </span>
+                          <div className="max-h-28 overflow-y-auto space-y-1">
+                            {memberList.map((m) => {
+                              const checked = (currentResource.shared_with ?? []).includes(m.user_id);
+                              return (
+                                <label key={m.user_id} className="flex items-center gap-2 text-[11.5px] cursor-pointer">
+                                  <input
+                                    type="checkbox"
+                                    checked={checked}
+                                    onChange={(e) => {
+                                      const prev = currentResource.shared_with ?? [];
+                                      const next = e.target.checked
+                                        ? Array.from(new Set([...prev, m.user_id]))
+                                        : prev.filter((id) => id !== m.user_id);
+                                      updateResourceShareMut.mutate({
+                                        resourceId: currentResource.id,
+                                        share_scope: "restricted",
+                                        shared_with: next,
+                                      });
+                                    }}
+                                  />
+                                  <span className="truncate">{m.full_name}</span>
+                                </label>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      )}
                     </div>
                   )}
                 </div>

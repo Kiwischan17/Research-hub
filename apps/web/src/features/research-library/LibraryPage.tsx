@@ -393,8 +393,7 @@ export function LibraryPage() {
   }, [allEntries]);
 
   const featuredEntries = useMemo(() => {
-    const pinned = allEntries.filter((e) => e.is_pinned);
-    return (pinned.length > 0 ? pinned : allEntries).slice(0, 4);
+    return allEntries.filter((e) => e.is_pinned).slice(0, 4);
   }, [allEntries]);
 
   const visibleEntries = useMemo(() => {

@@ -66,11 +66,13 @@ export function AppShell() {
     setSandboxEnabled(next);
     setSandbox(next);
     queryClient.clear();
+    void queryClient.resetQueries();
   }
   function switchSandboxPersona(nextId: string) {
     setSandboxPersonaId(nextId);
     setSandboxPersonaState(nextId);
     queryClient.clear();
+    void queryClient.resetQueries();
   }
   useEffect(()=>{
     document.documentElement.dataset.theme = theme;

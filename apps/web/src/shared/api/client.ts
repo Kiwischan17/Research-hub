@@ -105,6 +105,8 @@ export interface ResourceItem {
   can_share?: boolean;
   is_shared_with_me?: boolean;
   active_link_count?: number;
+  owner_id?: string | null;
+  shared_with?: string[];
 }
 
 export interface ResourceFolderItem {
@@ -313,6 +315,9 @@ export interface AvailabilityPollItem {
   candidate_slots: string[];
   status: string;
   response_count: number;
+  required_member_ids?: string[];
+  invited_user_ids?: string[];
+  responses?: Record<string, { slots: string[]; status: "available" | "unavailable"; responded_at: string }>;
 }
 
 export interface NotificationPreferences {
@@ -328,6 +333,9 @@ export interface ReviewRequestItem {
   project_id: string;
   resource_id: string | null;
   resource_version_id: string | null;
+  task_id?: string | null;
+  issue_id?: string | null;
+  request_kind?: "review" | "guidance" | "quick_feedback" | string;
   title: string;
   scope_note: string | null;
   status: "pending" | "in_review" | "changes_requested" | "approved";
@@ -427,6 +435,8 @@ export const researchApi = {
     apiFetch<void>(`/projects/${projectId}/members/${userId}`, { method: "DELETE" }),
   archiveProject: (projectId: string) =>
     apiFetch<ProjectSummary>(`/projects/${projectId}/archive`, { method: "PATCH" }),
+  updateProjectStatus: (projectId: string, status: string) =>
+    apiFetch<ProjectSummary>(`/projects/${projectId}`, { method: "PATCH", body: JSON.stringify({ status }) }),
 
   // M01 — Research Library (Contextual: Personal, Workspace/Group, Project)
   lookupDoi: (projectId: string | null, doi: string) =>
@@ -564,6 +574,17 @@ export const researchApi = {
     apiFetch<void>(`/projects/${projectId}/links/${linkId}`, { method: "DELETE" }),
   promoteResourceToShared: (resourceId: string) =>
     apiFetch<ResourceItem>(`/resources/${resourceId}/promote-shared`, { method: "POST" }),
+  updateResource: (
+    projectId: string,
+    resourceId: string,
+    payload: {
+      share_scope?: ResourceItem["share_scope"];
+      shared_with?: string[];
+      is_pinned?: boolean;
+      title?: string;
+      description?: string;
+    }
+  ) => apiFetch<ResourceItem>(`/projects/${projectId}/resources/${resourceId}`, { method: "PATCH", body: JSON.stringify(payload) }),
   deleteResource: (resourceId: string, force = false) =>
     apiFetch<void>(`/resources/${resourceId}?force=${force}`, { method: "DELETE" }),
   getWorkspaceStorageConfig: (workspaceId: string) =>
@@ -621,7 +642,15 @@ export const researchApi = {
   listReviews: (projectId: string) => apiFetch<ReviewRequestItem[]>(`/projects/${projectId}/reviews`),
   createReview: (
     projectId: string,
-    payload: { title: string; resource_id?: string | null; resource_version_id?: string | null; scope_note?: string }
+    payload: {
+      title: string;
+      resource_id?: string | null;
+      resource_version_id?: string | null;
+      task_id?: string | null;
+      issue_id?: string | null;
+      request_kind?: "review" | "guidance" | "quick_feedback";
+      scope_note?: string;
+    }
   ) => apiFetch<ReviewRequestItem>(`/projects/${projectId}/reviews`, { method: "POST", body: JSON.stringify(payload) }),
   updateReview: (
     projectId: string,

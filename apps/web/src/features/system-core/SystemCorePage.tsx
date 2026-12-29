@@ -1,4 +1,4 @@
-import { FormEvent, useLayoutEffect, useRef, useState } from "react";
+import { FormEvent, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { ProjectMember, ProjectSummary, researchApi } from "../../shared/api/client";
@@ -9,7 +9,7 @@ import { CopyChip, SlideDrawer, StatusPill } from "../../shared/ui/EditorialPrim
 import { MaterialIcon } from "../../shared/ui/MaterialIcon";
 
 type WorkspaceFilter = "all" | "standalone" | string;
-type ActiveDrawer = "manage" | "project" | "workspace" | "member" | null;
+type ActiveDrawer = "manage" | "project" | "workspace" | "member" | "personal_tools" | null;
 type WorkLens = "my" | "all" | "coordinate" | "supervise";
 type TimeHorizon = "day" | "week" | "month";
 
@@ -27,6 +27,35 @@ export function SystemCorePage() {
   const toast = useToast();
   const [wsFilter, setWsFilter] = useState<WorkspaceFilter>("all");
   const [projectScope, setProjectScope] = useState<string>("all");
+  const [personalNote, setPersonalNote] = useState<string>(() => {
+    try {
+      return localStorage.getItem("ros-myspace-notebook-v1") ?? "";
+    } catch {
+      return "";
+    }
+  });
+  const [pomodoroSec, setPomodoroSec] = useState(25 * 60);
+  const [pomodoroRunning, setPomodoroRunning] = useState(false);
+  const [pomodoroMode, setPomodoroMode] = useState<"focus" | "break">("focus");
+  useEffect(() => {
+    if (!pomodoroRunning) return;
+    const id = window.setInterval(() => {
+      setPomodoroSec((prev) => {
+        if (prev <= 1) {
+          setPomodoroRunning(false);
+          toast.info(pomodoroMode === "focus" ? "Hết phiên tập trung 25 phút. Hãy nghỉ ngắn 5 phút." : "Hết giờ nghỉ, sẵn sàng cho phiên mới.");
+          return pomodoroMode === "focus" ? 5 * 60 : 25 * 60;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [pomodoroRunning, pomodoroMode, toast]);
+  const personalLib = useQuery({
+    queryKey: ["library", "personal"],
+    queryFn: () => researchApi.listPersonalLibrary(),
+    retry: false,
+  });
   const [selectedProject, setSelectedProject] = useState<ProjectSummary | null>(null);
   const [drawer, setDrawer] = useState<ActiveDrawer>(null);
   const [workLens, setWorkLens] = useState<WorkLens>("my");
@@ -604,6 +633,16 @@ export function SystemCorePage() {
               Danh sách
             </button>
           </div>
+
+          <button
+            type="button"
+            className="ros-btn-ghost !min-h-[30px] !py-1 !px-2.5 !text-xs"
+            onClick={() => setDrawer("personal_tools")}
+            title="Tài liệu trọng tâm, Sổ tay cá nhân & Pomodoro"
+          >
+            <MaterialIcon name="library" size={14} />
+            <span>Sổ tay &amp; Tập trung</span>
+          </button>
         </div>
       </div>
 
@@ -785,6 +824,115 @@ export function SystemCorePage() {
             </Link>
           </div>
         )}
+      </SlideDrawer>
+
+      {/* Personal Tools Drawer: Tài liệu trọng tâm, Sổ tay nghiên cứu, Pomodoro */}
+      <SlideDrawer
+        open={drawer === "personal_tools"}
+        onClose={() => setDrawer(null)}
+        eyebrow="My Space"
+        title="Không gian cá nhân"
+        description="Tài liệu trọng tâm, sổ tay riêng tư và bộ đếm tập trung cá nhân."
+      >
+        <div className="space-y-6 text-xs">
+          {/* Pomodoro Focus Timer */}
+          <section className="p-3.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-panel)] space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <strong className="text-xs text-[var(--text-primary)]">Chế độ tập trung (Pomodoro)</strong>
+              <span className="font-technical text-[11px] text-[var(--text-secondary)]">
+                {pomodoroMode === "focus" ? "Tập trung" : "Nghỉ ngắn"}
+              </span>
+            </div>
+            <div className="text-3xl font-semibold tabular-nums text-[var(--text-primary)]">
+              {String(Math.floor(pomodoroSec / 60)).padStart(2, "0")}:{String(pomodoroSec % 60).padStart(2, "0")}
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                className="ros-btn-primary !min-h-[30px] !py-1 !px-3 !text-xs"
+                onClick={() => setPomodoroRunning((r) => !r)}
+              >
+                {pomodoroRunning ? "Tạm dừng" : "Bắt đầu"}
+              </button>
+              <button
+                type="button"
+                className="ros-btn-ghost !min-h-[30px] !py-1 !px-2.5 !text-xs"
+                onClick={() => {
+                  setPomodoroRunning(false);
+                  const nextMode = pomodoroMode === "focus" ? "break" : "focus";
+                  setPomodoroMode(nextMode);
+                  setPomodoroSec(nextMode === "focus" ? 25 * 60 : 5 * 60);
+                }}
+              >
+                {pomodoroMode === "focus" ? "Chuyển nghỉ 5p" : "Chuyển 25p"}
+              </button>
+              <button
+                type="button"
+                className="ros-btn-ghost !min-h-[30px] !py-1 !px-2.5 !text-xs"
+                onClick={() => {
+                  setPomodoroRunning(false);
+                  setPomodoroSec(pomodoroMode === "focus" ? 25 * 60 : 5 * 60);
+                }}
+              >
+                Đặt lại
+              </button>
+            </div>
+          </section>
+
+          {/* Tài liệu trọng tâm */}
+          <section className="space-y-2">
+            <div className="flex items-center justify-between">
+              <strong className="text-xs text-[var(--text-primary)]">Tài liệu trọng tâm</strong>
+              <Link to="/library" className="text-[11.5px] text-[var(--action-primary)] no-underline hover:underline">
+                Mở thư viện →
+              </Link>
+            </div>
+            {(() => {
+              const pinned = (personalLib.data ?? []).filter((e) => e.is_pinned);
+              if (pinned.length === 0) {
+                return <p className="text-[var(--text-secondary)] m-0">Chưa có tài liệu nào được ghim trong thư viện cá nhân.</p>;
+              }
+              return (
+                <div className="space-y-1.5">
+                  {pinned.slice(0, 5).map((entry) => (
+                    <Link
+                      key={entry.id}
+                      to={buildEntityUrl({ entityType: "library_entry", entityId: entry.id })}
+                      className="block p-2 rounded-md border border-[var(--border-subtle)] bg-[var(--surface-panel)] text-[var(--text-primary)] no-underline hover:border-[var(--action-primary)]"
+                    >
+                      <strong className="block truncate">{entry.title}</strong>
+                      <span className="text-[11px] text-[var(--text-secondary)]">
+                        {entry.venue || "Thư viện cá nhân"}{entry.published_year ? ` · ${entry.published_year}` : ""}
+                      </span>
+                    </Link>
+                  ))}
+                </div>
+              );
+            })()}
+          </section>
+
+          {/* Sổ tay nghiên cứu cá nhân */}
+          <section className="space-y-2">
+            <div className="flex items-center justify-between">
+              <strong className="text-xs text-[var(--text-primary)]">Sổ tay nghiên cứu (Riêng tư)</strong>
+              <span className="text-[11px] text-[var(--text-secondary)]">Chỉ lưu cho riêng bạn</span>
+            </div>
+            <textarea
+              rows={6}
+              value={personalNote}
+              onChange={(e) => {
+                setPersonalNote(e.target.value);
+                try {
+                  localStorage.setItem("ros-myspace-notebook-v1", e.target.value);
+                } catch {
+                  // ignore
+                }
+              }}
+              placeholder="Ghi chép ý tưởng, giả thuyết, kết quả đọc nhanh..."
+              className="ros-input resize-y"
+            />
+          </section>
+        </div>
       </SlideDrawer>
 
       {/* Dedicated Project Management Drawer */}

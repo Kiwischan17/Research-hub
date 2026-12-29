@@ -1427,16 +1427,43 @@ export function TasksPage() {
                     <div className="space-y-2 border-t border-[var(--border-subtle)] pt-3">
                       <div className="flex items-center justify-between gap-2">
                         <strong className="text-xs text-[var(--text-primary)]">Kết quả thực hiện</strong>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setAttachMode(attachMode === "deliverable" ? null : "deliverable");
-                            setAttachPickIds([]);
-                          }}
-                          className="text-[11.5px] font-medium text-[var(--action-primary)] bg-transparent border-0 cursor-pointer p-0 hover:underline"
-                        >
-                          + Lưu nháp / Nộp kết quả
-                        </button>
+                        <div className="flex items-center gap-3">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setAttachMode(attachMode === "deliverable" ? null : "deliverable");
+                              setAttachPickIds([]);
+                            }}
+                            className="text-[11.5px] font-medium text-[var(--action-primary)] bg-transparent border-0 cursor-pointer p-0 hover:underline"
+                          >
+                            + Lưu nháp / Nộp kết quả
+                          </button>
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              try {
+                                const deliverables = selectedTask.deliverable_resources ?? [];
+                                const latestDeliv = deliverables[deliverables.length - 1];
+                                const rev = await researchApi.createReview(projectId, {
+                                  title: `Phản biện: ${selectedTask.title}`,
+                                  resource_id: latestDeliv?.resource_id ?? null,
+                                  task_id: selectedTask.id,
+                                  request_kind: "review",
+                                  scope_note: selectedTask.description || "Kiểm tra kết quả thực hiện của nhiệm vụ.",
+                                });
+                                queryClient.invalidateQueries({ queryKey: ["reviews", projectId] });
+                                toast.success("Đã chuyển kết quả sang luồng phản biện.");
+                                setSelectedTask(null);
+                                navigate(`/workspace?project=${encodeURIComponent(projectId)}&room=guidance&review=${encodeURIComponent(rev.id)}`);
+                              } catch (e) {
+                                toast.error((e as Error).message);
+                              }
+                            }}
+                            className="text-[11.5px] font-medium text-[var(--text-secondary)] bg-transparent border-0 cursor-pointer p-0 hover:text-[var(--action-primary)] hover:underline"
+                          >
+                            Gửi phản biện →
+                          </button>
+                        </div>
                       </div>
                       {(selectedTask.deliverable_resources ?? []).length === 0 ? (
                         <p className="text-[11.5px] text-[var(--text-secondary)] m-0">

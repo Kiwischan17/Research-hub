@@ -1299,9 +1299,36 @@ export function CalendarPage() {
                   <MeetingResourcesSection projectId={selectedEvent.project_id} eventId={selectedEvent.id} />
                 )}
 
-                <button type="submit" disabled={saveMinutesMut.isPending} className="ros-btn-primary w-full">
-                  {saveMinutesMut.isPending ? "Đang lưu..." : "Lưu biên bản cuộc họp"}
-                </button>
+                <div className="flex flex-wrap gap-2">
+                  <button type="submit" disabled={saveMinutesMut.isPending} className="ros-btn-primary flex-1">
+                    {saveMinutesMut.isPending ? "Đang lưu..." : "Lưu biên bản cuộc họp"}
+                  </button>
+                  <button
+                    type="button"
+                    className="ros-btn-ghost !text-xs"
+                    onClick={async () => {
+                      const firstLine = decisionsText
+                        .split("\n")
+                        .map((s) => s.replace(/^[-*]\s*/, "").trim())
+                        .find(Boolean);
+                      const taskTitle = firstLine || `Theo dõi sau họp: ${selectedEvent.title}`;
+                      try {
+                        const created = await researchApi.createTask(selectedEvent.project_id || projectId, {
+                          title: taskTitle,
+                          description: [agenda, notes, feedback, decisionsText].filter(Boolean).join("\n\n") || undefined,
+                          priority: "high",
+                        });
+                        queryClient.invalidateQueries({ queryKey: ["tasks"] });
+                        toast.success(`Đã tạo nhiệm vụ "${created.title}" từ kết luận cuộc họp.`);
+                        navigate(buildEntityUrl({ entityType: "task", entityId: created.id, projectId: selectedEvent.project_id || projectId }));
+                      } catch (e) {
+                        toast.error((e as Error).message);
+                      }
+                    }}
+                  >
+                    Tạo nhiệm vụ từ kết luận →
+                  </button>
+                </div>
               </form>
             ) : (
               <div className="space-y-3 text-xs">
@@ -1643,6 +1670,45 @@ export function CalendarPage() {
                             </div>
                           )}
 
+                          {/* Participation Breakdown (Responded vs Not Responded vs Unavailable vs Required) */}
+                          {pollGridMode === "group" && (() => {
+                            const responses = activePoll.responses ?? {};
+                            const memberList = members.data ?? [];
+                            const invitedIds = activePoll.invited_user_ids?.length
+                              ? activePoll.invited_user_ids
+                              : memberList.map((m) => m.user_id);
+                            const requiredSet = new Set(activePoll.required_member_ids ?? []);
+                            const memberName = (uid: string) => memberList.find((m) => m.user_id === uid)?.full_name ?? uid;
+                            const respondedIds = invitedIds.filter((uid) => Boolean(responses[uid]));
+                            const notRespondedIds = invitedIds.filter((uid) => !responses[uid]);
+                            const unavailableIds = respondedIds.filter((uid) => responses[uid]?.status === "unavailable" || (responses[uid]?.slots?.length ?? 0) === 0);
+                            const availableForSlotIds = selectedGroupSlot
+                              ? respondedIds.filter((uid) => (responses[uid]?.slots ?? []).includes(selectedGroupSlot))
+                              : respondedIds.filter((uid) => (responses[uid]?.slots?.length ?? 0) > 0);
+                            return (
+                              <div className="p-2.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-panel)] text-[11px] space-y-1">
+                                <div className="flex flex-wrap gap-x-4 gap-y-1">
+                                  <span>
+                                    <strong>Có thể tham gia:</strong>{" "}
+                                    {availableForSlotIds.length > 0
+                                      ? availableForSlotIds.map((id) => `${memberName(id)}${requiredSet.has(id) ? " (Bắt buộc)" : ""}`).join(", ")
+                                      : "Chưa có"}
+                                  </span>
+                                  <span>
+                                    <strong>Không thể tham gia:</strong>{" "}
+                                    {unavailableIds.length > 0 ? unavailableIds.map(memberName).join(", ") : "Không có"}
+                                  </span>
+                                </div>
+                                <div className="text-[var(--text-secondary)]">
+                                  <strong>Chưa phản hồi ({notRespondedIds.length}):</strong>{" "}
+                                  {notRespondedIds.length > 0
+                                    ? notRespondedIds.map((id) => `${memberName(id)}${requiredSet.has(id) ? " (Bắt buộc)" : ""}`).join(", ")
+                                    : "Tất cả đã phản hồi"}
+                                </div>
+                              </div>
+                            );
+                          })()}
+
                           {/* Footer Action Bar */}
                           <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[var(--border-subtle)]">
                             {pollGridMode === "mine" ? (
@@ -1650,14 +1716,24 @@ export function CalendarPage() {
                                 <span className="text-[11.5px] text-[var(--text-secondary)]">
                                   Đã chọn <strong>{chosen.length}</strong> khung giờ rảnh (kéo chuột để chọn nhanh).
                                 </span>
-                                <button
-                                  type="button"
-                                  disabled={chosen.length === 0 || respondPollMut.isPending}
-                                  onClick={() => respondPollMut.mutate({ pollId: activePoll.id, slots: chosen })}
-                                  className="ros-btn-primary !min-h-[32px] !py-1 !px-3.5"
-                                >
-                                  {respondPollMut.isPending ? "Đang gửi..." : "Lưu thời gian rảnh"}
-                                </button>
+                                <div className="flex items-center gap-2">
+                                  <button
+                                    type="button"
+                                    disabled={respondPollMut.isPending}
+                                    onClick={() => respondPollMut.mutate({ pollId: activePoll.id, slots: [] })}
+                                    className="ros-btn-ghost !min-h-[32px] !py-1 !px-3 !text-xs"
+                                  >
+                                    Không thể tham gia
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={chosen.length === 0 || respondPollMut.isPending}
+                                    onClick={() => respondPollMut.mutate({ pollId: activePoll.id, slots: chosen })}
+                                    className="ros-btn-primary !min-h-[32px] !py-1 !px-3.5"
+                                  >
+                                    {respondPollMut.isPending ? "Đang gửi..." : "Lưu thời gian rảnh"}
+                                  </button>
+                                </div>
                               </>
                             ) : (
                               <>

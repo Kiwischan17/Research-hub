@@ -2,7 +2,7 @@
 // Strictly separated from real production API calls; clearly labeled in the UI.
 
 const SANDBOX_FLAG_KEY = "ros-local-sandbox-enabled";
-const SANDBOX_DATA_KEY = "ros-local-sandbox-data-v2";
+const SANDBOX_DATA_KEY = "ros-local-sandbox-data-v3";
 const SANDBOX_PERSONA_KEY = "ros-local-sandbox-persona-v1";
 
 export const SANDBOX_PERSONAS = [
@@ -318,6 +318,9 @@ function seedState() {
           share_scope: "shared_with_supervisor",
           is_pinned: true,
           current_version_id: "ver-local-01",
+          owner_id: u1,
+          shared_with: [] as string[],
+          storage_provider: "researchos",
         },
         {
           id: "res-local-02",
@@ -331,6 +334,25 @@ function seedState() {
           share_scope: "shared_with_supervisor",
           is_pinned: true,
           current_version_id: null,
+          owner_id: u1,
+          shared_with: [] as string[],
+          storage_provider: "researchos",
+        },
+        {
+          id: "res-local-private",
+          project_id: p1,
+          kind: "resource",
+          resource_type: "doc",
+          title: "Ghi chú dữ liệu nội bộ (Chia sẻ riêng Lan Hương)",
+          description: "Tài liệu nháp chỉ chia sẻ riêng cho Lan Hương, thành viên khác không thấy.",
+          external_provider: null,
+          external_url: null,
+          share_scope: "restricted",
+          is_pinned: false,
+          current_version_id: null,
+          owner_id: u1,
+          shared_with: [u3],
+          storage_provider: "researchos",
         },
       ],
       [p2]: [],
@@ -517,15 +539,32 @@ function seedState() {
           candidate_slots: ["Thứ 4 09:00", "Thứ 5 14:00", "Thứ 6 10:00"],
           status: "open",
           response_count: 2,
+          invited_user_ids: [u1, u2, u3, u5],
+          required_member_ids: [u1, u2],
+          responses: {
+            [u1]: { slots: ["Thứ 5 14:00", "Thứ 6 10:00"], status: "available" as const, responded_at: nowIso(-1) },
+            [u2]: { slots: ["Thứ 5 14:00"], status: "available" as const, responded_at: nowIso(-1) },
+          },
         },
       ],
       [p2]: [],
-    } as Record<string, Array<{ id: string; project_id: string; title: string; candidate_slots: string[]; status: string; response_count: number }>>,
+    } as Record<string, Array<{
+      id: string;
+      project_id: string;
+      title: string;
+      candidate_slots: string[];
+      status: string;
+      response_count: number;
+      invited_user_ids?: string[];
+      required_member_ids?: string[];
+      responses?: Record<string, { slots: string[]; status: "available" | "unavailable"; responded_at: string }>;
+    }>>,
     minutes: {} as Record<string, unknown>,
     notifications: [
       {
         id: "not-local-01",
         project_id: p1,
+        recipient_id: u1,
         category: "inbox_action",
         event_type: "review_requested",
         title: "PGS.TS Hoàng Nam yêu cầu bổ sung bảng Ablation Study",
@@ -539,6 +578,7 @@ function seedState() {
       {
         id: "not-local-02",
         project_id: p1,
+        recipient_id: u1,
         category: "update",
         event_type: "milestone_updated",
         title: "Cột mốc Chốt Baseline & Ablation còn 5 ngày",
@@ -549,9 +589,24 @@ function seedState() {
         resolved_at: null,
         created_at: nowIso(-1),
       },
+      {
+        id: "not-local-gvhd-01",
+        project_id: p1,
+        recipient_id: u2,
+        category: "inbox_action",
+        event_type: "review_requested",
+        title: "Đề tài Retail chờ phản biện: Notebook Baseline v2.1",
+        body: "Minh Anh đã gửi Notebook Baseline v2.1 để xin ý kiến đánh giá.",
+        target_type: "review",
+        target_id: "rev-local-01",
+        read_at: null,
+        resolved_at: null,
+        created_at: nowIso(0),
+      },
     ] as Array<{
       id: string;
       project_id: string;
+      recipient_id?: string | null;
       category: string;
       event_type: string;
       title: string;
@@ -1196,16 +1251,65 @@ export async function handleSandboxFetch<T>(path: string, init: RequestInit = {}
       my_role: "lead",
     };
     state.projects.unshift(proj);
-    state.members[proj.id] = [{ user_id: state.me.id, email: state.me.email, full_name: state.me.full_name, role: "lead" }];
+    state.members[proj.id] = [{ user_id: currentUser.id, email: currentUser.email, full_name: currentUser.full_name, role: "lead" }];
     saveState(state);
     return proj as T;
   }
+
+  const getUserProjectRole = (pid: string): string | null => {
+    const mem = (state.members[pid] ?? []).find((m) => m.user_id === currentUser.id);
+    if (mem) return mem.role;
+    const p = state.projects.find((x) => x.id === pid);
+    return p?.my_role ?? null;
+  };
+  const canAccessProject = (pid: string): boolean => Boolean((state.members[pid] ?? []).some((m) => m.user_id === currentUser.id));
+  const canViewResourceItem = (r: Record<string, unknown>, pid: string): boolean => {
+    const role = getUserProjectRole(pid);
+    if (!role) return false;
+    const scope = String(r.share_scope ?? "project");
+    const ownerId = String(r.owner_id ?? r.uploaded_by ?? r.created_by ?? "");
+    const sharedWith = Array.isArray(r.shared_with) ? (r.shared_with as string[]) : [];
+    if (scope === "restricted") {
+      return ownerId === currentUser.id || sharedWith.includes(currentUser.id);
+    }
+    if (scope === "lead_only") {
+      return role === "lead";
+    }
+    if (role === "supervisor") {
+      return scope === "shared_with_supervisor" || scope === "project";
+    }
+    return true;
+  };
+  const enrichResourceItem = (r: Record<string, unknown>, pid: string) => {
+    const role = getUserProjectRole(pid);
+    const ownerId = String(r.owner_id ?? r.uploaded_by ?? r.created_by ?? "");
+    const sharedWith = Array.isArray(r.shared_with) ? (r.shared_with as string[]) : [];
+    const isOwner = ownerId === currentUser.id;
+    return {
+      ...r,
+      owner_id: ownerId || null,
+      shared_with: sharedWith,
+      can_edit: isOwner || role === "lead",
+      can_delete: isOwner || role === "lead",
+      can_share: isOwner || role === "lead",
+      is_shared_with_me: !isOwner && sharedWith.includes(currentUser.id),
+    };
+  };
 
   const projMatch = cleanPath.match(/^\/projects\/([^/]+)(.*)$/);
   if (projMatch) {
     const pid = projMatch[1];
     const sub = projMatch[2];
 
+    if (sub === "" && method === "PATCH") {
+      const p = state.projects.find((x) => x.id === pid);
+      if (!p) throw new Error("Không tìm thấy đề tài.");
+      if (typeof body.status === "string") p.status = body.status;
+      if (typeof body.title === "string") p.title = body.title;
+      if ("description" in body) p.description = String(body.description ?? "");
+      saveState(state);
+      return p as T;
+    }
     if (sub === "/archive" && method === "PATCH") {
       const p = state.projects.find((x) => x.id === pid);
       if (p) p.status = "archived";
@@ -1368,7 +1472,10 @@ export async function handleSandboxFetch<T>(path: string, init: RequestInit = {}
       return undefined as T;
     }
 
-    if (sub === "/resources" && method === "GET") return (state.resources[pid] ?? []) as T;
+    if (sub === "/resources" && method === "GET") {
+      const list = (state.resources[pid] ?? []) as Array<Record<string, unknown>>;
+      return list.filter((r) => canViewResourceItem(r, pid)).map((r) => enrichResourceItem(r, pid)) as T;
+    }
     if (sub === "/resources" && method === "POST") {
       const res = {
         id: makeId("res"),
@@ -1376,16 +1483,34 @@ export async function handleSandboxFetch<T>(path: string, init: RequestInit = {}
         kind: (body.kind as string) ?? "resource",
         resource_type: String(body.resource_type ?? "link"),
         title: String(body.title ?? "Tài nguyên mới"),
-        description: null,
-        external_provider: null,
-        external_url: (body.external_url as string) ?? null,
+        description: (body.description as string | null) ?? null,
+        external_provider: (body.external_provider as string | null) ?? null,
+        external_url: (body.external_url as string | null) ?? null,
+        storage_provider: String(body.storage_provider ?? "researchos"),
         share_scope: String(body.share_scope ?? "project"),
         is_pinned: Boolean(body.is_pinned),
         current_version_id: null,
+        owner_id: currentUser.id,
+        uploaded_by: currentUser.id,
+        shared_with: Array.isArray(body.shared_with) ? (body.shared_with as string[]) : [],
       };
       state.resources[pid] = [res, ...(state.resources[pid] ?? [])];
       saveState(state);
-      return res as T;
+      return enrichResourceItem(res, pid) as T;
+    }
+    const resPatchMatch = sub.match(/^\/resources\/([^/]+)$/);
+    if (resPatchMatch && method === "PATCH") {
+      const rid = resPatchMatch[1];
+      const list = (state.resources[pid] ?? []) as Array<Record<string, unknown>>;
+      const target = list.find((r) => r.id === rid);
+      if (!target) throw new Error("Không tìm thấy tài nguyên.");
+      if (typeof body.share_scope === "string") target.share_scope = body.share_scope;
+      if (Array.isArray(body.shared_with)) target.shared_with = body.shared_with;
+      if ("is_pinned" in body) target.is_pinned = Boolean(body.is_pinned);
+      if (typeof body.title === "string") target.title = body.title;
+      if ("description" in body) target.description = body.description ?? null;
+      saveState(state);
+      return enrichResourceItem(target, pid) as T;
     }
     const verMatch = sub.match(/^\/resources\/([^/]+)\/versions$/);
     if (verMatch && method === "GET") return (state.versions[verMatch[1]] ?? []) as T;
@@ -1447,6 +1572,9 @@ export async function handleSandboxFetch<T>(path: string, init: RequestInit = {}
         project_id: pid,
         resource_id: (body.resource_id as string) ?? null,
         resource_version_id: (body.resource_version_id as string) ?? null,
+        task_id: (body.task_id as string) ?? null,
+        issue_id: (body.issue_id as string) ?? null,
+        request_kind: String(body.request_kind ?? "review"),
         title: String(body.title ?? "Review mới"),
         scope_note: (body.scope_note as string) ?? null,
         status: "pending",
@@ -1625,9 +1753,18 @@ export async function handleSandboxFetch<T>(path: string, init: RequestInit = {}
     if (taskPatch && method === "PATCH") {
       const list = (state.tasks[pid] ?? []) as Array<Record<string, unknown>>;
       const t = list.find((x) => x.id === taskPatch[1]);
-      if (t) Object.assign(t, body);
+      if (t) {
+        Object.assign(t, body);
+        if (t.status === "done") {
+          state.notifications.forEach((n) => {
+            if (n.target_type === "task" && n.target_id === t.id && !n.resolved_at) {
+              n.resolved_at = nowIso(0);
+            }
+          });
+        }
+      }
       saveState(state);
-      return t as T;
+      return t ? (hydrateTask(t) as T) : (t as T);
     }
     const chkList = sub.match(/^\/tasks\/([^/]+)\/checklists$/);
     if (chkList) {
@@ -1692,7 +1829,16 @@ export async function handleSandboxFetch<T>(path: string, init: RequestInit = {}
     const pollResp = sub.match(/^\/polls\/([^/]+)\/respond$/);
     if (pollResp && method === "POST") {
       const poll = (state.polls[pid] ?? []).find((x) => x.id === pollResp[1]);
-      if (poll) poll.response_count += 1;
+      if (poll) {
+        const slots = Array.isArray(body.available_slots) ? (body.available_slots as string[]) : [];
+        poll.responses = poll.responses ?? {};
+        poll.responses[currentUser.id] = {
+          slots,
+          status: slots.length > 0 ? "available" : "unavailable",
+          responded_at: nowIso(0),
+        };
+        poll.response_count = Object.keys(poll.responses).length;
+      }
       saveState(state);
       return { status: "recorded", poll_id: pollResp[1] } as T;
     }
@@ -1710,7 +1856,12 @@ export async function handleSandboxFetch<T>(path: string, init: RequestInit = {}
 
   if (cleanPath === "/notifications" && method === "GET") {
     const cat = params.get("category");
-    return state.notifications.filter((n) => !cat || n.category === cat) as T;
+    return state.notifications.filter((n) => {
+      if (cat && n.category !== cat) return false;
+      if (n.recipient_id && n.recipient_id !== currentUser.id) return false;
+      if (!n.recipient_id && n.project_id && !canAccessProject(n.project_id)) return false;
+      return true;
+    }) as T;
   }
   const notRead = cleanPath.match(/^\/notifications\/([^/]+)\/read$/);
   if (notRead && method === "PATCH") {
@@ -1738,27 +1889,114 @@ export async function handleSandboxFetch<T>(path: string, init: RequestInit = {}
   if (cleanPath === "/search" && method === "GET") {
     const q = (params.get("q") ?? "").toLowerCase();
     const hits: Array<{ entity_type: string; entity_id: string; project_id: string | null; title: string; snippet: string | null }> = [];
+    const projName = (pid: string) => state.projects.find((p) => p.id === pid)?.title ?? "Đề tài";
+
+    (state.personalLibrary ?? []).forEach((e) => {
+      const title = String(e.title ?? "");
+      if (!q || title.toLowerCase().includes(q)) {
+        hits.push({
+          entity_type: "library_entry",
+          entity_id: String(e.id),
+          project_id: null,
+          title,
+          snippet: `Thư viện cá nhân${e.methodology ? ` · ${String(e.methodology)}` : ""}`,
+        });
+      }
+    });
+
     Object.entries(state.library).forEach(([pid, list]) => {
+      if (!canAccessProject(pid)) return;
       (list as Array<{ id: string; title: string; methodology?: string }>).forEach((e) => {
         if (!q || e.title.toLowerCase().includes(q)) {
-          hits.push({ entity_type: "library_entry", entity_id: e.id, project_id: pid, title: e.title, snippet: e.methodology ?? null });
+          hits.push({
+            entity_type: "library_entry",
+            entity_id: e.id,
+            project_id: pid,
+            title: e.title,
+            snippet: `${projName(pid)}${e.methodology ? ` · ${e.methodology}` : ""}`,
+          });
         }
       });
     });
+
     Object.entries(state.resources).forEach(([pid, list]) => {
-      (list as Array<{ id: string; title: string; description?: string }>).forEach((r) => {
-        if (!q || r.title.toLowerCase().includes(q)) {
-          hits.push({ entity_type: "resource", entity_id: r.id, project_id: pid, title: r.title, snippet: r.description ?? null });
-        }
-      });
+      if (!canAccessProject(pid)) return;
+      (list as Array<Record<string, unknown>>)
+        .filter((r) => canViewResourceItem(r, pid))
+        .forEach((r) => {
+          const title = String(r.title ?? "");
+          if (!q || title.toLowerCase().includes(q)) {
+            hits.push({
+              entity_type: "resource",
+              entity_id: String(r.id),
+              project_id: pid,
+              title,
+              snippet: `${projName(pid)}${r.description ? ` · ${String(r.description)}` : ""}`,
+            });
+          }
+        });
     });
+
     Object.entries(state.tasks).forEach(([pid, list]) => {
+      if (!canAccessProject(pid)) return;
       (list as Array<{ id: string; title: string; description?: string }>).forEach((t) => {
         if (!q || t.title.toLowerCase().includes(q)) {
-          hits.push({ entity_type: "task", entity_id: t.id, project_id: pid, title: t.title, snippet: t.description ?? null });
+          hits.push({
+            entity_type: "task",
+            entity_id: t.id,
+            project_id: pid,
+            title: t.title,
+            snippet: `${projName(pid)}${t.description ? ` · ${t.description}` : ""}`,
+          });
         }
       });
     });
+
+    Object.entries(state.events).forEach(([pid, list]) => {
+      if (!canAccessProject(pid)) return;
+      (list as Array<{ id: string; title: string; location?: string | null }>).forEach((ev) => {
+        if (!q || ev.title.toLowerCase().includes(q)) {
+          hits.push({
+            entity_type: "meeting",
+            entity_id: ev.id,
+            project_id: pid,
+            title: ev.title,
+            snippet: `${projName(pid)} · Cuộc họp${ev.location ? ` (${ev.location})` : ""}`,
+          });
+        }
+      });
+    });
+
+    Object.entries(state.reviews).forEach(([pid, list]) => {
+      if (!canAccessProject(pid)) return;
+      (list as Array<{ id: string; title: string; scope_note?: string | null }>).forEach((rv) => {
+        if (!q || rv.title.toLowerCase().includes(q)) {
+          hits.push({
+            entity_type: "review",
+            entity_id: rv.id,
+            project_id: pid,
+            title: rv.title,
+            snippet: `${projName(pid)}${rv.scope_note ? ` · ${rv.scope_note}` : ""}`,
+          });
+        }
+      });
+    });
+
+    Object.entries(state.issues).forEach(([pid, list]) => {
+      if (!canAccessProject(pid)) return;
+      (list as Array<{ id: string; code?: string; title: string }>).forEach((iss) => {
+        if (!q || iss.title.toLowerCase().includes(q) || (iss.code ?? "").toLowerCase().includes(q)) {
+          hits.push({
+            entity_type: "issue",
+            entity_id: iss.id,
+            project_id: pid,
+            title: iss.title,
+            snippet: `${projName(pid)}${iss.code ? ` · ${iss.code}` : ""}`,
+          });
+        }
+      });
+    });
+
     return hits as T;
   }
 
