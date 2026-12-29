@@ -5,6 +5,9 @@ import { defineConfig } from "vite";
 export default defineConfig({
   envDir: "../..",
   plugins: [react(), tailwindcss()],
+  build: {
+    sourcemap: false,
+  },
   server: {
     port: 5173,
   },

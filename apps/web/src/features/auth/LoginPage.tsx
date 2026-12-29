@@ -1,7 +1,7 @@
 import { FormEvent, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { researchApi } from "../../shared/api/client";
-import { setSandboxEnabled } from "../../shared/api/localSandbox";
+import { isSandboxAllowed, setSandboxEnabled } from "../../shared/api/localSandbox";
 import { isSupabaseConfigured, supabase } from "../../shared/api/supabase";
 
 export function LoginPage() {
@@ -125,20 +125,24 @@ export function LoginPage() {
             </button>
           </div>
 
-          <div className="ros-auth-divider" aria-hidden="true">
-            <span>hoặc</span>
-          </div>
+          {isSandboxAllowed() && (
+            <>
+              <div className="ros-auth-divider" aria-hidden="true">
+                <span>hoặc</span>
+              </div>
 
-          <button
-            type="button"
-            className="ros-auth-secondary"
-            onClick={() => {
-              setSandboxEnabled(true);
-              navigate("/");
-            }}
-          >
-            Dùng thử bằng dữ liệu lưu tạm
-          </button>
+              <button
+                type="button"
+                className="ros-auth-secondary"
+                onClick={() => {
+                  setSandboxEnabled(true);
+                  navigate("/");
+                }}
+              >
+                Dùng thử bằng dữ liệu lưu tạm
+              </button>
+            </>
+          )}
 
           {status && (
             <p role="alert" className="ros-auth-error">

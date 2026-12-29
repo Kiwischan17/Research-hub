@@ -1,6 +1,7 @@
 import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { sanitizeCsvCell } from "../../shared/lib/safeUrl";
 import { LibraryEntryItem, researchApi } from "../../shared/api/client";
 import { CenteredDialog, CopyChip, StatusPill } from "../../shared/ui/EditorialPrimitives";
 import { MaterialIcon } from "../../shared/ui/MaterialIcon";
@@ -539,7 +540,7 @@ export function LibraryPage() {
                             e.research_gap ?? "",
                             e.key_findings ?? "",
                           ]
-                            .map((v) => `"${v.replace(/"/g, '""')}"`)
+                            .map((v) => `"${sanitizeCsvCell(v).replace(/"/g, '""')}"`)
                             .join(",")
                         );
                         downloadText("literature-matrix.csv", `\uFEFF${header.join(",")}\n${rows.join("\n")}`, "text/csv;charset=utf-8");
@@ -1434,7 +1435,7 @@ export function LibraryPage() {
                             e.research_gap ?? "",
                             e.key_findings ?? "",
                           ]
-                            .map((v) => `"${v.replace(/"/g, '""')}"`)
+                            .map((v) => `"${sanitizeCsvCell(v).replace(/"/g, '""')}"`)
                             .join(",")
                         );
                         downloadText("literature-matrix.csv", `\uFEFF${header.join(",")}\n${rows.join("\n")}`, "text/csv;charset=utf-8");

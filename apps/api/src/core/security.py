@@ -58,7 +58,7 @@ def verify_supabase_jwt(token: str) -> AuthenticatedUser:
     try:
         jwt.get_unverified_header(token)
     except Exception as exc:
-        raise ProblemDetailException(401, "Unauthorized", f"Malformed JWT: {exc}") from exc
+        raise ProblemDetailException(401, "Unauthorized", "Malformed authentication token.") from exc
 
     try:
         jwk_client = _get_jwk_client()
@@ -73,7 +73,7 @@ def verify_supabase_jwt(token: str) -> AuthenticatedUser:
     except ProblemDetailException:
         raise
     except Exception as exc:
-        raise ProblemDetailException(401, "Unauthorized", f"Invalid or expired JWT: {exc}") from exc
+        raise ProblemDetailException(401, "Unauthorized", "Invalid or expired authentication token.") from exc
 
 
 def get_current_user(authorization: str | None = Header(default=None)) -> AuthenticatedUser:
@@ -144,12 +144,15 @@ def can_view_resource(
 ) -> bool:
     """Enforce object-level visibility.
 
+    - 'private' and 'restricted' NEVER implicitly grant access to leads, members, viewers, or supervisors.
     - 'supervisor' (GVHD) ONLY sees resources shared with supervisors ('shared_with_supervisor')
       OR explicitly granted to that supervisor ('has_explicit_supervisor_grant=True').
       Pinning a resource (is_pinned=True) does NOT grant supervisor access.
-    - 'lead' sees all project resources.
+    - 'lead' sees 'project', 'shared_with_supervisor', and 'lead_only' (NOT 'private' or 'restricted').
     - 'member' and 'viewer' see 'project' and 'shared_with_supervisor', not 'lead_only'.
     """
+    if share_scope in ("private", "restricted"):
+        return False
     if project_role == "lead":
         return True
     if project_role == "supervisor":

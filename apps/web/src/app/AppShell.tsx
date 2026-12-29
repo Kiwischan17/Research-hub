@@ -5,6 +5,7 @@ import { SearchHit, researchApi } from "../shared/api/client";
 import {
   SANDBOX_PERSONAS,
   getSandboxPersonaId,
+  isSandboxAllowed,
   isSandboxEnabled,
   resetSandboxData,
   setSandboxEnabled,
@@ -68,6 +69,11 @@ export function AppShell() {
   const initials = displayName.split(/\s+/).filter(Boolean).slice(-2).map((w) => w[0]?.toUpperCase() ?? "").join("") || "U";
 
   function toggleSandbox(next: boolean) {
+    if (!isSandboxAllowed()) {
+      setSandboxEnabled(false);
+      setSandbox(false);
+      return;
+    }
     setSandboxEnabled(next);
     setSandbox(next);
     queryClient.clear();
