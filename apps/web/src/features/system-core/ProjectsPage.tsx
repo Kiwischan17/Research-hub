@@ -722,7 +722,7 @@ export function ProjectsPage() {
             {tab === "members" && (
               <>
                 <div className="pm-section-bar">
-                  <span className="text-sm font-medium">Thành viên ({members.length})</span>
+                  <span className="text-sm font-medium">Thành viên</span>
                 </div>
                 <table className="pm-table">
                   <thead>
@@ -813,18 +813,17 @@ export function ProjectsPage() {
             {tab === "library" && (
               <>
                 <div className="pm-section-bar">
-                  <span className="text-sm font-medium">
-                    {activeWsId === "standalone"
-                      ? "Thư viện nhóm"
-                      : `Thư viện nhóm (${workspaceLibrary.length})`}
-                  </span>
-                  {activeWsId !== "standalone" && (
+                  {activeWsId === "standalone" ? (
+                    <span className="text-sm font-medium">Thư viện nhóm</span>
+                  ) : (
                     <button
                       type="button"
-                      className="pm-invite-ghost"
+                      className="text-sm font-medium text-[var(--text-primary)] hover:text-[var(--action-primary)] bg-transparent border-0 p-0 cursor-pointer inline-flex items-center gap-1"
                       onClick={() => navigate(`/library?workspace=${activeWsId}`)}
+                      title="Mở toàn bộ thư viện nhóm"
                     >
-                      Mở Thư viện nhóm →
+                      <span>Thư viện nhóm</span>
+                      <span aria-hidden="true">›</span>
                     </button>
                   )}
                 </div>
@@ -855,7 +854,7 @@ export function ProjectsPage() {
                           <tr
                             key={entry.id}
                             className="cursor-pointer"
-                            onClick={() => navigate(`/library?workspace=${activeWsId}`)}
+                            onClick={() => navigate(`/library?workspace=${activeWsId}&entry=${encodeURIComponent(entry.id)}`)}
                           >
                             <td>
                               <strong>{entry.title}</strong>

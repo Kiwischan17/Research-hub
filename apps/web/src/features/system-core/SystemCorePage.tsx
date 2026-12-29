@@ -445,7 +445,7 @@ export function SystemCorePage() {
                 setFocusedTaskId(null);
               }}
             >
-              <option value="all">Tất cả đề tài ({projectList.length})</option>
+              <option value="all">Tất cả đề tài</option>
               {projectList.map((p) => (
                 <option key={p.id} value={p.id}>
                   {p.title}

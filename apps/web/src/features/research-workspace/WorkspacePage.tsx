@@ -571,9 +571,6 @@ export function WorkspacePage() {
                   >
                     <span className="m02-hotspot-dot" style={{ background: "#2A28AD" }} />
                     <span>Tủ sách</span>
-                    {(libraryQuery.data ?? []).length > 0 && (
-                      <span className="m02-hotspot-count">{(libraryQuery.data ?? []).length}</span>
-                    )}
                   </button>
 
                   <button
@@ -603,9 +600,6 @@ export function WorkspacePage() {
                   >
                     <span className="m02-hotspot-dot" style={{ background: "#5DEA90" }} />
                     <span>Bàn họp</span>
-                    {upcomingMeetings.length > 0 && (
-                      <span className="m02-hotspot-count">{upcomingMeetings.length}</span>
-                    )}
                   </button>
 
                   <button
@@ -618,9 +612,6 @@ export function WorkspacePage() {
                   >
                     <span className="m02-hotspot-dot" style={{ background: "#45214D" }} />
                     <span>Tủ tài liệu</span>
-                    {authorizedResources.length > 0 && (
-                      <span className="m02-hotspot-count">{authorizedResources.length}</span>
-                    )}
                   </button>
 
                   {/* Floating Circular Member Avatars at Workstations */}
@@ -814,7 +805,7 @@ export function WorkspacePage() {
                             <>
                               <section className="m02-sup-section" aria-label="Công việc của tôi">
                                 <div className="m02-sup-section-head">
-                                  <h2>Công việc của tôi ({myTasks.length})</h2>
+                                  <h2>Công việc của tôi</h2>
                                   <button
                                     type="button"
                                     className="m02-sup-link"
@@ -853,7 +844,7 @@ export function WorkspacePage() {
                               {activeProject?.my_role === "lead" && (
                                 <section className="m02-sup-section" aria-label="Cần điều phối">
                                   <div className="m02-sup-section-head">
-                                    <h2>Cần điều phối ({coordTasks.length})</h2>
+                                    <h2>Cần điều phối</h2>
                                   </div>
                                   {coordTasks.length === 0 ? (
                                     <p className="m02-sup-empty">Không có công việc tắc nghẽn hay chờ duyệt.</p>
@@ -885,7 +876,7 @@ export function WorkspacePage() {
 
                               <section className="m02-sup-section" aria-label="Trao đổi & Vấn đề">
                                 <div className="m02-sup-section-head">
-                                  <h2>Trao đổi &amp; Vấn đề ({issueList.length})</h2>
+                                  <h2>Trao đổi &amp; Vấn đề</h2>
                                   <button
                                     type="button"
                                     className="m02-sup-link"
@@ -1024,7 +1015,7 @@ export function WorkspacePage() {
 
                       <section className="m02-sup-section">
                         <div className="m02-sup-section-head">
-                          <h2>Công việc đang thực hiện ({memberTasks.length})</h2>
+                          <h2>Công việc đang thực hiện</h2>
                         </div>
                         {memberTasks.length === 0 ? (
                           <p className="m02-sup-empty">Chưa có công việc đang mở.</p>
@@ -1050,7 +1041,7 @@ export function WorkspacePage() {
 
                       <section className="m02-sup-section">
                         <div className="m02-sup-section-head">
-                          <h2>Tài nguyên được phép truy cập ({authorizedResources.length})</h2>
+                          <h2>Tài nguyên được phép truy cập</h2>
                         </div>
                         <div className="m02-sup-list">
                           {authorizedResources.slice(0, 5).map((r) => (
@@ -1286,11 +1277,7 @@ export function WorkspacePage() {
                           {SCOPE_LABELS[r.share_scope]}
                         </span>
                       </td>
-                      <td className="text-right">
-                        <button type="button" className="pm-row-arrow">
-                          Xem →
-                        </button>
-                      </td>
+                      <td className="text-right text-[var(--text-secondary)]" aria-hidden="true">›</td>
                     </tr>
                   ))
                 )}
@@ -1350,7 +1337,6 @@ export function WorkspacePage() {
               <aside className="m02-guidance-list" aria-label="Danh sách cần phản hồi">
                 <div className="m02-guidance-list-head">
                   <strong>Cần phản hồi</strong>
-                  <span>{reviewList.length + issueList.length} mục</span>
                 </div>
 
                 {reviewList.length === 0 && issueList.length === 0 ? (
@@ -1718,7 +1704,7 @@ export function WorkspacePage() {
                   );
                   return (
                     <div className="space-y-1.5">
-                      <div className="text-xs font-semibold">Công việc đang thực hiện ({memberTasks.length})</div>
+                      <div className="text-xs font-semibold">Công việc đang thực hiện</div>
                       {memberTasks.length === 0 ? (
                         <p className="text-xs text-[var(--text-secondary)] m-0">Chưa có công việc đang mở.</p>
                       ) : (
@@ -1740,7 +1726,7 @@ export function WorkspacePage() {
                   );
                 })()}
 
-                <div className="text-xs font-semibold pt-1">Tài nguyên được phép truy cập ({authorizedResources.length})</div>
+                <div className="text-xs font-semibold pt-1">Tài nguyên được phép truy cập</div>
               {authorizedResources.length === 0 ? (
                 <p className="text-xs text-[var(--text-secondary)] m-0">Chưa có tài nguyên nào.</p>
               ) : (
@@ -1792,7 +1778,7 @@ export function WorkspacePage() {
 
           {inspTab === "output" && (
             <>
-              <div className="text-xs font-semibold">Kết quả &amp; Phiên bản đã ghim ({outputResources.length})</div>
+              <div className="text-xs font-semibold">Kết quả &amp; Phiên bản đã ghim</div>
               {outputResources.length === 0 ? (
                 <p className="text-xs text-[var(--text-secondary)] m-0">Chưa có kết quả nào được ghim.</p>
               ) : (
