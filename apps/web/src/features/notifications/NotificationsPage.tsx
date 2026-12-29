@@ -7,6 +7,7 @@ import { SettingsTab } from "../../shared/ui/SettingsModal";
 import { MaterialIcon } from "../../shared/ui/MaterialIcon";
 import { buildEntityUrl } from "../../shared/lib/deepLinks";
 import { UserAvatar } from "../../shared/ui/UserAvatar";
+import { useToast } from "../../shared/ui/ToastProvider";
 
 type M05Tab = "inbox" | "newspaper";
 type InboxFilter = "pending" | "unread" | "all" | "resolved";
@@ -19,6 +20,10 @@ const EVENT_TYPE_LABELS: Record<string, string> = {
   milestone_updated: "Cập nhật cột mốc",
   meeting_scheduled: "Lịch họp mới",
   mention: "Nhắc đến bạn",
+  library_edit_requested: "Xin quyền chỉnh sửa tài liệu",
+  library_edit_approved: "Đã cấp quyền chỉnh sửa",
+  library_edit_rejected: "Từ chối quyền chỉnh sửa",
+  library_edit_revoked: "Thu hồi quyền chỉnh sửa",
 };
 
 const ENTITY_CTA_LABELS: Record<string, string> = {
@@ -49,6 +54,7 @@ function cleanText(text: string): string {
 
 export function NotificationsPage() {
   const navigate = useNavigate();
+  const toast = useToast();
   const outletCtx = useOutletContext<{ openSettings?: (tab?: SettingsTab) => void } | null>();
   const queryClient = useQueryClient();
   const [activeTab, setActiveTab] = useState<M05Tab>("inbox");
@@ -83,6 +89,34 @@ export function NotificationsPage() {
       queryClient.invalidateQueries({ queryKey: ["notifications"] });
       if (selected?.id === updated.id) setSelected(updated);
     },
+  });
+
+  const editReqDetail = useQuery({
+    queryKey: ["library-edit-request", selected?.target_id],
+    queryFn: () => researchApi.getLibraryEditRequest(selected!.target_id!),
+    enabled: selected?.target_type === "library_edit_request" && Boolean(selected?.target_id),
+    retry: false,
+  });
+
+  const approveEditMut = useMutation({
+    mutationFn: (requestId: string) => researchApi.approveLibraryEditRequest(requestId),
+    onSuccess: () => {
+      toast.success("Đã chấp thuận quyền chỉnh sửa tài liệu.");
+      queryClient.invalidateQueries({ queryKey: ["notifications"] });
+      queryClient.invalidateQueries({ queryKey: ["library"] });
+      queryClient.invalidateQueries({ queryKey: ["library-edit-request"] });
+    },
+    onError: (err: Error) => toast.error(err.message),
+  });
+
+  const rejectEditMut = useMutation({
+    mutationFn: (requestId: string) => researchApi.rejectLibraryEditRequest(requestId),
+    onSuccess: () => {
+      toast.info("Đã từ chối yêu cầu chỉnh sửa.");
+      queryClient.invalidateQueries({ queryKey: ["notifications"] });
+      queryClient.invalidateQueries({ queryKey: ["library-edit-request"] });
+    },
+    onError: (err: Error) => toast.error(err.message),
   });
 
   const projectMap = useMemo(() => {
@@ -340,6 +374,61 @@ export function NotificationsPage() {
                     <div className="inline-flex items-center gap-2 text-xs text-[var(--text-secondary)]">
                       <MaterialIcon name="folder" size={15} />
                       <span>{projectTitle}</span>
+                    </div>
+                  )}
+
+                  {selected.target_type === "library_edit_request" && editReqDetail.data && (
+                    <div className="p-4 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-panel)] space-y-3 text-xs">
+                      <div className="space-y-1">
+                        <div className="text-[11px] font-medium text-[var(--text-secondary)]">
+                          {editReqDetail.data.scope_label}
+                        </div>
+                        <strong className="text-sm text-[var(--text-primary)] block">
+                          {editReqDetail.data.paper_title}
+                        </strong>
+                        {editReqDetail.data.reason && (
+                          <p className="m-0 text-[var(--text-secondary)]">
+                            Lý do: {editReqDetail.data.reason}
+                          </p>
+                        )}
+                      </div>
+
+                      {editReqDetail.data.can_decide ? (
+                        <>
+                          <div className="p-2.5 rounded-md bg-[var(--pastel-butter-bg)] text-[var(--pastel-butter-fg)] leading-relaxed">
+                            Lưu ý: Khi chấp thuận, <strong>{editReqDetail.data.requester_name}</strong> sẽ có quyền chỉnh sửa và <strong>quyền xóa tài liệu này</strong> khỏi phạm vi thư viện tương ứng.
+                          </div>
+                          <div className="flex flex-wrap items-center gap-2 pt-1">
+                            <button
+                              type="button"
+                              disabled={approveEditMut.isPending || rejectEditMut.isPending}
+                              onClick={() => approveEditMut.mutate(editReqDetail.data!.id)}
+                              className="ros-btn-primary !min-h-[34px] !py-1.5 !px-4 !text-xs"
+                            >
+                              {approveEditMut.isPending ? "Đang xử lý…" : "Chấp thuận"}
+                            </button>
+                            <button
+                              type="button"
+                              disabled={approveEditMut.isPending || rejectEditMut.isPending}
+                              onClick={() => rejectEditMut.mutate(editReqDetail.data!.id)}
+                              className="ros-btn-ghost !min-h-[34px] !py-1.5 !px-4 !text-xs"
+                            >
+                              Từ chối
+                            </button>
+                          </div>
+                        </>
+                      ) : (
+                        <div className="text-xs font-medium text-[var(--text-secondary)]">
+                          Trạng thái:{" "}
+                          {editReqDetail.data.status === "approved"
+                            ? "Đã chấp thuận"
+                            : editReqDetail.data.status === "rejected"
+                              ? "Đã từ chối"
+                              : editReqDetail.data.status === "cancelled"
+                                ? "Người gửi đã hủy"
+                                : "Đang chờ"}
+                        </div>
+                      )}
                     </div>
                   )}
 

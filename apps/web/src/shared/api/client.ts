@@ -155,12 +155,48 @@ export interface LinkedScopeItem {
   target_id: string | null;
 }
 
+export interface EntryEditorItem {
+  user_id: string;
+  full_name: string;
+  granted_at: string;
+}
+
+export interface EditRequestSummaryItem {
+  id: string;
+  status: "pending" | "approved" | "rejected" | "cancelled";
+  reason: string | null;
+  created_at: string;
+}
+
+export interface LibraryEditRequestDetail {
+  id: string;
+  library_entry_id: string;
+  paper_title: string;
+  scope_type: string;
+  scope_label: string;
+  workspace_id: string | null;
+  project_id: string | null;
+  requester_id: string;
+  requester_name: string;
+  owner_id: string;
+  owner_name: string;
+  reason: string | null;
+  status: "pending" | "approved" | "rejected" | "cancelled";
+  created_at: string;
+  decided_at: string | null;
+  can_decide: boolean;
+  can_cancel: boolean;
+  warning_includes_delete: boolean;
+}
+
 export interface LibraryEntryItem {
   id: string;
   scope_type?: "personal" | "workspace" | "project";
   workspace_id?: string | null;
   project_id: string | null;
   paper_id: string;
+  added_by?: string;
+  added_by_name?: string | null;
   doi: string | null;
   title: string;
   authors: string[];
@@ -176,6 +212,12 @@ export interface LibraryEntryItem {
   dataset_used: string | null;
   key_findings: string | null;
   linked_scopes?: LinkedScopeItem[];
+  can_edit?: boolean;
+  can_delete?: boolean;
+  can_manage_access?: boolean;
+  can_request_edit?: boolean;
+  my_edit_request?: EditRequestSummaryItem | null;
+  editors?: EntryEditorItem[];
 }
 
 export interface CalendarEventItem {
@@ -377,6 +419,23 @@ export const researchApi = {
     entryId: string,
     payload: { target_scope: "personal" | "workspace" | "project"; target_id?: string | null }
   ) => apiFetch<LibraryEntryItem>(`/library/entries/${entryId}/copy`, { method: "POST", body: JSON.stringify(payload) }),
+  getLibraryEntry: (entryId: string) => apiFetch<LibraryEntryItem>(`/library/entries/${entryId}`),
+  deleteLibraryEntry: (entryId: string) => apiFetch<void>(`/library/entries/${entryId}`, { method: "DELETE" }),
+  requestLibraryEditAccess: (entryId: string, reason?: string) =>
+    apiFetch<LibraryEditRequestDetail>(`/library/entries/${entryId}/edit-requests`, {
+      method: "POST",
+      body: JSON.stringify({ reason: reason || null }),
+    }),
+  getLibraryEditRequest: (requestId: string) =>
+    apiFetch<LibraryEditRequestDetail>(`/library/edit-requests/${requestId}`),
+  cancelLibraryEditRequest: (requestId: string) =>
+    apiFetch<LibraryEditRequestDetail>(`/library/edit-requests/${requestId}/cancel`, { method: "POST" }),
+  approveLibraryEditRequest: (requestId: string) =>
+    apiFetch<LibraryEditRequestDetail>(`/library/edit-requests/${requestId}/approve`, { method: "POST" }),
+  rejectLibraryEditRequest: (requestId: string) =>
+    apiFetch<LibraryEditRequestDetail>(`/library/edit-requests/${requestId}/reject`, { method: "POST" }),
+  revokeLibraryEditPermission: (entryId: string, targetUserId: string) =>
+    apiFetch<void>(`/library/entries/${entryId}/permissions/${targetUserId}`, { method: "DELETE" }),
 
   // M02 — Research Workspace
   listResources: (projectId: string) => apiFetch<ResourceItem[]>(`/projects/${projectId}/resources`),

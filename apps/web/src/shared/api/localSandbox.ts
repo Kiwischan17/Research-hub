@@ -660,6 +660,32 @@ export async function handleSandboxFetch<T>(path: string, init: RequestInit = {}
   const attachLinkedScopes = (items: Array<Record<string, unknown>>) => {
     const pLib = (state.personalLibrary ?? []) as Array<Record<string, unknown>>;
     const wLib = (state.workspaceLibrary ?? {}) as Record<string, Array<Record<string, unknown>>>;
+    const permsMap = ((state as unknown as Record<string, unknown>).libraryPermissions ?? {}) as Record<
+      string,
+      Array<{ user_id: string; full_name: string; granted_at: string; revoked_at?: string | null }>
+    >;
+    const reqList = ((state as unknown as Record<string, unknown>).libraryEditRequests ?? []) as Array<{
+      id: string;
+      library_entry_id: string;
+      requester_id: string;
+      requester_name: string;
+      owner_id: string;
+      owner_name: string;
+      reason: string | null;
+      status: "pending" | "approved" | "rejected" | "cancelled";
+      created_at: string;
+      decided_at: string | null;
+    }>;
+    const uid = state.me.id;
+    const userName = (id: string) =>
+      Object.values(state.members)
+        .flat()
+        .find((m) => m.user_id === id)?.full_name ??
+      Object.values(state.workspaceMembers ?? {})
+        .flat()
+        .find((m) => m.user_id === id)?.full_name ??
+      (id === state.me.id ? state.me.full_name : "Thành viên");
+
     return items.map((item) => {
       const pidPaper = String(item.paper_id ?? "");
       const linked: Array<{ scope_type: string; target_id: string | null }> = [];
@@ -672,7 +698,45 @@ export async function handleSandboxFetch<T>(path: string, init: RequestInit = {}
           linked.push({ scope_type: "project", target_id: projId });
         }
       });
-      return { ...item, linked_scopes: linked };
+
+      const entryId = String(item.id ?? "");
+      const scopeType = String(item.scope_type ?? (item.project_id ? "project" : item.workspace_id ? "workspace" : "personal"));
+      const addedBy = String(item.added_by ?? (scopeType === "personal" ? uid : "user-local-03"));
+      const activeEditors = (permsMap[entryId] ?? []).filter((p) => !p.revoked_at);
+      const isPersonal = scopeType === "personal";
+      const isOwner = addedBy === uid;
+      const hasGrant = activeEditors.some((p) => p.user_id === uid);
+      const canEdit = isPersonal || isOwner || hasGrant;
+      const projRole = item.project_id
+        ? (state.members[String(item.project_id)] ?? []).find((m) => m.user_id === uid)?.role
+        : undefined;
+      const wsRole = item.workspace_id
+        ? (state.workspaceMembers?.[String(item.workspace_id)] ?? []).find((m) => m.user_id === uid)?.role
+        : undefined;
+      const isManager = (scopeType === "project" && projRole === "lead") || (scopeType === "workspace" && (wsRole === "owner" || wsRole === "admin"));
+      const canDelete = canEdit || isManager;
+      const canManageAccess = !isPersonal && isOwner;
+      const canRequestEdit = !isPersonal && !canEdit;
+      const pendingReq = !canEdit
+        ? reqList.find((r) => r.library_entry_id === entryId && r.requester_id === uid && r.status === "pending")
+        : undefined;
+
+      return {
+        ...item,
+        added_by: addedBy,
+        added_by_name: userName(addedBy),
+        linked_scopes: linked,
+        can_edit: canEdit,
+        can_delete: canDelete,
+        can_manage_access: canManageAccess,
+        can_request_edit: canRequestEdit,
+        my_edit_request: pendingReq
+          ? { id: pendingReq.id, status: pendingReq.status, reason: pendingReq.reason, created_at: pendingReq.created_at }
+          : null,
+        editors: canManageAccess
+          ? activeEditors.map((p) => ({ user_id: p.user_id, full_name: p.full_name, granted_at: p.granted_at }))
+          : [],
+      };
     });
   };
 
@@ -764,10 +828,158 @@ export async function handleSandboxFetch<T>(path: string, init: RequestInit = {}
     if (wsMat && method === "PATCH") {
       const list = state.workspaceLibrary[wid] ?? [];
       const found = list.find((e) => e.id === wsMat[1]);
-      if (found) Object.assign(found, body);
+      if (!found) throw new Error("Không tìm thấy tài liệu.");
+      const enriched = attachLinkedScopes([found])[0] as Record<string, unknown>;
+      if (!enriched.can_edit) throw new Error("Bạn chỉ có quyền xem tài liệu này. Hãy xin quyền chỉnh sửa từ người đăng.");
+      Object.assign(found, body);
       saveState(state);
-      return (found ? attachLinkedScopes([found])[0] : found) as T;
+      return attachLinkedScopes([found])[0] as T;
     }
+  }
+
+  const allLibraryEntries = (): Array<Record<string, unknown>> => [
+    ...((state.personalLibrary ?? []) as Array<Record<string, unknown>>),
+    ...Object.values(state.workspaceLibrary ?? {}).flat(),
+    ...Object.values(state.library).flat().map((x) => x as Record<string, unknown>),
+  ];
+
+  const entryDetailMatch = cleanPath.match(/^\/library\/entries\/([^/]+)$/);
+  if (entryDetailMatch && method === "GET") {
+    const found = allLibraryEntries().find((x) => x.id === entryDetailMatch[1]);
+    if (!found) throw new Error("Không tìm thấy tài liệu.");
+    return attachLinkedScopes([found])[0] as T;
+  }
+  if (entryDetailMatch && method === "DELETE") {
+    const eid = entryDetailMatch[1];
+    const found = allLibraryEntries().find((x) => x.id === eid);
+    if (!found) throw new Error("Không tìm thấy tài liệu.");
+    const enriched = attachLinkedScopes([found])[0] as Record<string, unknown>;
+    if (!enriched.can_delete) throw new Error("Bạn không có quyền xóa tài liệu này khỏi thư viện.");
+    state.personalLibrary = ((state.personalLibrary ?? []) as Array<Record<string, unknown>>).filter((x) => x.id !== eid) as typeof state.personalLibrary;
+    Object.keys(state.workspaceLibrary ?? {}).forEach((wid) => {
+      const wMap = state.workspaceLibrary as Record<string, Array<Record<string, unknown>>>;
+      wMap[wid] = (wMap[wid] ?? []).filter((x) => x.id !== eid);
+    });
+    Object.keys(state.library).forEach((pid2) => {
+      state.library[pid2] = state.library[pid2].filter((x) => (x as { id: string }).id !== eid);
+    });
+    saveState(state);
+    return undefined as T;
+  }
+
+  const reqCreateMatch = cleanPath.match(/^\/library\/entries\/([^/]+)\/edit-requests$/);
+  if (reqCreateMatch && method === "POST") {
+    const eid = reqCreateMatch[1];
+    const found = allLibraryEntries().find((x) => x.id === eid);
+    if (!found) throw new Error("Không tìm thấy tài liệu.");
+    const enriched = attachLinkedScopes([found])[0] as Record<string, unknown>;
+    if (enriched.can_edit) throw new Error("Bạn đã có quyền chỉnh sửa tài liệu này.");
+    const sAny = state as unknown as Record<string, unknown>;
+    const reqs = (sAny.libraryEditRequests as Array<Record<string, unknown>> | undefined) ?? [];
+    if (reqs.some((r) => r.library_entry_id === eid && r.requester_id === state.me.id && r.status === "pending")) {
+      throw new Error("Bạn đã gửi yêu cầu và đang chờ cấp quyền.");
+    }
+    const reqId = makeId("lib-req");
+    const newReq = {
+      id: reqId,
+      library_entry_id: eid,
+      paper_title: String(found.title ?? "Tài liệu"),
+      scope_type: String(found.scope_type ?? "project"),
+      scope_label: found.workspace_id
+        ? `Thư viện nhóm · ${state.workspaces.find((w) => w.id === found.workspace_id)?.name ?? ""}`
+        : `Thư viện đề tài · ${state.projects.find((p) => p.id === found.project_id)?.title ?? ""}`,
+      workspace_id: (found.workspace_id as string | null) ?? null,
+      project_id: (found.project_id as string | null) ?? null,
+      requester_id: state.me.id,
+      requester_name: state.me.full_name,
+      owner_id: String(enriched.added_by),
+      owner_name: String(enriched.added_by_name ?? "Người đăng"),
+      reason: (body.reason as string | null) ?? null,
+      status: "pending",
+      created_at: new Date().toISOString(),
+      decided_at: null,
+      can_decide: String(enriched.added_by) === state.me.id,
+      can_cancel: true,
+      warning_includes_delete: true,
+    };
+    sAny.libraryEditRequests = [newReq, ...reqs];
+    state.notifications = [
+      {
+        id: makeId("notif"),
+        project_id: String(found.project_id ?? "proj-local-01"),
+        category: "inbox_action",
+        event_type: "library_edit_requested",
+        title: `${state.me.full_name} xin quyền chỉnh sửa tài liệu “${String(found.title ?? "")}”`,
+        body: (body.reason as string | null) ?? newReq.scope_label,
+        target_type: "library_edit_request",
+        target_id: reqId,
+        read_at: null,
+        resolved_at: null,
+        created_at: new Date().toISOString(),
+      },
+      ...state.notifications,
+    ];
+    saveState(state);
+    return newReq as T;
+  }
+
+  const reqActionMatch = cleanPath.match(/^\/library\/edit-requests\/([^/]+)(?:\/(cancel|approve|reject))?$/);
+  if (reqActionMatch) {
+    const [, reqId, action] = reqActionMatch;
+    const sAny = state as unknown as Record<string, unknown>;
+    const reqs = (sAny.libraryEditRequests as Array<Record<string, unknown>> | undefined) ?? [];
+    const req = reqs.find((r) => r.id === reqId);
+    if (!req) throw new Error("Không tìm thấy yêu cầu.");
+    if (method === "GET" && !action) {
+      return {
+        ...req,
+        can_decide: req.status === "pending" && req.owner_id === state.me.id,
+        can_cancel: req.status === "pending" && req.requester_id === state.me.id,
+        warning_includes_delete: true,
+      } as T;
+    }
+    if (method === "POST" && action === "cancel") {
+      req.status = "cancelled";
+      req.decided_at = new Date().toISOString();
+      state.notifications = state.notifications.map((n) =>
+        n.target_type === "library_edit_request" && n.target_id === reqId ? { ...n, resolved_at: new Date().toISOString() } : n
+      );
+      saveState(state);
+      return { ...req, can_decide: false, can_cancel: false } as T;
+    }
+    if (method === "POST" && (action === "approve" || action === "reject")) {
+      if (req.owner_id !== state.me.id) throw new Error("Chỉ người đăng tài liệu mới có quyền duyệt.");
+      const now = new Date().toISOString();
+      req.status = action === "approve" ? "approved" : "rejected";
+      req.decided_at = now;
+      if (action === "approve") {
+        const permsMap = (sAny.libraryPermissions as Record<string, Array<Record<string, unknown>>> | undefined) ?? {};
+        const eid = String(req.library_entry_id);
+        permsMap[eid] = [
+          ...(permsMap[eid] ?? []).filter((p) => p.user_id !== req.requester_id || p.revoked_at),
+          { user_id: req.requester_id, full_name: req.requester_name, granted_at: now, revoked_at: null },
+        ];
+        sAny.libraryPermissions = permsMap;
+      }
+      state.notifications = state.notifications.map((n) =>
+        n.target_type === "library_edit_request" && n.target_id === reqId ? { ...n, read_at: n.read_at ?? now, resolved_at: now } : n
+      );
+      saveState(state);
+      return { ...req, can_decide: false, can_cancel: false } as T;
+    }
+  }
+
+  const revokeMatch = cleanPath.match(/^\/library\/entries\/([^/]+)\/permissions\/([^/]+)$/);
+  if (revokeMatch && method === "DELETE") {
+    const [, eid, targetUid] = revokeMatch;
+    const sAny = state as unknown as Record<string, unknown>;
+    const permsMap = (sAny.libraryPermissions as Record<string, Array<Record<string, unknown>>> | undefined) ?? {};
+    permsMap[eid] = (permsMap[eid] ?? []).map((p) =>
+      p.user_id === targetUid && !p.revoked_at ? { ...p, revoked_at: new Date().toISOString() } : p
+    );
+    sAny.libraryPermissions = permsMap;
+    saveState(state);
+    return undefined as T;
   }
 
   const copyMatch = cleanPath.match(/^\/library\/entries\/([^/]+)\/copy$/);
@@ -997,8 +1209,10 @@ export async function handleSandboxFetch<T>(path: string, init: RequestInit = {}
     if (sub === "/library" && method === "POST") {
       const entry = {
         id: makeId("lib"),
+        scope_type: "project",
         project_id: pid,
         paper_id: makeId("pap"),
+        added_by: state.me.id,
         doi: (body.doi as string) ?? null,
         title: String(body.title ?? "Tài liệu mới"),
         authors: (body.authors as string[]) ?? ["Tác giả"],
@@ -1014,16 +1228,19 @@ export async function handleSandboxFetch<T>(path: string, init: RequestInit = {}
       };
       state.library[pid] = [entry, ...(state.library[pid] ?? [])];
       saveState(state);
-      return entry as T;
+      return attachLinkedScopes([entry])[0] as T;
     }
     const matMatch = sub.match(/^\/library\/([^/]+)\/matrix$/);
     if (matMatch && method === "PATCH") {
       const eid = matMatch[1];
       const list = (state.library[pid] ?? []) as Array<Record<string, unknown>>;
       const found = list.find((e) => e.id === eid);
-      if (found) Object.assign(found, body);
+      if (!found) throw new Error("Không tìm thấy tài liệu.");
+      const enriched = attachLinkedScopes([found])[0] as Record<string, unknown>;
+      if (!enriched.can_edit) throw new Error("Bạn chỉ có quyền xem tài liệu này. Hãy xin quyền chỉnh sửa từ người đăng.");
+      Object.assign(found, body);
       saveState(state);
-      return found as T;
+      return attachLinkedScopes([found])[0] as T;
     }
 
     if (sub === "/resources" && method === "GET") return (state.resources[pid] ?? []) as T;

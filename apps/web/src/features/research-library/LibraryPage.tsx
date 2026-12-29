@@ -88,6 +88,11 @@ export function LibraryPage() {
   const [dataset, setDataset] = useState("");
   const [findings, setFindings] = useState("");
 
+  // Contextual permissions & edit access request states
+  const [requestOpen, setRequestOpen] = useState(false);
+  const [requestReason, setRequestReason] = useState("");
+  const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
+
   // Split Reader Resizer & Focus Mode (Image 06)
   const [splitPct, setSplitPct] = useState(58);
   const [focusMode, setFocusMode] = useState(false);
@@ -105,7 +110,30 @@ export function LibraryPage() {
     setViewMode("archive");
     setShareMenuOpen(false);
     setCitationOpen(false);
+    setRequestOpen(false);
+    setConfirmDeleteOpen(false);
   }, [scopeType, activeTargetId]);
+
+  const entryParam = searchParams.get("entry");
+  useEffect(() => {
+    if (!entryParam) return;
+    if (selected?.id === entryParam) return;
+    let cancelled = false;
+    researchApi
+      .getLibraryEntry(entryParam)
+      .then((item) => {
+        if (!cancelled) {
+          syncForm(item);
+          setViewMode("profile");
+        }
+      })
+      .catch(() => {
+        /* ignore if unauthorized or not found */
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [entryParam]);
 
   useEffect(() => {
     const onMove = (e: MouseEvent) => {
@@ -275,6 +303,59 @@ export function LibraryPage() {
           ? "Đã lưu bản sao vào Thư viện cá nhân của bạn."
           : "Đã thêm tài liệu vào thư viện đích (giữ nguyên bản gốc tại thư viện nguồn)."
       );
+      queryClient.invalidateQueries({ queryKey: ["library"] });
+    },
+    onError: (err: Error) => toast.error(err.message),
+  });
+
+  const requestEditMut = useMutation({
+    mutationFn: () => researchApi.requestLibraryEditAccess(selected!.id, requestReason.trim() || undefined),
+    onSuccess: (req) => {
+      setRequestOpen(false);
+      setRequestReason("");
+      setSelected((prev) =>
+        prev
+          ? {
+              ...prev,
+              my_edit_request: { id: req.id, status: req.status, reason: req.reason, created_at: req.created_at },
+            }
+          : prev
+      );
+      toast.success("Đã gửi yêu cầu xin quyền chỉnh sửa đến người đăng tài liệu.");
+      queryClient.invalidateQueries({ queryKey: ["library"] });
+    },
+    onError: (err: Error) => toast.error(err.message),
+  });
+
+  const cancelRequestMut = useMutation({
+    mutationFn: (requestId: string) => researchApi.cancelLibraryEditRequest(requestId),
+    onSuccess: () => {
+      setSelected((prev) => (prev ? { ...prev, my_edit_request: null } : prev));
+      toast.info("Đã hủy yêu cầu xin quyền chỉnh sửa.");
+      queryClient.invalidateQueries({ queryKey: ["library"] });
+    },
+    onError: (err: Error) => toast.error(err.message),
+  });
+
+  const revokeAccessMut = useMutation({
+    mutationFn: (targetUserId: string) => researchApi.revokeLibraryEditPermission(selected!.id, targetUserId),
+    onSuccess: (_res, targetUserId) => {
+      setSelected((prev) =>
+        prev ? { ...prev, editors: (prev.editors ?? []).filter((e) => e.user_id !== targetUserId) } : prev
+      );
+      toast.info("Đã thu hồi quyền chỉnh sửa.");
+      queryClient.invalidateQueries({ queryKey: ["library"] });
+    },
+    onError: (err: Error) => toast.error(err.message),
+  });
+
+  const deleteEntryMut = useMutation({
+    mutationFn: () => researchApi.deleteLibraryEntry(selected!.id),
+    onSuccess: () => {
+      setConfirmDeleteOpen(false);
+      setSelected(null);
+      setViewMode("archive");
+      toast.success("Đã gỡ tài liệu khỏi thư viện này.");
       queryClient.invalidateQueries({ queryKey: ["library"] });
     },
     onError: (err: Error) => toast.error(err.message),
@@ -621,6 +702,7 @@ export function LibraryPage() {
               <div className="m01-profile-meta-row">
                 <select
                   aria-label="Trạng thái đọc"
+                  disabled={selected.can_edit === false}
                   className="m01-status-select"
                   value={readingStatus}
                   onChange={(e) => setReadingStatus(e.target.value as LibraryEntryItem["reading_status"])}
@@ -765,21 +847,86 @@ export function LibraryPage() {
               <div className="m01-section-head">
                 <div>
                   <h2 className="m01-section-title">Tổng hợp nghiên cứu</h2>
-                  <p className="m01-section-sub">Chỉnh sửa trực tiếp — đồng bộ với Bảng tổng hợp của phạm vi hiện tại.</p>
+                  <p className="m01-section-sub">
+                    {selected.can_edit !== false
+                      ? "Chỉnh sửa trực tiếp — đồng bộ với Bảng tổng hợp của phạm vi hiện tại."
+                      : "Bạn đang xem ở chế độ chỉ đọc."}
+                  </p>
                 </div>
-                <button type="submit" disabled={updateMatrixMut.isPending} className="ros-btn-primary">
-                  {updateMatrixMut.isPending ? "Đang lưu…" : "Lưu thay đổi"}
-                </button>
+                {selected.can_edit !== false ? (
+                  <button type="submit" disabled={updateMatrixMut.isPending} className="ros-btn-primary">
+                    {updateMatrixMut.isPending ? "Đang lưu…" : "Lưu thay đổi"}
+                  </button>
+                ) : selected.my_edit_request?.status === "pending" ? (
+                  <div className="flex items-center gap-2">
+                    <StatusPill value="pending" label="Đang chờ cấp quyền" />
+                    <button
+                      type="button"
+                      disabled={cancelRequestMut.isPending}
+                      onClick={() => cancelRequestMut.mutate(selected.my_edit_request!.id)}
+                      className="text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] bg-transparent border-0 cursor-pointer underline-offset-2 hover:underline"
+                    >
+                      Hủy yêu cầu
+                    </button>
+                  </div>
+                ) : selected.can_request_edit ? (
+                  <button
+                    type="button"
+                    onClick={() => setRequestOpen((v) => !v)}
+                    className="ros-btn-ghost !min-h-[32px] !py-1 !px-3 !text-xs"
+                  >
+                    Xin quyền chỉnh sửa
+                  </button>
+                ) : null}
               </div>
+
+              {requestOpen && selected.can_edit === false && !selected.my_edit_request && (
+                <div className="p-3.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-panel)] space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <strong className="text-xs font-semibold text-[var(--text-primary)]">
+                      Gửi yêu cầu xin quyền chỉnh sửa tới {selected.added_by_name || "người đăng tài liệu"}
+                    </strong>
+                    <button
+                      type="button"
+                      className="ros-icon-btn ros-icon-btn--sm"
+                      onClick={() => setRequestOpen(false)}
+                      aria-label="Đóng biểu mẫu xin quyền"
+                    >
+                      <MaterialIcon name="close" size={15} />
+                    </button>
+                  </div>
+                  <textarea
+                    rows={2}
+                    className="ros-input !text-xs"
+                    placeholder="Lý do ngắn (không bắt buộc)..."
+                    value={requestReason}
+                    onChange={(e) => setRequestReason(e.target.value)}
+                  />
+                  <div className="flex justify-end gap-2">
+                    <button type="button" className="ros-btn-ghost !min-h-[30px] !py-1 !px-3 !text-xs" onClick={() => setRequestOpen(false)}>
+                      Hủy
+                    </button>
+                    <button
+                      type="button"
+                      disabled={requestEditMut.isPending}
+                      onClick={() => requestEditMut.mutate()}
+                      className="ros-btn-primary !min-h-[30px] !py-1 !px-3 !text-xs"
+                    >
+                      {requestEditMut.isPending ? "Đang gửi…" : "Gửi yêu cầu"}
+                    </button>
+                  </div>
+                </div>
+              )}
 
               <div className="m01-synthesis-list">
                 <label className="m01-synthesis-field">
                   <span>Phương pháp</span>
                   <textarea
                     rows={2}
+                    readOnly={selected.can_edit === false}
                     value={method}
                     onChange={(e) => setMethod(e.target.value)}
-                    placeholder="Bấm để bổ sung phương pháp nghiên cứu..."
+                    placeholder={selected.can_edit === false ? "Chưa có nội dung" : "Bấm để bổ sung phương pháp nghiên cứu..."}
                   />
                 </label>
 
@@ -787,9 +934,10 @@ export function LibraryPage() {
                   <span>Bộ dữ liệu</span>
                   <textarea
                     rows={2}
+                    readOnly={selected.can_edit === false}
                     value={dataset}
                     onChange={(e) => setDataset(e.target.value)}
-                    placeholder="Bấm để bổ sung bộ dữ liệu sử dụng..."
+                    placeholder={selected.can_edit === false ? "Chưa có nội dung" : "Bấm để bổ sung bộ dữ liệu sử dụng..."}
                   />
                 </label>
 
@@ -797,9 +945,10 @@ export function LibraryPage() {
                   <span>Phát hiện chính</span>
                   <textarea
                     rows={3}
+                    readOnly={selected.can_edit === false}
                     value={findings}
                     onChange={(e) => setFindings(e.target.value)}
-                    placeholder="Bấm để tổng hợp phát hiện chính..."
+                    placeholder={selected.can_edit === false ? "Chưa có nội dung" : "Bấm để tổng hợp phát hiện chính..."}
                   />
                 </label>
 
@@ -807,9 +956,10 @@ export function LibraryPage() {
                   <span>Khoảng trống nghiên cứu</span>
                   <textarea
                     rows={2}
+                    readOnly={selected.can_edit === false}
                     value={gap}
                     onChange={(e) => setGap(e.target.value)}
-                    placeholder="Bấm để ghi nhận khoảng trống nghiên cứu..."
+                    placeholder={selected.can_edit === false ? "Chưa có nội dung" : "Bấm để ghi nhận khoảng trống nghiên cứu..."}
                   />
                 </label>
               </div>
@@ -834,12 +984,19 @@ export function LibraryPage() {
                       {selected.doi && <CopyChip text={selected.doi} label="Sao chép" />}
                     </dd>
                   </div>
+                  {selected.added_by_name && (
+                    <div className="m01-meta-row">
+                      <dt>Người đăng</dt>
+                      <dd>{selected.added_by_name}</dd>
+                    </div>
+                  )}
                   {scopeType === "project" && (projectMembers.data ?? []).length > 0 && (
                     <div className="m01-meta-row">
                       <dt>Phân công đọc</dt>
                       <dd>
                         <select
                           aria-label="Phân công đọc"
+                          disabled={selected.can_edit === false}
                           className="m01-side-select"
                           value={assignedTo}
                           onChange={(e) => setAssignedTo(e.target.value)}
@@ -857,6 +1014,31 @@ export function LibraryPage() {
                 </dl>
               </div>
 
+              {selected.can_manage_access && (
+                <div className="m01-notes-block">
+                  <h2 className="m01-section-title">Quyền chỉnh sửa</h2>
+                  {(selected.editors ?? []).length === 0 ? (
+                    <p className="m01-notes-hint m-0">Chưa cấp quyền chỉnh sửa cho thành viên nào khác.</p>
+                  ) : (
+                    <div className="divide-y divide-[var(--border-subtle)]">
+                      {(selected.editors ?? []).map((ed) => (
+                        <div key={ed.user_id} className="flex items-center justify-between gap-2 py-2 text-xs">
+                          <span className="text-[var(--text-primary)] font-medium truncate">{ed.full_name}</span>
+                          <button
+                            type="button"
+                            disabled={revokeAccessMut.isPending}
+                            onClick={() => revokeAccessMut.mutate(ed.user_id)}
+                            className="text-[11.5px] font-medium text-[var(--review-text)] bg-transparent border-0 cursor-pointer hover:underline"
+                          >
+                            Thu hồi
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+
               <div className="m01-notes-block">
                 <div className="flex items-center gap-1.5 mb-2">
                   <MaterialIcon name="info" size={15} />
@@ -866,13 +1048,16 @@ export function LibraryPage() {
                 </div>
                 <textarea
                   rows={5}
+                  readOnly={selected.can_edit === false}
                   className="m01-notes-textarea"
                   value={privateNotes}
                   onChange={(e) => setPrivateNotes(e.target.value)}
                   placeholder={
-                    scopeType === "personal"
-                      ? "Ghi lại suy nghĩ riêng tư của bạn về bài báo..."
-                      : "Nhận xét và trao đổi cùng thành viên trong phạm vi này..."
+                    selected.can_edit === false
+                      ? "Chưa có ghi chú"
+                      : scopeType === "personal"
+                        ? "Ghi lại suy nghĩ riêng tư của bạn về bài báo..."
+                        : "Nhận xét và trao đổi cùng thành viên trong phạm vi này..."
                   }
                 />
                 <p className="m01-notes-hint">
@@ -881,9 +1066,48 @@ export function LibraryPage() {
                     : "Tách biệt với phần tổng hợp chính thức ở cột bên trái."}
                 </p>
               </div>
+
+              {selected.can_delete && (
+                <div className="pt-3 border-t border-[var(--border-subtle)]">
+                  <button
+                    type="button"
+                    onClick={() => setConfirmDeleteOpen(true)}
+                    className="text-xs font-medium text-[var(--review-text)] bg-transparent border-0 cursor-pointer p-0 hover:underline"
+                  >
+                    Xóa tài liệu khỏi thư viện này
+                  </button>
+                </div>
+              )}
             </aside>
           </form>
         </div>
+
+        {confirmDeleteOpen && (
+          <CenteredDialog title="Xác nhận xóa tài liệu" onClose={() => setConfirmDeleteOpen(false)}>
+            <div className="pm-modal-head">
+              <h2>Xóa tài liệu khỏi thư viện?</h2>
+              <button type="button" className="ros-icon-btn" onClick={() => setConfirmDeleteOpen(false)} aria-label="Đóng">
+                <MaterialIcon name="close" size={18} />
+              </button>
+            </div>
+            <p className="text-xs text-[var(--text-secondary)] m-0 leading-relaxed">
+              Thao tác này chỉ gỡ <strong>{selected.title}</strong> khỏi thư viện hiện tại, không ảnh hưởng đến các thư viện khác đang lưu cùng bài báo.
+            </p>
+            <div className="pm-modal-foot">
+              <button type="button" className="pm-btn-cancel" onClick={() => setConfirmDeleteOpen(false)}>
+                Hủy
+              </button>
+              <button
+                type="button"
+                disabled={deleteEntryMut.isPending}
+                onClick={() => deleteEntryMut.mutate()}
+                className="ros-btn-primary"
+              >
+                {deleteEntryMut.isPending ? "Đang xóa…" : "Xác nhận xóa"}
+              </button>
+            </div>
+          </CenteredDialog>
+        )}
       </div>
     );
   }
