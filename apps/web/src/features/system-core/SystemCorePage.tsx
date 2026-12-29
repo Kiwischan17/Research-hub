@@ -7,6 +7,7 @@ import { buildEntityUrl } from "../../shared/lib/deepLinks";
 import { useToast } from "../../shared/ui/ToastProvider";
 import { CopyChip, SlideDrawer, StatusPill } from "../../shared/ui/EditorialPrimitives";
 import { MaterialIcon } from "../../shared/ui/MaterialIcon";
+import { PersonalToolsMenu } from "../toolkit/PersonalToolsMenu";
 
 type WorkspaceFilter = "all" | "standalone" | string;
 type ActiveDrawer = "manage" | "project" | "workspace" | "member" | null;
@@ -430,7 +431,13 @@ export function SystemCorePage() {
 
   return (
     <div className="mp-shell">
-      <div className="ros-home-heading"><h1 className="font-display">My Space</h1><span>Công việc và tài nguyên của bạn</span></div>
+      <div className="ros-home-heading ros-home-heading-tools">
+        <div className="ros-home-heading-copy">
+          <h1 className="font-display">My Space</h1>
+          <span>Công việc và tài nguyên của bạn</span>
+        </div>
+        <PersonalToolsMenu />
+      </div>
       {/* Compact Single-Row 3-Group Toolbar */}
       <div className="mp-subbar" role="toolbar" aria-label="Thanh công cụ My Space">
         <div className="mp-subbar-left">

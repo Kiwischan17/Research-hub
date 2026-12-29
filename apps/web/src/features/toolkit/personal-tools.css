@@ -1,0 +1,87 @@
+.ros-home-heading.ros-home-heading-tools {
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: nowrap;
+  gap: 12px;
+  flex-shrink: 0;
+  position: relative;
+  z-index: 12;
+}
+.ros-home-heading-copy {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 5px 14px;
+  min-width: 0;
+}
+.ros-personal-tools {
+  position: relative;
+  flex: 0 0 auto;
+}
+.ros-personal-tools-trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 40px;
+  padding: 7px 10px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  background: var(--surface-panel);
+  color: var(--text-primary);
+  font: inherit;
+  cursor: pointer;
+}
+.ros-personal-tools-trigger:hover,
+.ros-personal-tools-trigger[aria-expanded="true"] {
+  background: var(--selected-bg);
+  color: var(--selected-fg);
+}
+.ros-personal-tools-trigger span,
+.ros-personal-tools-menu span {
+  color: inherit;
+  font-size: 13px;
+}
+.ros-personal-tools-menu {
+  position: absolute;
+  inset-inline-end: 0;
+  top: calc(100% + 6px);
+  width: min(244px, calc(100vw - 32px));
+  padding: 5px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 10px;
+  background: var(--card-bg, var(--canvas));
+  box-shadow: 0 8px 25px rgba(21, 21, 37, .12);
+}
+.ros-personal-tools-menu[hidden] { display: none; }
+.ros-personal-tools-menu a,
+.ros-personal-tools-menu button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-primary);
+  font: inherit;
+  text-align: start;
+  text-decoration: none;
+  cursor: pointer;
+}
+.ros-personal-tools-menu a:hover,
+.ros-personal-tools-menu button:hover {
+  background: var(--surface-muted);
+}
+.ros-personal-tools-trigger:focus-visible,
+.ros-personal-tools-menu a:focus-visible,
+.ros-personal-tools-menu button:focus-visible {
+  outline: 2px solid var(--action-primary);
+  outline-offset: 1px;
+}
+@media (max-width: 600px) {
+  .ros-home-heading-copy { display: grid; gap: 3px; }
+  .ros-personal-tools-trigger { min-height: 44px; padding: 6px 8px; gap: 4px; }
+}

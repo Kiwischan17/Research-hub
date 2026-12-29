@@ -1,3 +1,6 @@
+import appsIcon from "@material-design-icons/svg/outlined/apps.svg?raw";
+import timerIcon from "@material-design-icons/svg/outlined/timer.svg?raw";
+import accountTreeIcon from "@material-design-icons/svg/outlined/account_tree.svg?raw";
 import homeIcon from "@material-design-icons/svg/outlined/home.svg?raw";
 import menuBookIcon from "@material-design-icons/svg/outlined/menu_book.svg?raw";
 import codeIcon from "@material-design-icons/svg/outlined/code.svg?raw";
@@ -27,6 +30,9 @@ const ICON_REGISTRY = {
   arrow: arrowRightIcon,
   diagonal: arrowUpRightIcon,
   home: homeIcon,
+  apps: appsIcon,
+  timer: timerIcon,
+  accountTree: accountTreeIcon,
   library: menuBookIcon,
   workspace: codeIcon,
   tasks: taskAltIcon,
