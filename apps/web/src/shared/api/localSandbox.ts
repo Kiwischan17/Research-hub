@@ -855,14 +855,33 @@ export async function handleSandboxFetch<T>(path: string, init: RequestInit = {}
     }
   }
 
+  const avatarMap = (state as unknown as { avatars?: Record<string, string | null> }).avatars ?? {};
   const activePersonaId = getSandboxPersonaId();
   const personaObj = SANDBOX_PERSONAS.find((x) => x.id === activePersonaId);
   const currentUser = personaObj
-    ? { id: personaObj.id, email: personaObj.email, full_name: personaObj.full_name, avatar_url: null, is_system_admin: false }
-    : state.me;
+    ? {
+        id: personaObj.id,
+        email: personaObj.email,
+        full_name: personaObj.full_name,
+        avatar_url: avatarMap[personaObj.id] ?? null,
+        is_system_admin: false,
+      }
+    : { ...state.me, avatar_url: avatarMap[state.me.id] ?? state.me.avatar_url ?? null };
 
   if (cleanPath === "/me") return currentUser as T;
-  if (cleanPath === "/auth/sync") return currentUser as T;
+  if (cleanPath === "/auth/sync") {
+    if (method === "POST" && body) {
+      const next = { ...avatarMap };
+      if ("avatar_url" in body) next[currentUser.id] = (body.avatar_url as string | null) ?? null;
+      (state as unknown as { avatars: Record<string, string | null> }).avatars = next;
+      if (typeof body.full_name === "string" && body.full_name.trim() && currentUser.id === state.me.id) {
+        state.me.full_name = body.full_name.trim();
+      }
+      saveState(state);
+      return { ...currentUser, avatar_url: next[currentUser.id] ?? null } as T;
+    }
+    return currentUser as T;
+  }
 
   if (cleanPath === "/workspaces" && method === "GET") {
     const wsMembersMap = (state as unknown as { workspaceMembers?: Record<string, Array<{ user_id: string; role: string }>> }).workspaceMembers ?? {};
@@ -939,7 +958,10 @@ export async function handleSandboxFetch<T>(path: string, init: RequestInit = {}
       saveState(state);
       return p as T;
     }
-    if (sub === "/members" && method === "GET") return (state.members[pid] ?? []) as T;
+    if (sub === "/members" && method === "GET")
+      return ((state.members[pid] ?? []) as Array<{ user_id: string; email: string; full_name: string; role: string }>).map(
+        (m) => ({ ...m, avatar_url: avatarMap[m.user_id] ?? null })
+      ) as T;
     if (sub === "/members" && method === "POST") {
       const mem = {
         user_id: makeId("usr"),

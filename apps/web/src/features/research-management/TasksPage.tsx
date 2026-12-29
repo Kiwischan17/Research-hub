@@ -5,6 +5,7 @@ import { TaskItem, researchApi } from "../../shared/api/client";
 import { deriveResponsibilityProfile } from "../../shared/lib/responsibilities";
 import { EditorialEmptyState, SlideDrawer, StatusPill } from "../../shared/ui/EditorialPrimitives";
 import { MaterialIcon } from "../../shared/ui/MaterialIcon";
+import { UserAvatar } from "../../shared/ui/UserAvatar";
 
 type M03PrimaryTab = "tasks" | "progress";
 type M03TaskView = "table" | "list" | "board" | "timeline";
@@ -670,7 +671,12 @@ export function TasksPage() {
                       </span>
                       <span className="flex items-center gap-2 shrink-0 text-xs text-[var(--text-muted)]">
                         <span className="tabular-nums">{formatShortDayMonth(t.due_at)}</span>
-                        <span className="m03-avatar" title={assigneeName ?? "Chưa giao"}>{initials(assigneeName)}</span>
+                        <UserAvatar
+                          name={assigneeName ?? "Chưa giao"}
+                          avatarUrl={t.assignee_id ? (members.data ?? []).find((m) => m.user_id === t.assignee_id)?.avatar_url : null}
+                          seed={t.assignee_id || assigneeName || "unassigned"}
+                          size={22}
+                        />
                       </span>
                     </button>
                   );
@@ -725,7 +731,12 @@ export function TasksPage() {
                         <span className="font-technical text-[11px] text-[var(--text-secondary)]">
                           {t.due_at ? new Date(t.due_at).toLocaleDateString("vi-VN") : "—"}
                         </span>
-                        <span className="m03-avatar" title={assigneeName ?? "Chưa giao"}>{initials(assigneeName)}</span>
+                        <UserAvatar
+                          name={assigneeName ?? "Chưa giao"}
+                          avatarUrl={t.assignee_id ? (members.data ?? []).find((m) => m.user_id === t.assignee_id)?.avatar_url : null}
+                          seed={t.assignee_id || assigneeName || "unassigned"}
+                          size={22}
+                        />
                       </div>
                     );
                   })}
@@ -1144,7 +1155,12 @@ export function TasksPage() {
                     </td>
                     <td className="text-xs">
                       <span className="inline-flex items-center gap-1.5">
-                        <span className="m03-avatar !w-5 !h-5 !text-[9.5px]">{initials(assigneeName === "Chưa giao" ? null : assigneeName)}</span>
+                        <UserAvatar
+                          name={assigneeName}
+                          avatarUrl={t.assignee_id ? (members.data ?? []).find((m) => m.user_id === t.assignee_id)?.avatar_url : null}
+                          seed={t.assignee_id || assigneeName || "unassigned"}
+                          size={20}
+                        />
                         <span className="text-[var(--text-primary)]">{assigneeName}</span>
                       </span>
                     </td>

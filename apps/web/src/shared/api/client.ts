@@ -75,6 +75,7 @@ export interface ProjectMember {
   user_id: string;
   email: string;
   full_name: string;
+  avatar_url?: string | null;
   role: "lead" | "member" | "supervisor" | "viewer";
 }
 
@@ -286,6 +287,8 @@ export interface SearchHit {
 export const researchApi = {
   health: () => apiFetch<{ status: string; service: string; version: string }>("/health"),
   getMe: () => apiFetch<UserProfile>("/me"),
+  syncProfile: (payload: { full_name?: string; avatar_url?: string | null }) =>
+    apiFetch<UserProfile>("/auth/sync", { method: "POST", body: JSON.stringify(payload) }),
   syncAuth: (full_name?: string) =>
     apiFetch<UserProfile>("/auth/sync", { method: "POST", body: JSON.stringify({ full_name }) }),
   listWorkspaces: () => apiFetch<WorkspaceSummary[]>("/workspaces"),

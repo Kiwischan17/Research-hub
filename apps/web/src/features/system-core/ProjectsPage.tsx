@@ -5,6 +5,7 @@ import { ProjectMember, ProjectSummary, researchApi } from "../../shared/api/cli
 import { CenteredDialog } from "../../shared/ui/EditorialPrimitives";
 import { MaterialIcon } from "../../shared/ui/MaterialIcon";
 import { buildEntityUrl } from "../../shared/lib/deepLinks";
+import { UserAvatar } from "../../shared/ui/UserAvatar";
 
 type ProjectTab = "projects" | "members" | "resources" | "library" | "meetings";
 type ActiveModal = "invite" | "create-project" | "create-workspace" | null;
@@ -212,7 +213,6 @@ export function ProjectsPage() {
       supervisor: "Giảng viên hướng dẫn",
       viewer: "Người xem",
     }[r] ?? r);
-  const avatarColors = ["var(--task-fill)", "var(--data-fill)", "var(--review-fill)", "var(--paper-fill)"];
   const dotColors = ["var(--action-primary)", "var(--data-line)", "var(--review-line)", "var(--paper-line)"];
 
   const qLower = treeQuery.trim().toLowerCase();
@@ -509,15 +509,15 @@ export function ProjectsPage() {
           <div className="pm-header-actions">
             {members.length > 0 && (
               <div className="pm-avatar-stack" aria-label="Thành viên">
-                {members.slice(0, 3).map((m, idx) => (
-                  <span
+                {members.slice(0, 3).map((m) => (
+                  <UserAvatar
                     key={m.user_id}
-                    className="pm-avatar-chip"
-                    style={{ background: avatarColors[idx % avatarColors.length] }}
-                    title={m.full_name}
-                  >
-                    {m.full_name.slice(0, 2).toUpperCase()}
-                  </span>
+                    name={m.full_name}
+                    avatarUrl={m.avatar_url}
+                    seed={m.user_id || m.email || m.full_name}
+                    size={26}
+                    className="-ml-1.5 first:ml-0 ring-2 ring-[var(--canvas)]"
+                  />
                 ))}
                 {members.length > 3 && <span className="pm-avatar-more">+{members.length - 3}</span>}
               </div>
@@ -748,16 +748,16 @@ export function ProjectsPage() {
                         </td>
                       </tr>
                     ) : (
-                      members.map((m, idx) => (
+                      members.map((m) => (
                         <tr key={m.user_id}>
                           <td>
                             <div className="pm-proj-cell">
-                              <span
-                                className="pm-avatar-chip"
-                                style={{ background: avatarColors[idx % avatarColors.length] }}
-                              >
-                                {m.full_name.slice(0, 1).toUpperCase()}
-                              </span>
+                              <UserAvatar
+                                name={m.full_name}
+                                avatarUrl={m.avatar_url}
+                                seed={m.user_id || m.email || m.full_name}
+                                size={28}
+                              />
                               <strong>{m.full_name}</strong>
                             </div>
                           </td>

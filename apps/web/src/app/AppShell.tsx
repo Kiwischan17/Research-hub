@@ -13,6 +13,7 @@ import {
 import { supabase } from "../shared/api/supabase";
 import { SettingsModal, SettingsTab } from "../shared/ui/SettingsModal";
 import { MaterialIcon, MaterialIconName } from "../shared/ui/MaterialIcon";
+import { UserAvatar } from "../shared/ui/UserAvatar";
 import { buildEntityUrl } from "../shared/lib/deepLinks";
 
 const GLOBAL_NAV: { to: string; match: string[]; label: string; shortcut: string; icon: MaterialIconName }[] = [
@@ -231,9 +232,13 @@ export function AppShell() {
             aria-label="Hồ sơ cá nhân"
             title="Hồ sơ cá nhân"
           >
-            <span className="w-7 h-7 rounded-full bg-[var(--task-fill)] text-[var(--task-text)] border border-[var(--task-line)] grid place-items-center text-[11px] font-bold">
-              {initials}
-            </span>
+            <UserAvatar
+              name={displayName}
+              avatarUrl={me.data?.avatar_url}
+              seed={me.data?.id || email || displayName}
+              size={28}
+              decorative
+            />
             <span className="ros-nav-label">Hồ sơ</span>
           </button>
         ) : (
@@ -348,6 +353,8 @@ export function AppShell() {
       }}
       displayName={displayName}
       email={email}
+      avatarUrl={me.data?.avatar_url}
+      userId={me.data?.id}
       initials={initials}
       onSignOut={signOut}
     />

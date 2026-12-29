@@ -9,19 +9,13 @@ import {
 } from "../../shared/api/client";
 import { SlideDrawer, StatusPill } from "../../shared/ui/EditorialPrimitives";
 import { MaterialIcon } from "../../shared/ui/MaterialIcon";
+import { UserAvatar } from "../../shared/ui/UserAvatar";
 
 const SCOPE_LABELS: Record<ResourceItem["share_scope"], string> = {
   project: "Nội bộ đề tài",
   shared_with_supervisor: "Đã chia sẻ GVHD",
   lead_only: "Chỉ Chủ nhiệm",
 };
-
-const ROLE_COLORS = [
-  { bg: "var(--task-fill)", fg: "var(--task-text)", suit: "#2A28AD" },
-  { bg: "var(--data-fill)", fg: "var(--data-text)", suit: "#5DEA90" },
-  { bg: "var(--review-fill)", fg: "var(--review-text)", suit: "#E23D8B" },
-  { bg: "var(--paper-fill)", fg: "var(--paper-text)", suit: "#45214D" },
-];
 
 const DESK_SPOTS: Array<{ x: string; y: string }> = [
   { x: "33.5%", y: "53.0%" },
@@ -738,15 +732,8 @@ export function WorkspacePage() {
               {/* Floating Circular Member Avatars at Workstations */}
               {memberList.map((m, idx) => {
                 const spot = DESK_SPOTS[idx % DESK_SPOTS.length];
-                const palette = ROLE_COLORS[idx % ROLE_COLORS.length];
                 const isSelected = panelOpen && activeMember?.user_id === m.user_id;
                 const shortName = m.full_name.split(" ").slice(-1)[0] || m.full_name;
-                const initials = m.full_name
-                  .split(/\s+/)
-                  .filter(Boolean)
-                  .slice(-2)
-                  .map((w) => w[0]?.toUpperCase() ?? "")
-                  .join("");
                 return (
                   <button
                     key={m.user_id}
@@ -762,15 +749,14 @@ export function WorkspacePage() {
                       setInspTab("inspector");
                     }}
                   >
-                    <span
-                      className="m02-office-avatar-ring"
-                      style={{
-                        background: palette.bg,
-                        color: palette.fg,
-                        ["--av-ring" as string]: palette.suit,
-                      }}
-                    >
-                      {initials}
+                    <span className="m02-office-avatar-ring">
+                      <UserAvatar
+                        name={m.full_name}
+                        avatarUrl={m.avatar_url}
+                        seed={m.user_id || m.email || m.full_name}
+                        size={36}
+                        decorative
+                      />
                     </span>
                     <span className="m02-office-avatar-name">{shortName}</span>
                   </button>
@@ -1221,9 +1207,12 @@ export function WorkspacePage() {
                 {activeMember && (
                   <div className="m02-insp-box">
                     <div className="flex items-center gap-2.5">
-                      <span className="m02-avatar" style={{ background: "var(--task-fill)", color: "var(--task-text)" }}>
-                        {activeMember.full_name.slice(0, 2).toUpperCase()}
-                      </span>
+                      <UserAvatar
+                        name={activeMember.full_name}
+                        avatarUrl={activeMember.avatar_url}
+                        seed={activeMember.user_id || activeMember.email || activeMember.full_name}
+                        size={32}
+                      />
                       <div className="min-w-0">
                         <strong className="block text-xs truncate">{activeMember.full_name}</strong>
                         <small className="text-[11px] text-[var(--text-secondary)]">{roleLabel(activeMember.role)}</small>

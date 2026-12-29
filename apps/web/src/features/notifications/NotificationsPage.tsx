@@ -6,6 +6,7 @@ import { EditorialEmptyState } from "../../shared/ui/EditorialPrimitives";
 import { SettingsTab } from "../../shared/ui/SettingsModal";
 import { MaterialIcon } from "../../shared/ui/MaterialIcon";
 import { buildEntityUrl } from "../../shared/lib/deepLinks";
+import { UserAvatar } from "../../shared/ui/UserAvatar";
 
 type M05Tab = "inbox" | "newspaper";
 type InboxFilter = "pending" | "unread" | "all" | "resolved";
@@ -237,7 +238,7 @@ export function NotificationsPage() {
                         data-active={selected?.id === n.id}
                         className="m05-item-row"
                       >
-                        <span className="m05-item-avatar" aria-hidden="true">{sender.initials}</span>
+                        <UserAvatar name={sender.name} seed={sender.name} size={30} decorative />
                         <div className="min-w-0 space-y-0.5">
                           <div className="flex items-center gap-1.5 text-xs">
                             <span className="font-semibold text-[var(--text-primary)] truncate">{sender.name}</span>
@@ -322,7 +323,7 @@ export function NotificationsPage() {
                   </h2>
 
                   <div className="flex items-center gap-3 pb-4 border-b border-[var(--border-subtle)]">
-                    <span className="m05-item-avatar" aria-hidden="true">{sender.initials}</span>
+                    <UserAvatar name={sender.name} seed={sender.name} size={34} decorative />
                     <div className="min-w-0">
                       <strong className="text-sm font-semibold block text-[var(--text-primary)]">{sender.name}</strong>
                       <span className="text-xs text-[var(--text-secondary)]">{fullDate}</span>

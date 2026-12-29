@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { NotificationPreferences, researchApi } from "../api/client";
 import { MaterialIcon } from "./MaterialIcon";
+import { DEFAULT_AVATARS, UserAvatar } from "./UserAvatar";
 
 export type SettingsTab = "profile" | "preferences" | "notifications";
 
@@ -16,6 +17,8 @@ interface SettingsModalProps {
   onResetSandbox: () => void;
   displayName: string;
   email: string | null;
+  avatarUrl?: string | null;
+  userId?: string | null;
   initials: string;
   onSignOut: () => void;
 }
@@ -31,7 +34,8 @@ export function SettingsModal({
   onResetSandbox,
   displayName,
   email,
-  initials,
+  avatarUrl,
+  userId,
   onSignOut,
 }: SettingsModalProps) {
   const ref = useRef<HTMLDialogElement>(null);
@@ -39,6 +43,7 @@ export function SettingsModal({
   const [tab, setTab] = useState<SettingsTab>(initialTab);
   const [saveNotice, setSaveNotice] = useState<string | null>(null);
   const [confirmSignOut, setConfirmSignOut] = useState(false);
+  const [avatarPickerOpen, setAvatarPickerOpen] = useState(false);
 
   useEffect(() => {
     if (open) {
@@ -77,6 +82,50 @@ export function SettingsModal({
       setSaveNotice(err.message || "Chưa lưu được tùy chọn");
     },
   });
+
+  const updateAvatarMut = useMutation({
+    mutationFn: (nextAvatarUrl: string | null) =>
+      researchApi.syncProfile({ full_name: displayName, avatar_url: nextAvatarUrl }),
+    onSuccess: (updated) => {
+      queryClient.setQueryData(["me", sandbox], updated);
+      queryClient.setQueryData(["me"], updated);
+      queryClient.invalidateQueries({ queryKey: ["me"] });
+      setSaveNotice("Đã lưu ảnh đại diện");
+      window.setTimeout(() => setSaveNotice((curr) => (curr === "Đã lưu ảnh đại diện" ? null : curr)), 2200);
+    },
+    onError: (err: Error) => {
+      setSaveNotice(err.message || "Chưa lưu được ảnh đại diện");
+    },
+  });
+
+  function handleUploadAvatar(file?: File) {
+    if (!file) return;
+    if (!file.type.startsWith("image/")) {
+      setSaveNotice("Vui lòng chọn tệp ảnh hợp lệ.");
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      const img = new Image();
+      img.onload = () => {
+        const size = 160;
+        const canvas = document.createElement("canvas");
+        canvas.width = size;
+        canvas.height = size;
+        const ctx = canvas.getContext("2d");
+        if (!ctx) return;
+        const minSide = Math.min(img.width, img.height);
+        const sx = (img.width - minSide) / 2;
+        const sy = (img.height - minSide) / 2;
+        ctx.drawImage(img, sx, sy, minSide, minSide, 0, 0, size, size);
+        const dataUrl = canvas.toDataURL("image/webp", 0.86);
+        updateAvatarMut.mutate(dataUrl);
+        setAvatarPickerOpen(false);
+      };
+      img.src = String(reader.result);
+    };
+    reader.readAsDataURL(file);
+  }
 
   function patchPref(patch: Partial<NotificationPreferences>) {
     const current: NotificationPreferences = prefs.data ?? {
@@ -171,15 +220,80 @@ export function SettingsModal({
           <div className="ros-settings-scroll">
             {tab === "profile" && (
               <div className="ros-settings-group">
-                <div className="flex items-center gap-3.5 pb-4 border-b border-[var(--border-subtle)]">
-                  <span className="w-12 h-12 rounded-full bg-[var(--task-fill)] text-[var(--task-text)] border border-[var(--task-line)] grid place-items-center text-sm font-bold shrink-0">
-                    {initials}
-                  </span>
-                  <div className="min-w-0">
-                    <strong className="text-sm font-semibold block text-[var(--text-primary)]">{displayName}</strong>
-                    <span className="text-xs text-[var(--text-secondary)] block">{email || "Đang dùng dữ liệu lưu tạm trên trình duyệt"}</span>
+                <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-[var(--border-subtle)]">
+                  <div className="flex items-center gap-3.5 min-w-0">
+                    <UserAvatar
+                      name={displayName}
+                      avatarUrl={avatarUrl}
+                      seed={userId || email || displayName}
+                      size={52}
+                    />
+                    <div className="min-w-0">
+                      <strong className="text-sm font-semibold block text-[var(--text-primary)] truncate">{displayName}</strong>
+                      <span className="text-xs text-[var(--text-secondary)] block truncate">
+                        {email || "Đang dùng dữ liệu lưu tạm trên trình duyệt"}
+                      </span>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      className="ros-btn-ghost !min-h-[30px] !py-1 !px-2.5 !text-xs"
+                      aria-expanded={avatarPickerOpen}
+                      onClick={() => setAvatarPickerOpen((v) => !v)}
+                    >
+                      {avatarPickerOpen ? "Đóng bộ chọn" : "Đổi avatar"}
+                    </button>
+                    <label className="ros-btn-ghost !min-h-[30px] !py-1 !px-2.5 !text-xs cursor-pointer">
+                      <span>Tải ảnh lên</span>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        className="sr-only"
+                        onChange={(e) => handleUploadAvatar(e.target.files?.[0])}
+                      />
+                    </label>
                   </div>
                 </div>
+
+                {avatarPickerOpen && (
+                  <div className="p-3 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-panel)] space-y-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-medium text-[var(--text-secondary)]">
+                        Chọn một avatar mặc định (30 mẫu)
+                      </span>
+                      {avatarUrl && (
+                        <button
+                          type="button"
+                          className="text-[11px] text-[var(--action-primary)] bg-transparent border-0 cursor-pointer underline"
+                          onClick={() => updateAvatarMut.mutate(null)}
+                        >
+                          Khôi phục mặc định
+                        </button>
+                      )}
+                    </div>
+                    <div className="grid grid-cols-6 sm:grid-cols-10 gap-2">
+                      {DEFAULT_AVATARS.map((url, idx) => {
+                        const selected = avatarUrl === url;
+                        return (
+                          <button
+                            key={url}
+                            type="button"
+                            disabled={updateAvatarMut.isPending}
+                            onClick={() => updateAvatarMut.mutate(url)}
+                            aria-label={`Avatar mẫu ${idx + 1}`}
+                            aria-pressed={selected}
+                            className={`p-0.5 rounded-full border-2 bg-transparent cursor-pointer transition-transform hover:scale-105 ${
+                              selected ? "border-[var(--action-primary)]" : "border-transparent"
+                            }`}
+                          >
+                            <img src={url} alt="" className="w-9 h-9 rounded-full object-cover block" />
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
 
                 <div className="ros-settings-row">
                   <div>
