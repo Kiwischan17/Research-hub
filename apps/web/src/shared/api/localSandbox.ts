@@ -2,7 +2,7 @@
 // Strictly separated from real production API calls; clearly labeled in the UI.
 
 const SANDBOX_FLAG_KEY = "ros-local-sandbox-enabled";
-const SANDBOX_DATA_KEY = "ros-local-sandbox-data-v3";
+const SANDBOX_DATA_KEY = "ros-local-sandbox-data-v4";
 const SANDBOX_PERSONA_KEY = "ros-local-sandbox-persona-v1";
 
 export const SANDBOX_PERSONAS = [
@@ -725,8 +725,27 @@ export async function handleSandboxFetch<T>(path: string, init: RequestInit = {}
     : { ...state.me, avatar_url: avatarMap[state.me.id] ?? state.me.avatar_url ?? null };
 
   if (cleanPath === "/health") return { status: "ok", service: "local-sandbox", version: "preview" } as T;
+  const getPersonalLib = (uid = currentUser.id): Array<Record<string, unknown>> => {
+    const sAny = state as unknown as Record<string, unknown>;
+    let byUser = sAny.personalLibraryByUser as Record<string, Array<Record<string, unknown>>> | undefined;
+    if (!byUser) {
+      byUser = { [u1IdFallback()]: (state.personalLibrary ?? []) as Array<Record<string, unknown>> };
+      sAny.personalLibraryByUser = byUser;
+    }
+    return byUser[uid] ?? [];
+  };
+  const setPersonalLib = (next: Array<Record<string, unknown>>, uid = currentUser.id) => {
+    const sAny = state as unknown as Record<string, unknown>;
+    const byUser = (sAny.personalLibraryByUser as Record<string, Array<Record<string, unknown>>> | undefined) ?? {};
+    byUser[uid] = next;
+    sAny.personalLibraryByUser = byUser;
+  };
+  function u1IdFallback() {
+    return state.me.id;
+  }
+
   const attachLinkedScopes = (items: Array<Record<string, unknown>>) => {
-    const pLib = (state.personalLibrary ?? []) as Array<Record<string, unknown>>;
+    const pLib = getPersonalLib();
     const wLib = (state.workspaceLibrary ?? {}) as Record<string, Array<Record<string, unknown>>>;
     const permsMap = ((state as unknown as Record<string, unknown>).libraryPermissions ?? {}) as Record<
       string,
@@ -821,7 +840,7 @@ export async function handleSandboxFetch<T>(path: string, init: RequestInit = {}
   }
 
   if (cleanPath === "/library/personal" && method === "GET") {
-    return attachLinkedScopes((state.personalLibrary ?? []) as Array<Record<string, unknown>>) as T;
+    return attachLinkedScopes(getPersonalLib()) as T;
   }
   if (cleanPath === "/library/personal" && method === "POST") {
     const entry = {
@@ -830,6 +849,7 @@ export async function handleSandboxFetch<T>(path: string, init: RequestInit = {}
       workspace_id: null,
       project_id: null,
       paper_id: makeId("pap"),
+      added_by: currentUser.id,
       doi: (body.doi as string) ?? null,
       title: String(body.title ?? "Tài liệu mới"),
       authors: (body.authors as string[]) ?? ["Tác giả"],
@@ -845,17 +865,18 @@ export async function handleSandboxFetch<T>(path: string, init: RequestInit = {}
       dataset_used: null,
       key_findings: null,
     };
-    state.personalLibrary = [entry, ...(state.personalLibrary ?? [])];
+    setPersonalLib([entry, ...getPersonalLib()]);
     saveState(state);
     return attachLinkedScopes([entry])[0] as T;
   }
   const personalMat = cleanPath.match(/^\/library\/personal\/([^/]+)\/matrix$/);
   if (personalMat && method === "PATCH") {
-    const list = (state.personalLibrary ?? []) as Array<Record<string, unknown>>;
+    const list = getPersonalLib();
     const found = list.find((e) => e.id === personalMat[1]);
-    if (found) Object.assign(found, body);
+    if (!found) throw new Error("Không tìm thấy tài liệu cá nhân.");
+    Object.assign(found, body);
     saveState(state);
-    return (found ? attachLinkedScopes([found])[0] : found) as T;
+    return attachLinkedScopes([found])[0] as T;
   }
 
   const wsLibMatch = cleanPath.match(/^\/workspaces\/([^/]+)\/library(.*)$/);
@@ -906,7 +927,7 @@ export async function handleSandboxFetch<T>(path: string, init: RequestInit = {}
   }
 
   const allLibraryEntries = (): Array<Record<string, unknown>> => [
-    ...((state.personalLibrary ?? []) as Array<Record<string, unknown>>),
+    ...getPersonalLib(),
     ...Object.values(state.workspaceLibrary ?? {}).flat(),
     ...Object.values(state.library).flat().map((x) => x as Record<string, unknown>),
   ];
@@ -923,7 +944,7 @@ export async function handleSandboxFetch<T>(path: string, init: RequestInit = {}
     if (!found) throw new Error("Không tìm thấy tài liệu.");
     const enriched = attachLinkedScopes([found])[0] as Record<string, unknown>;
     if (!enriched.can_delete) throw new Error("Bạn không có quyền xóa tài liệu này khỏi thư viện.");
-    state.personalLibrary = ((state.personalLibrary ?? []) as Array<Record<string, unknown>>).filter((x) => x.id !== eid) as typeof state.personalLibrary;
+    setPersonalLib(getPersonalLib().filter((x) => x.id !== eid));
     Object.keys(state.workspaceLibrary ?? {}).forEach((wid) => {
       const wMap = state.workspaceLibrary as Record<string, Array<Record<string, unknown>>>;
       wMap[wid] = (wMap[wid] ?? []).filter((x) => x.id !== eid);
@@ -1096,7 +1117,7 @@ export async function handleSandboxFetch<T>(path: string, init: RequestInit = {}
   if (copyMatch && method === "POST") {
     const sourceId = copyMatch[1];
     const allSources: Array<Record<string, unknown>> = [
-      ...((state.personalLibrary ?? []) as Array<Record<string, unknown>>),
+      ...getPersonalLib(),
       ...Object.values(state.workspaceLibrary ?? {}).flat(),
       ...Object.values(state.library).flat().map((x) => x as Record<string, unknown>),
     ];
@@ -1106,8 +1127,8 @@ export async function handleSandboxFetch<T>(path: string, init: RequestInit = {}
     const tId = (body.target_id as string) ?? null;
 
     if (tScope === "personal") {
-      state.personalLibrary = state.personalLibrary ?? [];
-      if (state.personalLibrary.some((x) => x.paper_id === src.paper_id)) {
+      const curPersonal = getPersonalLib();
+      if (curPersonal.some((x) => x.paper_id === src.paper_id)) {
         throw new Error("Tài liệu này đã có trong thư viện cá nhân.");
       }
       const copied = {
@@ -1116,6 +1137,7 @@ export async function handleSandboxFetch<T>(path: string, init: RequestInit = {}
         scope_type: "personal",
         workspace_id: null,
         project_id: null,
+        added_by: currentUser.id,
         reading_status: "unread",
         assigned_to: null,
         private_notes: null,
@@ -1124,7 +1146,7 @@ export async function handleSandboxFetch<T>(path: string, init: RequestInit = {}
         dataset_used: null,
         key_findings: null,
       };
-      state.personalLibrary = [copied, ...state.personalLibrary];
+      setPersonalLib([copied, ...curPersonal]);
       saveState(state);
       return attachLinkedScopes([copied])[0] as T;
     }
@@ -1259,24 +1281,37 @@ export async function handleSandboxFetch<T>(path: string, init: RequestInit = {}
   const getUserProjectRole = (pid: string): string | null => {
     const mem = (state.members[pid] ?? []).find((m) => m.user_id === currentUser.id);
     if (mem) return mem.role;
-    const p = state.projects.find((x) => x.id === pid);
-    return p?.my_role ?? null;
+    return null;
   };
-  const canAccessProject = (pid: string): boolean => Boolean((state.members[pid] ?? []).some((m) => m.user_id === currentUser.id));
+  const canAccessProject = (pid: string): boolean => Boolean(getUserProjectRole(pid));
+  const hasTaskContextualAccess = (resourceId: string, pid: string, uid = currentUser.id): boolean => {
+    const sAny = state as unknown as Record<string, unknown>;
+    const lMap = (sAny.resourceLinks as Record<string, Array<Record<string, unknown>>> | undefined) ?? {};
+    const links = (lMap[pid] ?? []).filter(
+      (l) => l.source_type === "task" && l.target_id === resourceId && l.grant_contextual === true
+    );
+    if (links.length === 0) return false;
+    const tasks = (state.tasks[pid] ?? []) as Array<Record<string, unknown>>;
+    return links.some((l) => {
+      const task = tasks.find((t) => t.id === l.source_id);
+      return Boolean(task && task.assignee_id === uid);
+    });
+  };
   const canViewResourceItem = (r: Record<string, unknown>, pid: string): boolean => {
     const role = getUserProjectRole(pid);
     if (!role) return false;
     const scope = String(r.share_scope ?? "project");
     const ownerId = String(r.owner_id ?? r.uploaded_by ?? r.created_by ?? "");
     const sharedWith = Array.isArray(r.shared_with) ? (r.shared_with as string[]) : [];
+    const rid = String(r.id ?? "");
     if (scope === "restricted") {
-      return ownerId === currentUser.id || sharedWith.includes(currentUser.id);
+      return ownerId === currentUser.id || sharedWith.includes(currentUser.id) || hasTaskContextualAccess(rid, pid);
     }
     if (scope === "lead_only") {
       return role === "lead";
     }
     if (role === "supervisor") {
-      return scope === "shared_with_supervisor" || scope === "project";
+      return scope === "shared_with_supervisor";
     }
     return true;
   };
@@ -1292,7 +1327,7 @@ export async function handleSandboxFetch<T>(path: string, init: RequestInit = {}
       can_edit: isOwner || role === "lead",
       can_delete: isOwner || role === "lead",
       can_share: isOwner || role === "lead",
-      is_shared_with_me: !isOwner && sharedWith.includes(currentUser.id),
+      is_shared_with_me: !isOwner && (sharedWith.includes(currentUser.id) || hasTaskContextualAccess(String(r.id ?? ""), pid)),
     };
   };
 
@@ -1300,6 +1335,15 @@ export async function handleSandboxFetch<T>(path: string, init: RequestInit = {}
   if (projMatch) {
     const pid = projMatch[1];
     const sub = projMatch[2];
+    const currentRole = getUserProjectRole(pid);
+    if (!currentRole) {
+      throw new Error("Bạn không có quyền truy cập đề tài này.");
+    }
+    const assertCanWriteProject = () => {
+      if (currentRole !== "lead" && currentRole !== "member") {
+        throw new Error("Bạn chỉ có quyền xem trong đề tài này.");
+      }
+    };
 
     if (sub === "" && method === "PATCH") {
       const p = state.projects.find((x) => x.id === pid);
@@ -1353,12 +1397,13 @@ export async function handleSandboxFetch<T>(path: string, init: RequestInit = {}
       return attachLinkedScopes((state.library[pid] ?? []) as Array<Record<string, unknown>>) as T;
     }
     if (sub === "/library" && method === "POST") {
+      assertCanWriteProject();
       const entry = {
         id: makeId("lib"),
         scope_type: "project",
         project_id: pid,
         paper_id: makeId("pap"),
-        added_by: state.me.id,
+        added_by: currentUser.id,
         doi: (body.doi as string) ?? null,
         title: String(body.title ?? "Tài liệu mới"),
         authors: (body.authors as string[]) ?? ["Tác giả"],
@@ -1477,6 +1522,7 @@ export async function handleSandboxFetch<T>(path: string, init: RequestInit = {}
       return list.filter((r) => canViewResourceItem(r, pid)).map((r) => enrichResourceItem(r, pid)) as T;
     }
     if (sub === "/resources" && method === "POST") {
+      assertCanWriteProject();
       const res = {
         id: makeId("res"),
         project_id: pid,
@@ -1504,6 +1550,10 @@ export async function handleSandboxFetch<T>(path: string, init: RequestInit = {}
       const list = (state.resources[pid] ?? []) as Array<Record<string, unknown>>;
       const target = list.find((r) => r.id === rid);
       if (!target) throw new Error("Không tìm thấy tài nguyên.");
+      const ownerId = String(target.owner_id ?? target.uploaded_by ?? target.created_by ?? "");
+      if (ownerId !== currentUser.id && currentRole !== "lead") {
+        throw new Error("Bạn không có quyền chỉnh sửa hoặc chia sẻ tài nguyên này.");
+      }
       if (typeof body.share_scope === "string") target.share_scope = body.share_scope;
       if (Array.isArray(body.shared_with)) target.shared_with = body.shared_with;
       if ("is_pinned" in body) target.is_pinned = Boolean(body.is_pinned);
@@ -1540,8 +1590,8 @@ export async function handleSandboxFetch<T>(path: string, init: RequestInit = {}
         const c = {
           id: makeId("cmt"),
           thread_id: key,
-          author_id: state.me.id,
-          author_name: state.me.full_name,
+          author_id: currentUser.id,
+          author_name: currentUser.full_name,
           resource_version_id: (body.resource_version_id as string) ?? null,
           anchor_json: (body.anchor_json as Record<string, unknown>) ?? null,
           body: String(body.body ?? ""),
@@ -1656,29 +1706,50 @@ export async function handleSandboxFetch<T>(path: string, init: RequestInit = {}
       const taskLinks = (lMap[pid] ?? []).filter((l) => l.source_type === "task" && l.source_id === t.id);
       const mapLink = (l: Record<string, unknown>) => {
         const res = ((state.resources[pid] ?? []) as Array<Record<string, unknown>>).find((r) => r.id === l.target_id);
+        if (!res || !canViewResourceItem(res, pid)) return null;
         return {
           link_id: String(l.id),
           resource_id: String(l.target_id),
-          title: String(res?.title ?? "Tài nguyên"),
-          resource_type: String(res?.resource_type ?? "other"),
+          title: String(res.title ?? "Tài nguyên"),
+          resource_type: String(res.resource_type ?? "other"),
           relation: String(l.relation ?? "input"),
-          storage_provider: String(res?.storage_provider ?? "researchos"),
-          external_url: (res?.external_url as string | null) ?? null,
+          storage_provider: String(res.storage_provider ?? "researchos"),
+          external_url: (res.external_url as string | null) ?? null,
           availability_status: "available",
           submission_state: (l.submission_state as string | null) ?? null,
         };
       };
       return {
         ...t,
-        input_resources: taskLinks.filter((l) => l.relation !== "deliverable").map(mapLink),
-        deliverable_resources: taskLinks.filter((l) => l.relation === "deliverable").map(mapLink),
+        input_resources: taskLinks.filter((l) => l.relation !== "deliverable").map(mapLink).filter(Boolean),
+        deliverable_resources: taskLinks.filter((l) => l.relation === "deliverable").map(mapLink).filter(Boolean),
       };
+    };
+
+    const pushTaskAssignedNotification = (task: Record<string, unknown>) => {
+      const assigneeId = task.assignee_id as string | null;
+      if (!assigneeId || assigneeId === currentUser.id) return;
+      state.notifications.unshift({
+        id: makeId("not"),
+        project_id: pid,
+        recipient_id: assigneeId,
+        category: "inbox_action",
+        event_type: "task_assigned",
+        title: `${currentUser.full_name} đã giao nhiệm vụ: ${String(task.title ?? "Nhiệm vụ")}`,
+        body: (task.description as string | null) ?? "Bấm để xem nội dung công việc và tài nguyên liên quan.",
+        target_type: "task",
+        target_id: String(task.id),
+        read_at: null,
+        resolved_at: null,
+        created_at: nowIso(0),
+      });
     };
 
     if (sub === "/tasks" && method === "GET") {
       return ((state.tasks[pid] ?? []) as Array<Record<string, unknown>>).map(hydrateTask) as T;
     }
     if (sub === "/tasks" && method === "POST") {
+      assertCanWriteProject();
       const tid = makeId("task");
       const t = {
         id: tid,
@@ -1698,27 +1769,49 @@ export async function handleSandboxFetch<T>(path: string, init: RequestInit = {}
       if (inputIds.length > 0) {
         const sAny = state as unknown as Record<string, unknown>;
         const lMap = (sAny.resourceLinks as Record<string, Array<Record<string, unknown>>> | undefined) ?? {};
-        const newLinks = inputIds.map((rid) => ({
-          id: makeId("lnk"),
-          project_id: pid,
-          source_type: "task",
-          source_id: tid,
-          target_type: "resource",
-          target_id: rid,
-          relation: "input",
-          created_at: nowIso(0),
-        }));
+        const projResList = (state.resources[pid] ?? []) as Array<Record<string, unknown>>;
+        const newLinks = inputIds
+          .filter((rid) => {
+            const r = projResList.find((x) => x.id === rid);
+            return Boolean(r && canViewResourceItem(r, pid));
+          })
+          .map((rid) => {
+            const r = projResList.find((x) => x.id === rid)!;
+            const ownerId = String(r.owner_id ?? r.uploaded_by ?? r.created_by ?? "");
+            const grantContextual = ownerId === currentUser.id || currentRole === "lead";
+            return {
+              id: makeId("lnk"),
+              project_id: pid,
+              source_type: "task",
+              source_id: tid,
+              target_type: "resource",
+              target_id: rid,
+              relation: "input",
+              granted_by: currentUser.id,
+              grant_contextual: grantContextual,
+              created_at: nowIso(0),
+            };
+          });
         lMap[pid] = [...(lMap[pid] ?? []), ...newLinks];
         sAny.resourceLinks = lMap;
       }
+      pushTaskAssignedNotification(t);
       saveState(state);
       return hydrateTask(t) as T;
     }
     const taskResAttach = sub.match(/^\/tasks\/([^/]+)\/resources$/);
     if (taskResAttach && method === "POST") {
+      assertCanWriteProject();
       const tid = taskResAttach[1];
       const t = ((state.tasks[pid] ?? []) as Array<Record<string, unknown>>).find((x) => x.id === tid);
       if (!t) throw new Error("Không tìm thấy công việc.");
+      const rid = String(body.resource_id ?? "");
+      const resObj = ((state.resources[pid] ?? []) as Array<Record<string, unknown>>).find((r) => r.id === rid);
+      if (!resObj || !canViewResourceItem(resObj, pid)) {
+        throw new Error("Bạn không có quyền truy cập hoặc gắn tài nguyên này.");
+      }
+      const ownerId = String(resObj.owner_id ?? resObj.uploaded_by ?? resObj.created_by ?? "");
+      const grantContextual = ownerId === currentUser.id || currentRole === "lead";
       const sAny = state as unknown as Record<string, unknown>;
       const lMap = (sAny.resourceLinks as Record<string, Array<Record<string, unknown>>> | undefined) ?? {};
       const lnk = {
@@ -1727,9 +1820,11 @@ export async function handleSandboxFetch<T>(path: string, init: RequestInit = {}
         source_type: "task",
         source_id: tid,
         target_type: "resource",
-        target_id: String(body.resource_id ?? ""),
+        target_id: rid,
         relation: String(body.relation ?? "input"),
         submission_state: String(body.submission_state ?? "draft"),
+        granted_by: currentUser.id,
+        grant_contextual: grantContextual,
         created_at: nowIso(0),
       };
       lMap[pid] = [...(lMap[pid] ?? []), lnk];
@@ -1739,6 +1834,7 @@ export async function handleSandboxFetch<T>(path: string, init: RequestInit = {}
     }
     const taskResDetach = sub.match(/^\/tasks\/([^/]+)\/resources\/([^/]+)$/);
     if (taskResDetach && method === "DELETE") {
+      assertCanWriteProject();
       const [, tid, lid] = taskResDetach;
       const t = ((state.tasks[pid] ?? []) as Array<Record<string, unknown>>).find((x) => x.id === tid);
       if (!t) throw new Error("Không tìm thấy công việc.");
@@ -1751,10 +1847,15 @@ export async function handleSandboxFetch<T>(path: string, init: RequestInit = {}
     }
     const taskPatch = sub.match(/^\/tasks\/([^/]+)$/);
     if (taskPatch && method === "PATCH") {
+      assertCanWriteProject();
       const list = (state.tasks[pid] ?? []) as Array<Record<string, unknown>>;
       const t = list.find((x) => x.id === taskPatch[1]);
       if (t) {
+        const prevAssignee = t.assignee_id;
         Object.assign(t, body);
+        if ("assignee_id" in body && t.assignee_id && t.assignee_id !== prevAssignee) {
+          pushTaskAssignedNotification(t);
+        }
         if (t.status === "done") {
           state.notifications.forEach((n) => {
             if (n.target_type === "task" && n.target_id === t.id && !n.resolved_at) {
@@ -1891,7 +1992,7 @@ export async function handleSandboxFetch<T>(path: string, init: RequestInit = {}
     const hits: Array<{ entity_type: string; entity_id: string; project_id: string | null; title: string; snippet: string | null }> = [];
     const projName = (pid: string) => state.projects.find((p) => p.id === pid)?.title ?? "Đề tài";
 
-    (state.personalLibrary ?? []).forEach((e) => {
+    getPersonalLib().forEach((e) => {
       const title = String(e.title ?? "");
       if (!q || title.toLowerCase().includes(q)) {
         hits.push({

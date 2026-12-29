@@ -27,13 +27,16 @@ export function SystemCorePage() {
   const toast = useToast();
   const [wsFilter, setWsFilter] = useState<WorkspaceFilter>("all");
   const [projectScope, setProjectScope] = useState<string>("all");
-  const [personalNote, setPersonalNote] = useState<string>(() => {
+  const me = useQuery({ queryKey: ["me"], queryFn: researchApi.getMe, retry: false });
+  const notebookKey = `ros-myspace-notebook-v1:${me.data?.id ?? "default"}`;
+  const [personalNote, setPersonalNote] = useState<string>("");
+  useEffect(() => {
     try {
-      return localStorage.getItem("ros-myspace-notebook-v1") ?? "";
+      setPersonalNote(localStorage.getItem(notebookKey) ?? "");
     } catch {
-      return "";
+      setPersonalNote("");
     }
-  });
+  }, [notebookKey]);
   const [pomodoroSec, setPomodoroSec] = useState(25 * 60);
   const [pomodoroRunning, setPomodoroRunning] = useState(false);
   const [pomodoroMode, setPomodoroMode] = useState<"focus" | "break">("focus");
@@ -877,7 +880,7 @@ export function SystemCorePage() {
               onChange={(e) => {
                 setPersonalNote(e.target.value);
                 try {
-                  localStorage.setItem("ros-myspace-notebook-v1", e.target.value);
+                  localStorage.setItem(notebookKey, e.target.value);
                 } catch {
                   // ignore
                 }

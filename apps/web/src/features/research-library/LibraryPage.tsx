@@ -5,6 +5,7 @@ import { LibraryEntryItem, researchApi } from "../../shared/api/client";
 import { CenteredDialog, CopyChip, StatusPill } from "../../shared/ui/EditorialPrimitives";
 import { MaterialIcon } from "../../shared/ui/MaterialIcon";
 import { PaperCoverSvg } from "./PaperCoverSvg";
+import { loadLocalFile, saveLocalFile } from "../../shared/lib/localFileStore";
 import { useToast } from "../../shared/ui/ToastProvider";
 
 type ArchiveViewMode = "archive" | "profile" | "reader";
@@ -76,6 +77,7 @@ export function LibraryPage() {
   const [manualTitle, setManualTitle] = useState("");
   const [pinOnAdd, setPinOnAdd] = useState(false);
   const [localPdfMap, setLocalPdfMap] = useState<Record<string, { name: string; size: string; url: string }>>({});
+  const [pendingPdfFile, setPendingPdfFile] = useState<File | null>(null);
   const [pendingPdf, setPendingPdf] = useState<{ name: string; size: string; url: string; progress: number } | null>(null);
   const [uploadError, setUploadError] = useState<string | null>(null);
 
@@ -200,6 +202,14 @@ export function LibraryPage() {
   function openReader(item: LibraryEntryItem) {
     syncForm(item);
     setViewMode("reader");
+    if (!localPdfMap[item.id]) {
+      void loadLocalFile(item.id).then((stored) => {
+        if (!stored) return;
+        const url = URL.createObjectURL(stored.blob);
+        const size = `${(stored.size / (1024 * 1024)).toFixed(1)} MB`;
+        setLocalPdfMap((prev) => ({ ...prev, [item.id]: { name: stored.name, size, url } }));
+      });
+    }
   }
 
   function attachLocalPdf(file: File | undefined, targetEntryId?: string) {
@@ -213,8 +223,10 @@ export function LibraryPage() {
     const size = `${(file.size / (1024 * 1024)).toFixed(1)} MB`;
     if (targetEntryId) {
       setLocalPdfMap((prev) => ({ ...prev, [targetEntryId]: { name: file.name, size, url } }));
-      toast.success(`Đã nạp PDF "${file.name}" vào không gian đọc cục bộ.`);
+      void saveLocalFile(targetEntryId, file);
+      toast.success(`Đã nạp PDF "${file.name}" vào không gian đọc cục bộ (lưu bền vững trên trình duyệt).`);
     } else {
+      setPendingPdfFile(file);
       setPendingPdf({ name: file.name, size, url, progress: 100 });
     }
   }
@@ -234,6 +246,8 @@ export function LibraryPage() {
     onSuccess: (created) => {
       if (pendingPdf) {
         setLocalPdfMap((prev) => ({ ...prev, [created.id]: pendingPdf }));
+        if (pendingPdfFile) void saveLocalFile(created.id, pendingPdfFile);
+        setPendingPdfFile(null);
         setPendingPdf(null);
       }
       setDoiInput("");
@@ -251,6 +265,8 @@ export function LibraryPage() {
     onSuccess: (created) => {
       if (pendingPdf) {
         setLocalPdfMap((prev) => ({ ...prev, [created.id]: pendingPdf }));
+        if (pendingPdfFile) void saveLocalFile(created.id, pendingPdfFile);
+        setPendingPdfFile(null);
         setPendingPdf(null);
       }
       setManualTitle("");
