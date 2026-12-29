@@ -995,6 +995,48 @@ export async function handleSandboxFetch<T>(path: string, init: RequestInit = {}
     return undefined as T;
   }
 
+  if (cleanPath === "/storage/oauth/google/status" && method === "GET") {
+    return { oauth_configured: false, status: "not_configured", account_email: null, scopes: [] } as T;
+  }
+
+  const wsStorageMatch = cleanPath.match(/^\/workspaces\/([^/]+)\/storage-config$/);
+  if (wsStorageMatch) {
+    return {
+      scope_type: "workspace",
+      workspace_id: wsStorageMatch[1],
+      project_id: null,
+      inherit_workspace: false,
+      inherited_from_workspace: false,
+      provider: "researchos",
+      drive_kind: null,
+      drive_id: null,
+      drive_name: null,
+      root_folder_id: null,
+      root_folder_name: null,
+      connected_account_email: null,
+      connection_status: "not_configured",
+      quota_used_bytes: null,
+      quota_limit_bytes: null,
+      oauth_available: false,
+    } as T;
+  }
+
+  const promMatch = cleanPath.match(/^\/resources\/([^/]+)\/promote-shared$/);
+  if (promMatch && method === "POST") {
+    const rid = promMatch[1];
+    for (const pidKey of Object.keys(state.resources)) {
+      const list = state.resources[pidKey] as Array<Record<string, unknown>>;
+      const src = list.find((r) => r.id === rid);
+      if (src) {
+        const shared = { ...src, id: makeId("res"), share_scope: "project", is_pinned: true };
+        state.resources[pidKey] = [shared, ...list];
+        saveState(state);
+        return shared as T;
+      }
+    }
+    throw new Error("Không tìm thấy tài nguyên.");
+  }
+
   const copyMatch = cleanPath.match(/^\/library\/entries\/([^/]+)\/copy$/);
   if (copyMatch && method === "POST") {
     const sourceId = copyMatch[1];
@@ -1243,6 +1285,89 @@ export async function handleSandboxFetch<T>(path: string, init: RequestInit = {}
       return attachLinkedScopes([found])[0] as T;
     }
 
+    if (sub === "/storage-config") {
+      return {
+        scope_type: "project",
+        workspace_id: state.projects.find((p) => p.id === pid)?.workspace_id ?? null,
+        project_id: pid,
+        inherit_workspace: true,
+        inherited_from_workspace: true,
+        provider: "researchos",
+        drive_kind: null,
+        drive_id: null,
+        drive_name: null,
+        root_folder_id: null,
+        root_folder_name: null,
+        connected_account_email: null,
+        connection_status: "not_configured",
+        quota_used_bytes: null,
+        quota_limit_bytes: null,
+        oauth_available: false,
+      } as T;
+    }
+
+    if (sub === "/folders") {
+      const sAny = state as unknown as Record<string, unknown>;
+      const fMap = (sAny.resourceFolders as Record<string, Array<Record<string, unknown>>> | undefined) ?? {};
+      if (method === "GET") return (fMap[pid] ?? []) as T;
+      if (method === "POST") {
+        const folder = {
+          id: makeId("fld"),
+          scope_type: "project",
+          project_id: pid,
+          parent_id: (body.parent_id as string | null) ?? null,
+          name: String(body.name ?? "Thư mục mới"),
+          created_at: nowIso(0),
+        };
+        fMap[pid] = [...(fMap[pid] ?? []), folder];
+        sAny.resourceFolders = fMap;
+        saveState(state);
+        return folder as T;
+      }
+    }
+
+    if (sub === "/links") {
+      const sAny = state as unknown as Record<string, unknown>;
+      const lMap = (sAny.resourceLinks as Record<string, Array<Record<string, unknown>>> | undefined) ?? {};
+      const list = lMap[pid] ?? [];
+      if (method === "GET") {
+        const st = params.get("source_type");
+        const sid = params.get("source_id");
+        return list
+          .filter((l) => (!st || l.source_type === st) && (!sid || l.source_id === sid))
+          .map((l) => ({
+            ...l,
+            resource: ((state.resources[pid] ?? []) as Array<Record<string, unknown>>).find((r) => r.id === l.target_id) ?? null,
+          })) as T;
+      }
+      if (method === "POST") {
+        const link = {
+          id: makeId("lnk"),
+          project_id: pid,
+          source_type: String(body.source_type ?? "task"),
+          source_id: String(body.source_id ?? ""),
+          target_type: "resource",
+          target_id: String(body.target_id ?? ""),
+          relation: String(body.relation ?? "attachment"),
+          created_at: nowIso(0),
+          resource: ((state.resources[pid] ?? []) as Array<Record<string, unknown>>).find((r) => r.id === body.target_id) ?? null,
+        };
+        lMap[pid] = [...list, link];
+        sAny.resourceLinks = lMap;
+        saveState(state);
+        return link as T;
+      }
+    }
+    const delLinkMatch = sub.match(/^\/links\/([^/]+)$/);
+    if (delLinkMatch && method === "DELETE") {
+      const sAny = state as unknown as Record<string, unknown>;
+      const lMap = (sAny.resourceLinks as Record<string, Array<Record<string, unknown>>> | undefined) ?? {};
+      lMap[pid] = (lMap[pid] ?? []).filter((l) => l.id !== delLinkMatch[1]);
+      sAny.resourceLinks = lMap;
+      saveState(state);
+      return undefined as T;
+    }
+
     if (sub === "/resources" && method === "GET") return (state.resources[pid] ?? []) as T;
     if (sub === "/resources" && method === "POST") {
       const res = {
@@ -1397,10 +1522,38 @@ export async function handleSandboxFetch<T>(path: string, init: RequestInit = {}
       return ms as T;
     }
 
-    if (sub === "/tasks" && method === "GET") return (state.tasks[pid] ?? []) as T;
+    const hydrateTask = (t: Record<string, unknown>) => {
+      const sAny = state as unknown as Record<string, unknown>;
+      const lMap = (sAny.resourceLinks as Record<string, Array<Record<string, unknown>>> | undefined) ?? {};
+      const taskLinks = (lMap[pid] ?? []).filter((l) => l.source_type === "task" && l.source_id === t.id);
+      const mapLink = (l: Record<string, unknown>) => {
+        const res = ((state.resources[pid] ?? []) as Array<Record<string, unknown>>).find((r) => r.id === l.target_id);
+        return {
+          link_id: String(l.id),
+          resource_id: String(l.target_id),
+          title: String(res?.title ?? "Tài nguyên"),
+          resource_type: String(res?.resource_type ?? "other"),
+          relation: String(l.relation ?? "input"),
+          storage_provider: String(res?.storage_provider ?? "researchos"),
+          external_url: (res?.external_url as string | null) ?? null,
+          availability_status: "available",
+          submission_state: (l.submission_state as string | null) ?? null,
+        };
+      };
+      return {
+        ...t,
+        input_resources: taskLinks.filter((l) => l.relation !== "deliverable").map(mapLink),
+        deliverable_resources: taskLinks.filter((l) => l.relation === "deliverable").map(mapLink),
+      };
+    };
+
+    if (sub === "/tasks" && method === "GET") {
+      return ((state.tasks[pid] ?? []) as Array<Record<string, unknown>>).map(hydrateTask) as T;
+    }
     if (sub === "/tasks" && method === "POST") {
+      const tid = makeId("task");
       const t = {
-        id: makeId("task"),
+        id: tid,
         project_id: pid,
         milestone_id: (body.milestone_id as string) ?? null,
         title: String(body.title ?? "Nhiệm vụ mới"),
@@ -1413,8 +1566,60 @@ export async function handleSandboxFetch<T>(path: string, init: RequestInit = {}
         is_overdue: false,
       };
       state.tasks[pid] = [t, ...(state.tasks[pid] ?? [])];
+      const inputIds = (body.input_resource_ids as string[] | undefined) ?? [];
+      if (inputIds.length > 0) {
+        const sAny = state as unknown as Record<string, unknown>;
+        const lMap = (sAny.resourceLinks as Record<string, Array<Record<string, unknown>>> | undefined) ?? {};
+        const newLinks = inputIds.map((rid) => ({
+          id: makeId("lnk"),
+          project_id: pid,
+          source_type: "task",
+          source_id: tid,
+          target_type: "resource",
+          target_id: rid,
+          relation: "input",
+          created_at: nowIso(0),
+        }));
+        lMap[pid] = [...(lMap[pid] ?? []), ...newLinks];
+        sAny.resourceLinks = lMap;
+      }
       saveState(state);
-      return t as T;
+      return hydrateTask(t) as T;
+    }
+    const taskResAttach = sub.match(/^\/tasks\/([^/]+)\/resources$/);
+    if (taskResAttach && method === "POST") {
+      const tid = taskResAttach[1];
+      const t = ((state.tasks[pid] ?? []) as Array<Record<string, unknown>>).find((x) => x.id === tid);
+      if (!t) throw new Error("Không tìm thấy công việc.");
+      const sAny = state as unknown as Record<string, unknown>;
+      const lMap = (sAny.resourceLinks as Record<string, Array<Record<string, unknown>>> | undefined) ?? {};
+      const lnk = {
+        id: makeId("lnk"),
+        project_id: pid,
+        source_type: "task",
+        source_id: tid,
+        target_type: "resource",
+        target_id: String(body.resource_id ?? ""),
+        relation: String(body.relation ?? "input"),
+        submission_state: String(body.submission_state ?? "draft"),
+        created_at: nowIso(0),
+      };
+      lMap[pid] = [...(lMap[pid] ?? []), lnk];
+      sAny.resourceLinks = lMap;
+      saveState(state);
+      return hydrateTask(t) as T;
+    }
+    const taskResDetach = sub.match(/^\/tasks\/([^/]+)\/resources\/([^/]+)$/);
+    if (taskResDetach && method === "DELETE") {
+      const [, tid, lid] = taskResDetach;
+      const t = ((state.tasks[pid] ?? []) as Array<Record<string, unknown>>).find((x) => x.id === tid);
+      if (!t) throw new Error("Không tìm thấy công việc.");
+      const sAny = state as unknown as Record<string, unknown>;
+      const lMap = (sAny.resourceLinks as Record<string, Array<Record<string, unknown>>> | undefined) ?? {};
+      lMap[pid] = (lMap[pid] ?? []).filter((l) => l.id !== lid);
+      sAny.resourceLinks = lMap;
+      saveState(state);
+      return hydrateTask(t) as T;
     }
     const taskPatch = sub.match(/^\/tasks\/([^/]+)$/);
     if (taskPatch && method === "PATCH") {

@@ -780,34 +780,66 @@ export function ProjectsPage() {
             )}
 
             {tab === "resources" && (
-              <table className="pm-table">
-                <thead>
-                  <tr>
-                    <th>Tài nguyên</th>
-                    <th>Loại</th>
-                    <th>Phạm vi</th>
-                    <th />
-                  </tr>
-                </thead>
-                <tbody>
-                  {resources.length === 0 ? (
+              <div className="space-y-4">
+                {activeWs && (
+                  <section className="rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-panel)] p-4 space-y-2.5 text-xs">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <strong className="text-sm font-semibold text-[var(--text-primary)] block">
+                          Lưu trữ tài nguyên nhóm
+                        </strong>
+                        <span className="text-[11.5px] text-[var(--text-secondary)]">
+                          Chỉ tài nguyên dùng chung mới mặc định lưu vào Drive tập trung. Tài nguyên cá nhân và kết quả công việc tiếp tục dùng Drive cá nhân.
+                        </span>
+                      </div>
+                      <span className="ros-pill ros-pill-neutral">
+                        Chưa cấu hình Google Drive
+                      </span>
+                    </div>
+                    <div className="text-[11.5px] text-[var(--text-secondary)]">
+                      Nguồn hiện tại: <strong className="text-[var(--text-primary)]">Kho lưu trữ ResearchOS</strong> · Để kết nối Google Drive / Shared Drive của nhóm, quản trị viên cần cấu hình Google OAuth (`drive.file`) trên máy chủ.
+                    </div>
+                  </section>
+                )}
+
+                <table className="pm-table">
+                  <thead>
                     <tr>
-                      <td colSpan={4} className="pm-empty-cell">
-                        Chưa có tài nguyên nào.
-                      </td>
+                      <th>Tài nguyên</th>
+                      <th>Loại</th>
+                      <th>Phạm vi</th>
+                      <th />
                     </tr>
-                  ) : (
-                    resources.map((r) => (
-                      <tr key={r.id} onClick={() => navigate(buildEntityUrl({ entityType: "resource", entityId: r.id, projectId: r.project_id }))}>
-                        <td><strong>{r.title}</strong></td>
-                        <td>{r.resource_type}</td>
-                        <td>{{ project: "Nội bộ đề tài", shared_with_supervisor: "Đã chia sẻ GVHD", lead_only: "Chỉ Chủ nhiệm" }[r.share_scope] ?? r.share_scope}</td>
-                        <td className="text-right"><span className="pm-row-arrow">→</span></td>
+                  </thead>
+                  <tbody>
+                    {resources.length === 0 ? (
+                      <tr>
+                        <td colSpan={4} className="pm-empty-cell">
+                          Chưa có tài nguyên nào.
+                        </td>
                       </tr>
-                    ))
-                  )}
-                </tbody>
-              </table>
+                    ) : (
+                      resources.map((r) => (
+                        <tr key={r.id} onClick={() => navigate(buildEntityUrl({ entityType: "resource", entityId: r.id, projectId: r.project_id }))}>
+                          <td><strong>{r.title}</strong></td>
+                          <td>{r.resource_type}</td>
+                          <td>
+                            {({
+                              private: "Riêng tư",
+                              restricted: "Chia sẻ giới hạn",
+                              project: "Dùng chung đề tài",
+                              workspace: "Dùng chung nhóm",
+                              shared_with_supervisor: "Đã chia sẻ GVHD",
+                              lead_only: "Chỉ Trưởng đề tài",
+                            } as Record<string, string>)[r.share_scope] ?? r.share_scope}
+                          </td>
+                          <td className="text-right"><span className="pm-row-arrow">→</span></td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
             )}
 
             {tab === "library" && (

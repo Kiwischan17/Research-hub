@@ -81,16 +81,77 @@ export interface ProjectMember {
 
 export interface ResourceItem {
   id: string;
-  project_id: string;
+  scope_type?: "personal" | "workspace" | "project";
+  workspace_id?: string | null;
+  project_id: string | null;
+  folder_id?: string | null;
   kind: "resource" | "result";
   resource_type: string;
   title: string;
   description: string | null;
+  storage_provider?: "researchos" | "gdrive" | "github" | "colab" | "other" | string;
+  storage_owner_id?: string | null;
+  mime_type?: string | null;
+  availability_status?: "available" | "unavailable" | "oauth_disconnected" | string;
   external_provider: string | null;
   external_url: string | null;
-  share_scope: "project" | "lead_only" | "shared_with_supervisor";
+  external_file_id?: string | null;
+  share_scope: "private" | "restricted" | "project" | "workspace" | "lead_only" | "shared_with_supervisor";
   is_pinned: boolean;
   current_version_id: string | null;
+  created_by?: string | null;
+  can_edit?: boolean;
+  can_delete?: boolean;
+  can_share?: boolean;
+  is_shared_with_me?: boolean;
+  active_link_count?: number;
+}
+
+export interface ResourceFolderItem {
+  id: string;
+  scope_type: string;
+  project_id: string | null;
+  parent_id: string | null;
+  name: string;
+  created_at: string;
+}
+
+export interface ResourceLinkItem {
+  id: string;
+  project_id: string;
+  source_type: "task" | "review_request" | "research_issue" | "calendar_event" | "library_entry" | string;
+  source_id: string;
+  target_type: string;
+  target_id: string;
+  relation: "input" | "deliverable" | "attachment" | "reference" | string;
+  resource?: ResourceItem | null;
+  created_at: string;
+}
+
+export interface StorageConfigItem {
+  scope_type: "workspace" | "project" | string;
+  workspace_id: string | null;
+  project_id: string | null;
+  inherit_workspace: boolean;
+  inherited_from_workspace: boolean;
+  provider: "researchos" | "gdrive" | string;
+  drive_kind: "my_drive" | "shared_drive" | null;
+  drive_id: string | null;
+  drive_name: string | null;
+  root_folder_id: string | null;
+  root_folder_name: string | null;
+  connected_account_email: string | null;
+  connection_status: "not_configured" | "connected" | "oauth_disconnected" | "quota_exceeded" | "unavailable" | string;
+  quota_used_bytes: number | null;
+  quota_limit_bytes: number | null;
+  oauth_available: boolean;
+}
+
+export interface GoogleOAuthStatus {
+  oauth_configured: boolean;
+  status: string;
+  account_email: string | null;
+  scopes: string[];
 }
 
 export interface ResourceVersionItem {
@@ -135,6 +196,18 @@ export interface MilestoneItem {
   status: string;
 }
 
+export interface TaskLinkedResourceItem {
+  link_id: string;
+  resource_id: string;
+  title: string;
+  resource_type: string;
+  relation: string;
+  storage_provider: string;
+  external_url: string | null;
+  availability_status: string;
+  submission_state: string | null;
+}
+
 export interface TaskItem {
   id: string;
   project_id: string;
@@ -148,6 +221,8 @@ export interface TaskItem {
   assignee_id: string | null;
   due_at: string | null;
   is_overdue: boolean;
+  input_resources?: TaskLinkedResourceItem[];
+  deliverable_resources?: TaskLinkedResourceItem[];
 }
 
 export interface LinkedScopeItem {
@@ -437,20 +512,85 @@ export const researchApi = {
   revokeLibraryEditPermission: (entryId: string, targetUserId: string) =>
     apiFetch<void>(`/library/entries/${entryId}/permissions/${targetUserId}`, { method: "DELETE" }),
 
-  // M02 — Research Workspace
-  listResources: (projectId: string) => apiFetch<ResourceItem[]>(`/projects/${projectId}/resources`),
+  // M02 — Research Workspace & Unified Federated Resources
+  listResources: (projectId: string, opts?: { filter?: "all" | "shared" | "shared_with_me" | "mine"; folderId?: string; q?: string }) => {
+    const qs = new URLSearchParams();
+    if (opts?.filter) qs.set("filter", opts.filter);
+    if (opts?.folderId) qs.set("folder_id", opts.folderId);
+    if (opts?.q) qs.set("q", opts.q);
+    const suffix = qs.toString() ? `?${qs.toString()}` : "";
+    return apiFetch<ResourceItem[]>(`/projects/${projectId}/resources${suffix}`);
+  },
   createResource: (
     projectId: string,
     payload: {
       kind?: "resource" | "result";
       resource_type: string;
       title: string;
+      description?: string;
+      folder_id?: string | null;
+      storage_provider?: string;
+      mime_type?: string;
+      external_provider?: string | null;
       external_url?: string;
+      external_file_id?: string;
       share_scope: ResourceItem["share_scope"];
       is_pinned?: boolean;
+      submission_state?: "draft" | "submitted";
       parsed_preview?: Record<string, unknown>;
     }
   ) => apiFetch<ResourceItem>(`/projects/${projectId}/resources`, { method: "POST", body: JSON.stringify(payload) }),
+  listFolders: (projectId: string) => apiFetch<ResourceFolderItem[]>(`/projects/${projectId}/folders`),
+  createFolder: (projectId: string, payload: { name: string; parent_id?: string | null }) =>
+    apiFetch<ResourceFolderItem>(`/projects/${projectId}/folders`, { method: "POST", body: JSON.stringify(payload) }),
+  deleteFolder: (projectId: string, folderId: string) =>
+    apiFetch<void>(`/projects/${projectId}/folders/${folderId}`, { method: "DELETE" }),
+  listLinks: (projectId: string, opts?: { sourceType?: string; sourceId?: string }) => {
+    const qs = new URLSearchParams();
+    if (opts?.sourceType) qs.set("source_type", opts.sourceType);
+    if (opts?.sourceId) qs.set("source_id", opts.sourceId);
+    const suffix = qs.toString() ? `?${qs.toString()}` : "";
+    return apiFetch<ResourceLinkItem[]>(`/projects/${projectId}/links${suffix}`);
+  },
+  createLink: (
+    projectId: string,
+    payload: { source_type: string; source_id: string; target_id: string; relation?: string }
+  ) => apiFetch<ResourceLinkItem>(`/projects/${projectId}/links`, { method: "POST", body: JSON.stringify(payload) }),
+  deleteLink: (projectId: string, linkId: string) =>
+    apiFetch<void>(`/projects/${projectId}/links/${linkId}`, { method: "DELETE" }),
+  promoteResourceToShared: (resourceId: string) =>
+    apiFetch<ResourceItem>(`/resources/${resourceId}/promote-shared`, { method: "POST" }),
+  deleteResource: (resourceId: string, force = false) =>
+    apiFetch<void>(`/resources/${resourceId}?force=${force}`, { method: "DELETE" }),
+  getWorkspaceStorageConfig: (workspaceId: string) =>
+    apiFetch<StorageConfigItem>(`/workspaces/${workspaceId}/storage-config`),
+  updateWorkspaceStorageConfig: (
+    workspaceId: string,
+    payload: {
+      inherit_workspace?: boolean;
+      provider: "researchos" | "gdrive";
+      drive_kind?: "my_drive" | "shared_drive" | null;
+      drive_id?: string | null;
+      drive_name?: string | null;
+      root_folder_id?: string | null;
+      root_folder_name?: string | null;
+    }
+  ) => apiFetch<StorageConfigItem>(`/workspaces/${workspaceId}/storage-config`, { method: "PUT", body: JSON.stringify(payload) }),
+  getProjectStorageConfig: (projectId: string) =>
+    apiFetch<StorageConfigItem>(`/projects/${projectId}/storage-config`),
+  updateProjectStorageConfig: (
+    projectId: string,
+    payload: {
+      inherit_workspace: boolean;
+      provider: "researchos" | "gdrive";
+      drive_kind?: "my_drive" | "shared_drive" | null;
+      drive_id?: string | null;
+      drive_name?: string | null;
+      root_folder_id?: string | null;
+      root_folder_name?: string | null;
+    }
+  ) => apiFetch<StorageConfigItem>(`/projects/${projectId}/storage-config`, { method: "PUT", body: JSON.stringify(payload) }),
+  getGoogleOAuthStatus: () => apiFetch<GoogleOAuthStatus>(`/storage/oauth/google/status`),
   listResourceVersions: (projectId: string, resourceId: string) =>
     apiFetch<ResourceVersionItem[]>(`/projects/${projectId}/resources/${resourceId}/versions`),
   listIssues: (projectId: string) => apiFetch<ResearchIssueItem[]>(`/projects/${projectId}/issues`),
@@ -521,8 +661,16 @@ export const researchApi = {
       size?: TaskItem["size"];
       milestone_id?: string | null;
       due_at?: string;
+      input_resource_ids?: string[];
     }
   ) => apiFetch<TaskItem>(`/projects/${projectId}/tasks`, { method: "POST", body: JSON.stringify(payload) }),
+  attachTaskResource: (
+    projectId: string,
+    taskId: string,
+    payload: { resource_id: string; relation: "input" | "deliverable"; submission_state?: "draft" | "submitted" }
+  ) => apiFetch<TaskItem>(`/projects/${projectId}/tasks/${taskId}/resources`, { method: "POST", body: JSON.stringify(payload) }),
+  detachTaskResource: (projectId: string, taskId: string, linkId: string) =>
+    apiFetch<TaskItem>(`/projects/${projectId}/tasks/${taskId}/resources/${linkId}`, { method: "DELETE" }),
   updateTask: (projectId: string, taskId: string, payload: { status?: TaskItem["status"]; assignee_id?: string | null }) =>
     apiFetch<TaskItem>(`/projects/${projectId}/tasks/${taskId}`, { method: "PATCH", body: JSON.stringify(payload) }),
   listTaskChecklists: (projectId: string, taskId: string) =>

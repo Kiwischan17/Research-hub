@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CalendarEventItem, researchApi } from "../../shared/api/client";
 import { EditorialEmptyState, StatusPill } from "../../shared/ui/EditorialPrimitives";
 import { MaterialIcon } from "../../shared/ui/MaterialIcon";
+import { ResourcePicker } from "../../shared/ui/ResourcePicker";
 import { useToast } from "../../shared/ui/ToastProvider";
 import { buildEntityUrl } from "../../shared/lib/deepLinks";
 
@@ -1294,6 +1295,10 @@ export function CalendarPage() {
                   <textarea rows={3} value={decisionsText} onChange={(e) => setDecisionsText(e.target.value)} placeholder="- Chốt phương án thí nghiệm..." className="ros-input resize-y" />
                 </label>
 
+                {selectedEvent.project_id && (
+                  <MeetingResourcesSection projectId={selectedEvent.project_id} eventId={selectedEvent.id} />
+                )}
+
                 <button type="submit" disabled={saveMinutesMut.isPending} className="ros-btn-primary w-full">
                   {saveMinutesMut.isPending ? "Đang lưu..." : "Lưu biên bản cuộc họp"}
                 </button>
@@ -1678,6 +1683,109 @@ export function CalendarPage() {
                   </>
                 )}
               </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function MeetingResourcesSection({ projectId, eventId }: { projectId: string; eventId: string }) {
+  const toast = useToast();
+  const queryClient = useQueryClient();
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [pickIds, setPickIds] = useState<string[]>([]);
+
+  const links = useQuery({
+    queryKey: ["links", projectId, "calendar_event", eventId],
+    queryFn: () => researchApi.listLinks(projectId, { sourceType: "calendar_event", sourceId: eventId }),
+    retry: false,
+  });
+
+  return (
+    <div className="space-y-2 pt-2 border-t border-[var(--border-subtle)]">
+      <div className="flex items-center justify-between gap-2">
+        <strong className="text-xs font-semibold text-[var(--text-primary)]">Tài liệu cuộc họp</strong>
+        <button
+          type="button"
+          onClick={() => {
+            setPickerOpen((v) => !v);
+            setPickIds([]);
+          }}
+          className="text-[11.5px] font-medium text-[var(--action-primary)] bg-transparent border-0 cursor-pointer p-0 hover:underline"
+        >
+          + Gắn tài nguyên
+        </button>
+      </div>
+
+      {(links.data ?? []).length === 0 ? (
+        <p className="text-[11.5px] text-[var(--text-secondary)] m-0">Chưa có tài liệu đính kèm.</p>
+      ) : (
+        <div className="space-y-1.5">
+          {(links.data ?? []).map((lnk) => (
+            <div key={lnk.id} className="flex items-center justify-between gap-2 p-2 rounded-md border border-[var(--border-subtle)] bg-[var(--surface-panel)]">
+              <span className="truncate text-xs text-[var(--text-primary)]">
+                {lnk.resource?.title ?? "Tài nguyên đính kèm"}
+              </span>
+              <button
+                type="button"
+                className="ros-icon-btn ros-icon-btn--sm"
+                aria-label="Gỡ tài liệu khỏi cuộc họp"
+                title="Gỡ liên kết"
+                onClick={async () => {
+                  try {
+                    await researchApi.deleteLink(projectId, lnk.id);
+                    queryClient.invalidateQueries({ queryKey: ["links", projectId, "calendar_event", eventId] });
+                    toast.info("Đã gỡ liên kết tài liệu khỏi cuộc họp.");
+                  } catch (e) {
+                    toast.error((e as Error).message);
+                  }
+                }}
+              >
+                <MaterialIcon name="close" size={14} />
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {pickerOpen && (
+        <div className="p-2.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-panel)] space-y-2">
+          <ResourcePicker
+            projectId={projectId}
+            selectedIds={pickIds}
+            onChange={setPickIds}
+            relationLabel="Chọn tài nguyên gắn vào cuộc họp"
+          />
+          <div className="flex justify-end gap-2">
+            <button type="button" className="ros-btn-ghost !min-h-[28px] !py-1 !px-2.5 !text-xs" onClick={() => setPickerOpen(false)}>
+              Hủy
+            </button>
+            <button
+              type="button"
+              disabled={pickIds.length === 0}
+              className="ros-btn-primary !min-h-[28px] !py-1 !px-2.5 !text-xs"
+              onClick={async () => {
+                try {
+                  for (const rid of pickIds) {
+                    await researchApi.createLink(projectId, {
+                      source_type: "calendar_event",
+                      source_id: eventId,
+                      target_id: rid,
+                      relation: "attachment",
+                    });
+                  }
+                  setPickerOpen(false);
+                  setPickIds([]);
+                  queryClient.invalidateQueries({ queryKey: ["links", projectId, "calendar_event", eventId] });
+                  toast.success("Đã gắn tài liệu vào cuộc họp.");
+                } catch (e) {
+                  toast.error((e as Error).message);
+                }
+              }}
+            >
+              Xác nhận
+            </button>
           </div>
         </div>
       )}

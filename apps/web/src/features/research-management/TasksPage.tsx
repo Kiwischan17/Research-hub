@@ -5,6 +5,7 @@ import { TaskItem, researchApi } from "../../shared/api/client";
 import { deriveResponsibilityProfile } from "../../shared/lib/responsibilities";
 import { EditorialEmptyState, SlideDrawer, StatusPill } from "../../shared/ui/EditorialPrimitives";
 import { MaterialIcon } from "../../shared/ui/MaterialIcon";
+import { ResourcePicker } from "../../shared/ui/ResourcePicker";
 import { UserAvatar } from "../../shared/ui/UserAvatar";
 import { useToast } from "../../shared/ui/ToastProvider";
 
@@ -83,7 +84,11 @@ export function TasksPage() {
   const [title, setTitle] = useState("");
   const [taskDesc, setTaskDesc] = useState("");
   const [taskAssigneeId, setTaskAssigneeId] = useState<string>("");
-  const [taskResourceId, setTaskResourceId] = useState<string>("");
+  const [inputResourceIds, setInputResourceIds] = useState<string[]>([]);
+  const [advancedOpen, setAdvancedOpen] = useState(false);
+  const [attachMode, setAttachMode] = useState<"input" | "deliverable" | null>(null);
+  const [attachPickIds, setAttachPickIds] = useState<string[]>([]);
+  const [deliverableState, setDeliverableState] = useState<"draft" | "submitted">("draft");
   const [taskSteps, setTaskSteps] = useState<string[]>([]);
   const [taskStepDraft, setTaskStepDraft] = useState("");
   const [priority, setPriority] = useState<TaskItem["priority"]>("medium");
@@ -142,16 +147,15 @@ export function TasksPage() {
 
   const createTaskMut = useMutation({
     mutationFn: async (overrideTitle?: string) => {
-      const selectedRes = (resources.data ?? []).find((r) => r.id === taskResourceId);
-      const descParts = [taskDesc.trim(), selectedRes ? `Tài liệu liên quan: ${selectedRes.title}` : ""].filter(Boolean);
       const created = await researchApi.createTask(projectId, {
         title: (overrideTitle ?? title).trim(),
-        description: descParts.length > 0 ? descParts.join("\n") : undefined,
+        description: taskDesc.trim() || undefined,
         assignee_id: responsibility.canCoordinate ? (taskAssigneeId || null) : (me.data?.id ?? null),
         priority,
         size,
         milestone_id: milestoneId || null,
         due_at: dueAt ? new Date(dueAt).toISOString() : undefined,
+        input_resource_ids: overrideTitle ? [] : inputResourceIds,
       });
       if (!overrideTitle && taskSteps.length > 0) {
         for (const step of taskSteps) {
@@ -164,7 +168,8 @@ export function TasksPage() {
       setTitle("");
       setTaskDesc("");
       setTaskAssigneeId("");
-      setTaskResourceId("");
+      setInputResourceIds([]);
+      setAdvancedOpen(false);
       setTaskSteps([]);
       setTaskStepDraft("");
       setDueAt("");
@@ -172,6 +177,7 @@ export function TasksPage() {
       setDrawer(null);
       toast.success(responsibility.canCoordinate ? "Đã giao nhiệm vụ mới và đồng bộ toàn hệ thống." : "Đã tạo nhiệm vụ mới.");
       queryClient.invalidateQueries({ queryKey: ["tasks"] });
+      queryClient.invalidateQueries({ queryKey: ["resources", projectId] });
     },
     onError: (err: Error) => toast.error(err.message),
   });
@@ -1360,16 +1366,194 @@ export function TasksPage() {
                   </form>
                 </div>
 
-                <div className="space-y-1.5">
-                  <strong className="block">Tài nguyên của đề tài</strong>
-                  <p className="text-[var(--text-secondary)] m-0">
-                    M01: {(library.data ?? []).length} bài báo · M02: {(resources.data ?? []).length} tài nguyên được phép truy cập.
-                  </p>
-                  <div className="flex gap-2 pt-1">
-                    <button type="button" className="ros-btn-ghost !text-xs" onClick={() => navigate(projectId ? `/library?project=${encodeURIComponent(projectId)}` : "/library")}>Mở thư viện</button>
-                    <button type="button" className="ros-btn-ghost !text-xs" onClick={() => navigate(`/workspace?project=${encodeURIComponent(projectId)}&room=files`)}>Mở tài nguyên</button>
+                  <div className="space-y-4">
+                    {/* Tài nguyên đầu vào */}
+                    <div className="space-y-2 border-t border-[var(--border-subtle)] pt-3">
+                      <div className="flex items-center justify-between gap-2">
+                        <strong className="text-xs text-[var(--text-primary)]">Tài nguyên đầu vào</strong>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setAttachMode(attachMode === "input" ? null : "input");
+                            setAttachPickIds([]);
+                          }}
+                          className="text-[11.5px] font-medium text-[var(--action-primary)] bg-transparent border-0 cursor-pointer p-0 hover:underline"
+                        >
+                          + Gắn tài nguyên
+                        </button>
+                      </div>
+                      {(selectedTask.input_resources ?? []).length === 0 ? (
+                        <p className="text-[11.5px] text-[var(--text-secondary)] m-0">Chưa có tài nguyên đầu vào.</p>
+                      ) : (
+                        <div className="space-y-1.5">
+                          {(selectedTask.input_resources ?? []).map((item) => (
+                            <div key={item.link_id} className="flex items-center justify-between gap-2 p-2 rounded-md border border-[var(--border-subtle)] bg-[var(--surface-panel)]">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setSelectedTask(null);
+                                  navigate(`/workspace?project=${encodeURIComponent(projectId)}&room=files&resource=${encodeURIComponent(item.resource_id)}`);
+                                }}
+                                className="min-w-0 text-left bg-transparent border-0 p-0 cursor-pointer flex items-center gap-2 text-xs text-[var(--text-primary)] hover:text-[var(--action-primary)]"
+                              >
+                                <MaterialIcon name="folder" size={14} />
+                                <span className="truncate">{item.title}</span>
+                              </button>
+                              <button
+                                type="button"
+                                className="ros-icon-btn ros-icon-btn--sm"
+                                title="Gỡ liên kết (không xóa tệp gốc)"
+                                aria-label={`Gỡ ${item.title}`}
+                                onClick={async () => {
+                                  try {
+                                    const updated = await researchApi.detachTaskResource(projectId, selectedTask.id, item.link_id);
+                                    setSelectedTask(updated);
+                                    queryClient.invalidateQueries({ queryKey: ["tasks"] });
+                                    toast.info("Đã gỡ liên kết khỏi công việc (tệp gốc vẫn được giữ).");
+                                  } catch (e) {
+                                    toast.error((e as Error).message);
+                                  }
+                                }}
+                              >
+                                <MaterialIcon name="close" size={14} />
+                              </button>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Kết quả thực hiện */}
+                    <div className="space-y-2 border-t border-[var(--border-subtle)] pt-3">
+                      <div className="flex items-center justify-between gap-2">
+                        <strong className="text-xs text-[var(--text-primary)]">Kết quả thực hiện</strong>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setAttachMode(attachMode === "deliverable" ? null : "deliverable");
+                            setAttachPickIds([]);
+                          }}
+                          className="text-[11.5px] font-medium text-[var(--action-primary)] bg-transparent border-0 cursor-pointer p-0 hover:underline"
+                        >
+                          + Lưu nháp / Nộp kết quả
+                        </button>
+                      </div>
+                      {(selectedTask.deliverable_resources ?? []).length === 0 ? (
+                        <p className="text-[11.5px] text-[var(--text-secondary)] m-0">
+                          Chưa có kết quả nào. Tải tệp hoặc gắn kết quả để lưu nháp hoặc nộp duyệt.
+                        </p>
+                      ) : (
+                        <div className="space-y-1.5">
+                          {(selectedTask.deliverable_resources ?? []).map((item) => (
+                            <div key={item.link_id} className="flex items-center justify-between gap-2 p-2 rounded-md border border-[var(--border-subtle)] bg-[var(--surface-panel)]">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setSelectedTask(null);
+                                  navigate(`/workspace?project=${encodeURIComponent(projectId)}&room=files&resource=${encodeURIComponent(item.resource_id)}`);
+                                }}
+                                className="min-w-0 text-left bg-transparent border-0 p-0 cursor-pointer flex items-center gap-2 text-xs text-[var(--text-primary)] hover:text-[var(--action-primary)]"
+                              >
+                                <MaterialIcon name="workspace" size={14} />
+                                <span className="truncate">{item.title}</span>
+                              </button>
+                              <div className="flex items-center gap-1.5 shrink-0">
+                                <StatusPill
+                                  value={item.submission_state === "submitted" ? "in_review" : "neutral"}
+                                  label={item.submission_state === "submitted" ? "Đã nộp" : "Bản nháp"}
+                                />
+                                <button
+                                  type="button"
+                                  className="ros-icon-btn ros-icon-btn--sm"
+                                  title="Gỡ liên kết"
+                                  aria-label={`Gỡ ${item.title}`}
+                                  onClick={async () => {
+                                    try {
+                                      const updated = await researchApi.detachTaskResource(projectId, selectedTask.id, item.link_id);
+                                      setSelectedTask(updated);
+                                      queryClient.invalidateQueries({ queryKey: ["tasks"] });
+                                    } catch (e) {
+                                      toast.error((e as Error).message);
+                                    }
+                                  }}
+                                >
+                                  <MaterialIcon name="close" size={14} />
+                                </button>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+
+                    {attachMode && (
+                      <div className="p-3 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-panel)] space-y-2.5">
+                        <ResourcePicker
+                          projectId={projectId}
+                          selectedIds={attachPickIds}
+                          onChange={setAttachPickIds}
+                          relationLabel={attachMode === "deliverable" ? "Chọn hoặc đăng ký kết quả" : "Chọn hoặc đăng ký tài nguyên đầu vào"}
+                          defaultKind={attachMode === "deliverable" ? "result" : "resource"}
+                          defaultShareScope="restricted"
+                        />
+                        {attachMode === "deliverable" && (
+                          <div className="flex items-center gap-3 text-xs pt-1">
+                            <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                              <input
+                                type="radio"
+                                checked={deliverableState === "draft"}
+                                onChange={() => setDeliverableState("draft")}
+                              />
+                              <span>Lưu nháp</span>
+                            </label>
+                            <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                              <input
+                                type="radio"
+                                checked={deliverableState === "submitted"}
+                                onChange={() => setDeliverableState("submitted")}
+                              />
+                              <span>Nộp kết quả (chia sẻ cho người duyệt)</span>
+                            </label>
+                          </div>
+                        )}
+                        <div className="flex justify-end gap-2">
+                          <button type="button" className="ros-btn-ghost !min-h-[30px] !py-1 !px-3 !text-xs" onClick={() => setAttachMode(null)}>
+                            Hủy
+                          </button>
+                          <button
+                            type="button"
+                            disabled={attachPickIds.length === 0}
+                            className="ros-btn-primary !min-h-[30px] !py-1 !px-3 !text-xs"
+                            onClick={async () => {
+                              try {
+                                let latest = selectedTask;
+                                for (const rid of attachPickIds) {
+                                  latest = await researchApi.attachTaskResource(projectId, selectedTask.id, {
+                                    resource_id: rid,
+                                    relation: attachMode,
+                                    submission_state: attachMode === "deliverable" ? deliverableState : "draft",
+                                  });
+                                }
+                                setSelectedTask(latest);
+                                setAttachMode(null);
+                                setAttachPickIds([]);
+                                queryClient.invalidateQueries({ queryKey: ["tasks"] });
+                                toast.success(
+                                  attachMode === "deliverable" && deliverableState === "submitted"
+                                    ? "Đã nộp kết quả cho công việc."
+                                    : "Đã gắn tài nguyên vào công việc."
+                                );
+                              } catch (e) {
+                                toast.error((e as Error).message);
+                              }
+                            }}
+                          >
+                            Xác nhận
+                          </button>
+                        </div>
+                      </div>
+                    )}
                   </div>
-                </div>
               </>
             ) : (
               <div className="space-y-3 border-t border-[var(--border-subtle)] pt-3">
@@ -1388,7 +1572,7 @@ export function TasksPage() {
                     {(resources.data ?? []).filter((r) => r.share_scope === "shared_with_supervisor").length} tài nguyên được chia sẻ · {(library.data ?? []).length} tài liệu đề tài.
                   </p>
                 </div>
-                <div className="flex flex-wrap gap-2 pt-1">
+                <div className="flex flex-wrap gap-2 pt-3">
                   <button
                     type="button"
                     className="ros-btn-primary !text-xs"
@@ -1413,151 +1597,188 @@ export function TasksPage() {
         )}
       </SlideDrawer>
 
-      {/* Create / Assign Task Drawer */}
-      <SlideDrawer
-        open={drawer === "task"}
-        onClose={() => setDrawer(null)}
-        eyebrow="Công việc"
-        title={responsibility.canCoordinate ? "Giao công việc" : "Tạo công việc mới"}
-        description={activeProject ? `Đề tài: ${activeProject.title}` : "Chọn người thực hiện, hạn nộp và cột mốc."}
-      >
-        <form onSubmit={onCreateTask} className="space-y-4">
-          <label className="block space-y-1.5 text-xs font-semibold">
-            <span>Tên công việc</span>
-            <input required placeholder="Nhập tên nhiệm vụ..." value={title} onChange={(e) => setTitle(e.target.value)} className="ros-input" />
-          </label>
-          <label className="block space-y-1.5 text-xs font-semibold">
-            <span>Nội dung và yêu cầu</span>
-            <textarea
-              rows={3}
-              placeholder="Mô tả yêu cầu, kết quả cần đạt..."
-              value={taskDesc}
-              onChange={(e) => setTaskDesc(e.target.value)}
-              className="ros-input resize-y"
-            />
-          </label>
-          <div className="grid grid-cols-2 gap-3">
-            {responsibility.canCoordinate ? (
-              <label className="block space-y-1.5 text-xs font-semibold">
-                <span>Người phụ trách</span>
-                <select value={taskAssigneeId} onChange={(e) => setTaskAssigneeId(e.target.value)} className="ros-input">
-                  <option value="">Chưa giao</option>
-                  {(members.data ?? [])
-                    .filter((m) => m.role === "lead" || m.role === "member")
-                    .map((m) => (
-                      <option key={m.user_id} value={m.user_id}>
-                        {m.full_name}
-                        {m.user_id === me.data?.id ? " (Tôi)" : ""}
-                      </option>
-                    ))}
-                </select>
-              </label>
-            ) : (
-              <div className="block space-y-1.5 text-xs font-semibold">
-                <span>Người phụ trách</span>
-                <div className="ros-input flex items-center text-[var(--text-secondary)]">
-                  {me.data?.full_name ?? "Bản thân"}
-                </div>
+      {/* Create / Assign Task Centered Modal (640-720px) */}
+      {drawer === "task" && (
+        <div className="pm-modal-backdrop" onClick={() => setDrawer(null)}>
+          <div
+            className="pm-modal !max-w-[700px] max-h-[90dvh] overflow-y-auto"
+            role="dialog"
+            aria-label={responsibility.canCoordinate ? "Giao công việc" : "Tạo công việc mới"}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="pm-modal-head">
+              <div>
+                <h2>{responsibility.canCoordinate ? "Giao công việc" : "Tạo công việc mới"}</h2>
+                {activeProject && (
+                  <p className="text-xs text-[var(--text-secondary)] m-0 mt-0.5">Đề tài: {activeProject.title}</p>
+                )}
               </div>
-            )}
-            <label className="block space-y-1.5 text-xs font-semibold">
-              <span>Hạn nộp</span>
-              <input type="date" value={dueAt} onChange={(e) => setDueAt(e.target.value)} className="ros-input font-technical" />
-            </label>
-          </div>
-          <div className="grid grid-cols-2 gap-3">
-            <label className="block space-y-1.5 text-xs font-semibold">
-              <span>Mức độ ưu tiên</span>
-              <select value={priority} onChange={(e) => setPriority(e.target.value as TaskItem["priority"])} className="ros-input">
-                <option value="low">Thấp</option>
-                <option value="medium">Trung bình</option>
-                <option value="high">Cao</option>
-                <option value="urgent">Khẩn cấp</option>
-              </select>
-            </label>
-            <label className="block space-y-1.5 text-xs font-semibold">
-              <span>Cột mốc</span>
-              <select value={milestoneId} onChange={(e) => setMilestoneId(e.target.value)} className="ros-input">
-                <option value="">— Không gắn cột mốc —</option>
-                {milestones.data?.map((m) => <option key={m.id} value={m.id}>{m.title}</option>)}
-              </select>
-            </label>
-          </div>
-          <div className="grid grid-cols-2 gap-3">
-            <label className="block space-y-1.5 text-xs font-semibold">
-              <span>Tài liệu liên quan</span>
-              <select value={taskResourceId} onChange={(e) => setTaskResourceId(e.target.value)} className="ros-input">
-                <option value="">— Chọn tài nguyên —</option>
-                {(resources.data ?? []).map((r) => (
-                  <option key={r.id} value={r.id}>
-                    {r.title}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="block space-y-1.5 text-xs font-semibold">
-              <span>Quy mô (Size)</span>
-              <select value={size} onChange={(e) => setSize(e.target.value as NonNullable<TaskItem["size"]>)} className="ros-input font-technical">
-                <option value="XS">XS</option>
-                <option value="S">S</option>
-                <option value="M">M</option>
-                <option value="L">L</option>
-                <option value="XL">XL</option>
-              </select>
-            </label>
-          </div>
-          <div className="space-y-2 border-t border-[var(--border-subtle)] pt-3">
-            <span className="block text-xs font-semibold">Các bước thực hiện</span>
-            {taskSteps.length > 0 && (
-              <ul className="space-y-1 m-0 pl-4 text-xs text-[var(--text-primary)]">
-                {taskSteps.map((s, idx) => (
-                  <li key={idx} className="flex items-center justify-between gap-2">
-                    <span>{s}</span>
-                    <button
-                      type="button"
-                      className="text-[11px] text-[var(--text-secondary)] bg-transparent border-0 cursor-pointer"
-                      onClick={() => setTaskSteps((prev) => prev.filter((_, i) => i !== idx))}
-                    >
-                      Xóa
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
-            <div className="flex gap-2">
-              <input
-                value={taskStepDraft}
-                onChange={(e) => setTaskStepDraft(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" && taskStepDraft.trim()) {
-                    e.preventDefault();
-                    setTaskSteps((prev) => [...prev, taskStepDraft.trim()]);
-                    setTaskStepDraft("");
-                  }
-                }}
-                placeholder="Thêm bước thực hiện..."
-                className="ros-input flex-1 !py-1.5 !text-xs"
-              />
-              <button
-                type="button"
-                className="ros-btn-ghost !py-1 !px-2.5 !text-xs"
-                onClick={() => {
-                  if (!taskStepDraft.trim()) return;
-                  setTaskSteps((prev) => [...prev, taskStepDraft.trim()]);
-                  setTaskStepDraft("");
-                }}
-              >
-                + Thêm
+              <button type="button" onClick={() => setDrawer(null)} aria-label="Đóng">
+                <MaterialIcon name="close" size={18} />
               </button>
             </div>
+
+            <form onSubmit={onCreateTask} className="space-y-4">
+              <label className="block space-y-1.5 text-xs font-semibold">
+                <span>Tên công việc</span>
+                <input required placeholder="Nhập tên nhiệm vụ..." value={title} onChange={(e) => setTitle(e.target.value)} className="ros-input" />
+              </label>
+
+              <label className="block space-y-1.5 text-xs font-semibold">
+                <span>Nội dung và yêu cầu</span>
+                <textarea
+                  rows={3}
+                  placeholder="Mô tả yêu cầu, kết quả cần đạt..."
+                  value={taskDesc}
+                  onChange={(e) => setTaskDesc(e.target.value)}
+                  className="ros-input resize-y"
+                />
+              </label>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {responsibility.canCoordinate ? (
+                  <label className="block space-y-1.5 text-xs font-semibold">
+                    <span>Người phụ trách</span>
+                    <select value={taskAssigneeId} onChange={(e) => setTaskAssigneeId(e.target.value)} className="ros-input">
+                      <option value="">Chưa giao</option>
+                      {(members.data ?? [])
+                        .filter((m) => m.role === "lead" || m.role === "member")
+                        .map((m) => (
+                          <option key={m.user_id} value={m.user_id}>
+                            {m.full_name}
+                            {m.user_id === me.data?.id ? " (Tôi)" : ""}
+                          </option>
+                        ))}
+                    </select>
+                  </label>
+                ) : (
+                  <div className="block space-y-1.5 text-xs font-semibold">
+                    <span>Người phụ trách</span>
+                    <div className="ros-input flex items-center text-[var(--text-secondary)]">
+                      {me.data?.full_name ?? "Bản thân"}
+                    </div>
+                  </div>
+                )}
+                <label className="block space-y-1.5 text-xs font-semibold">
+                  <span>Hạn nộp (dd/mm/yyyy)</span>
+                  <input type="date" value={dueAt} onChange={(e) => setDueAt(e.target.value)} className="ros-input font-technical" />
+                </label>
+              </div>
+
+              {projectId && (
+                <ResourcePicker
+                  projectId={projectId}
+                  selectedIds={inputResourceIds}
+                  onChange={setInputResourceIds}
+                  relationLabel="Tài nguyên đầu vào"
+                  defaultKind="resource"
+                  defaultShareScope="restricted"
+                />
+              )}
+
+              <div className="border-t border-[var(--border-subtle)] pt-3">
+                <button
+                  type="button"
+                  onClick={() => setAdvancedOpen((v) => !v)}
+                  aria-expanded={advancedOpen}
+                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--text-secondary)] hover:text-[var(--text-primary)] bg-transparent border-0 p-0 cursor-pointer"
+                >
+                  <span aria-hidden="true">{advancedOpen ? "▾" : "▸"}</span>
+                  <span>Thiết lập bổ sung (ưu tiên, cột mốc, quy mô, các bước thực hiện)</span>
+                </button>
+
+                {advancedOpen && (
+                  <div className="mt-3 space-y-3">
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                      <label className="block space-y-1.5 text-xs font-semibold">
+                        <span>Mức độ ưu tiên</span>
+                        <select value={priority} onChange={(e) => setPriority(e.target.value as TaskItem["priority"])} className="ros-input">
+                          <option value="low">Thấp</option>
+                          <option value="medium">Trung bình</option>
+                          <option value="high">Cao</option>
+                          <option value="urgent">Khẩn cấp</option>
+                        </select>
+                      </label>
+                      <label className="block space-y-1.5 text-xs font-semibold">
+                        <span>Cột mốc</span>
+                        <select value={milestoneId} onChange={(e) => setMilestoneId(e.target.value)} className="ros-input">
+                          <option value="">— Không gắn cột mốc —</option>
+                          {milestones.data?.map((m) => <option key={m.id} value={m.id}>{m.title}</option>)}
+                        </select>
+                      </label>
+                      <label className="block space-y-1.5 text-xs font-semibold">
+                        <span>Quy mô</span>
+                        <select value={size} onChange={(e) => setSize(e.target.value as NonNullable<TaskItem["size"]>)} className="ros-input font-technical">
+                          <option value="XS">XS</option>
+                          <option value="S">S</option>
+                          <option value="M">M</option>
+                          <option value="L">L</option>
+                          <option value="XL">XL</option>
+                        </select>
+                      </label>
+                    </div>
+
+                    <div className="space-y-2">
+                      <span className="block text-xs font-semibold">Các bước thực hiện</span>
+                      {taskSteps.length > 0 && (
+                        <ul className="space-y-1 m-0 pl-4 text-xs text-[var(--text-primary)]">
+                          {taskSteps.map((s, idx) => (
+                            <li key={idx} className="flex items-center justify-between gap-2">
+                              <span>{s}</span>
+                              <button
+                                type="button"
+                                className="text-[11px] text-[var(--text-secondary)] bg-transparent border-0 cursor-pointer"
+                                onClick={() => setTaskSteps((prev) => prev.filter((_, i) => i !== idx))}
+                              >
+                                Xóa
+                              </button>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                      <div className="flex gap-2">
+                        <input
+                          value={taskStepDraft}
+                          onChange={(e) => setTaskStepDraft(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter" && taskStepDraft.trim()) {
+                              e.preventDefault();
+                              setTaskSteps((prev) => [...prev, taskStepDraft.trim()]);
+                              setTaskStepDraft("");
+                            }
+                          }}
+                          placeholder="Thêm bước thực hiện..."
+                          className="ros-input flex-1 !py-1.5 !text-xs"
+                        />
+                        <button
+                          type="button"
+                          className="ros-btn-ghost !py-1 !px-2.5 !text-xs"
+                          onClick={() => {
+                            if (!taskStepDraft.trim()) return;
+                            setTaskSteps((prev) => [...prev, taskStepDraft.trim()]);
+                            setTaskStepDraft("");
+                          }}
+                        >
+                          + Thêm
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              <div className="pm-modal-foot pt-2 border-t border-[var(--border-subtle)]">
+                <button type="button" className="pm-btn-cancel" onClick={() => setDrawer(null)}>
+                  Hủy
+                </button>
+                <button type="submit" disabled={createTaskMut.isPending} className="ros-btn-primary">
+                  {createTaskMut.isPending ? "Đang lưu..." : responsibility.canCoordinate ? "Giao việc" : "Tạo công việc"}
+                </button>
+              </div>
+            </form>
           </div>
-          <div className="flex justify-end pt-2">
-            <button type="submit" disabled={createTaskMut.isPending} className="ros-btn-primary">
-              {createTaskMut.isPending ? "Đang lưu..." : responsibility.canCoordinate ? "Giao việc" : "Tạo công việc"}
-            </button>
-          </div>
-        </form>
-      </SlideDrawer>
+        </div>
+      )}
 
       {/* Create Milestone Drawer */}
       <SlideDrawer

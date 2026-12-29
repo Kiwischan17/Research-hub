@@ -14,9 +14,12 @@ import { UserAvatar } from "../../shared/ui/UserAvatar";
 import { useToast } from "../../shared/ui/ToastProvider";
 
 const SCOPE_LABELS: Record<ResourceItem["share_scope"], string> = {
-  project: "Nội bộ đề tài",
+  private: "Riêng tư",
+  restricted: "Chia sẻ giới hạn",
+  project: "Dùng chung đề tài",
+  workspace: "Dùng chung nhóm",
   shared_with_supervisor: "Đã chia sẻ GVHD",
-  lead_only: "Chỉ Chủ nhiệm",
+  lead_only: "Chỉ Trưởng đề tài",
 };
 
 const DESK_SPOTS: Array<{ x: string; y: string }> = [
@@ -69,6 +72,8 @@ export function WorkspacePage() {
 
   const [projectId, setProjectId] = useState<string>("");
   const [room, setRoom] = useState<RoomView>("studio");
+  const [resFilter, setResFilter] = useState<"all" | "shared" | "shared_with_me" | "mine">("all");
+  const [resQuery, setResQuery] = useState("");
   const [inspTab, setInspTab] = useState<InspTab>("inspector");
   const [selectedMemberId, setSelectedMemberId] = useState<string | null>(null);
   const [panelOpen, setPanelOpen] = useState(false);
@@ -608,7 +613,7 @@ export function WorkspacePage() {
                     data-active={studioFocus.kind === "hotspot" && studioFocus.spot === "files"}
                     style={{ left: "68.5%", top: "66.5%" }}
                     onClick={() => setStudioFocus({ kind: "hotspot", spot: "files" })}
-                    title="Xem tài nguyên được phép truy cập"
+                    title="Xem tài nguyên đề tài"
                   >
                     <span className="m02-hotspot-dot" style={{ background: "#45214D" }} />
                     <span>Tủ tài liệu</span>
@@ -1041,7 +1046,7 @@ export function WorkspacePage() {
 
                       <section className="m02-sup-section">
                         <div className="m02-sup-section-head">
-                          <h2>Tài nguyên được phép truy cập</h2>
+                          <h2>Tài nguyên đề tài</h2>
                         </div>
                         <div className="m02-sup-list">
                           {authorizedResources.slice(0, 5).map((r) => (
@@ -1240,49 +1245,110 @@ export function WorkspacePage() {
         )}
 
         {room === "files" && (
-          <div className="m02-stage-scroll">
-            <table className="pm-table">
-              <thead>
-                <tr>
-                  <th>Tài nguyên</th>
-                  <th>Loại</th>
-                  <th>Phạm vi</th>
-                  <th className="text-right">Thao tác</th>
-                </tr>
-              </thead>
-              <tbody>
-                {authorizedResources.length === 0 ? (
-                  <tr>
-                    <td colSpan={4} className="pm-empty-cell">
-                      Chưa có tài nguyên nào trong phạm vi quyền của bạn.
-                    </td>
-                  </tr>
-                ) : (
-                  authorizedResources.map((r) => (
-                    <tr
-                      key={r.id}
-                      data-selected={currentResource?.id === r.id}
-                      onClick={() => {
-                        setSelectedResource(r);
-                        setPanelOpen(true);
-                        setInspTab("inspector");
-                      }}
-                    >
-                      <td>
-                        <strong>{r.title}</strong>
-                      </td>
-                      <td className="text-xs text-[var(--text-secondary)]">{r.resource_type}</td>
-                      <td>
-                        <span className="m02-scope-pill" data-scope={r.share_scope}>
-                          {SCOPE_LABELS[r.share_scope]}
-                        </span>
-                      </td>
-                      <td className="text-right text-[var(--text-secondary)]" aria-hidden="true">›</td>
+          <div className="m02-stage-scroll space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="m02-view-switch" role="group" aria-label="Bộ lọc tài nguyên">
+                {(
+                  [
+                    { id: "all", label: "Tất cả tài nguyên" },
+                    { id: "shared", label: "Dùng chung" },
+                    { id: "shared_with_me", label: "Chia sẻ với tôi" },
+                    { id: "mine", label: "Tài nguyên của tôi" },
+                  ] as const
+                ).map((f) => (
+                  <button
+                    key={f.id}
+                    type="button"
+                    aria-pressed={resFilter === f.id}
+                    data-active={resFilter === f.id}
+                    onClick={() => setResFilter(f.id)}
+                  >
+                    {f.label}
+                  </button>
+                ))}
+              </div>
+              <input
+                type="search"
+                value={resQuery}
+                onChange={(e) => setResQuery(e.target.value)}
+                placeholder="Tìm tài nguyên..."
+                className="ros-input !w-56 !min-h-[32px] !py-1 !text-xs"
+              />
+            </div>
+
+            {(() => {
+              const qLower = resQuery.trim().toLowerCase();
+              const visibleRes = authorizedResources.filter((r) => {
+                if (qLower && !r.title.toLowerCase().includes(qLower)) return false;
+                if (resFilter === "shared") return ["project", "workspace", "shared_with_supervisor"].includes(r.share_scope);
+                if (resFilter === "shared_with_me") return Boolean(r.is_shared_with_me);
+                if (resFilter === "mine") return (r.created_by ?? "") === (me.data?.id ?? "");
+                return true;
+              });
+              return (
+                <table className="pm-table">
+                  <thead>
+                    <tr>
+                      <th>Tài nguyên</th>
+                      <th>Loại</th>
+                      <th>Phạm vi</th>
+                      <th className="text-right">Thao tác</th>
                     </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
+                  </thead>
+                  <tbody>
+                    {visibleRes.length === 0 ? (
+                      <tr>
+                        <td colSpan={4} className="pm-empty-cell">
+                          Chưa có tài nguyên nào phù hợp với bộ lọc hiện tại.
+                        </td>
+                      </tr>
+                    ) : (
+                      visibleRes.map((r) => (
+                        <tr
+                          key={r.id}
+                          data-selected={currentResource?.id === r.id}
+                          onClick={() => {
+                            setSelectedResource(r);
+                            setPanelOpen(true);
+                            setInspTab("inspector");
+                          }}
+                        >
+                          <td>
+                            <strong>{r.title}</strong>
+                          </td>
+                          <td className="text-xs text-[var(--text-secondary)]">{r.resource_type}</td>
+                          <td>
+                            <span className="m02-scope-pill" data-scope={r.share_scope}>
+                              {SCOPE_LABELS[r.share_scope] ?? r.share_scope}
+                            </span>
+                          </td>
+                          <td className="text-right" onClick={(e) => e.stopPropagation()}>
+                            {r.share_scope !== "project" && activeProject?.my_role === "lead" && (
+                              <button
+                                type="button"
+                                className="text-[11.5px] font-medium text-[var(--action-primary)] bg-transparent border-0 cursor-pointer mr-2 hover:underline"
+                                onClick={async () => {
+                                  try {
+                                    await researchApi.promoteResourceToShared(r.id);
+                                    queryClient.invalidateQueries({ queryKey: ["resources", projectId] });
+                                    toast.success("Đã lưu bản chính thức vào Tài nguyên chung.");
+                                  } catch (err) {
+                                    toast.error((err as Error).message);
+                                  }
+                                }}
+                              >
+                                Lưu vào tài nguyên chung
+                              </button>
+                            )}
+                            <span className="text-[var(--text-secondary)]" aria-hidden="true">›</span>
+                          </td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              );
+            })()}
           </div>
         )}
 
@@ -1726,7 +1792,7 @@ export function WorkspacePage() {
                   );
                 })()}
 
-                <div className="text-xs font-semibold pt-1">Tài nguyên được phép truy cập</div>
+                <div className="text-xs font-semibold pt-1">Tài nguyên đề tài</div>
               {authorizedResources.length === 0 ? (
                 <p className="text-xs text-[var(--text-secondary)] m-0">Chưa có tài nguyên nào.</p>
               ) : (
