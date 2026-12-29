@@ -1,4 +1,4 @@
-import { createContext, ReactNode, useCallback, useContext, useMemo, useRef, useState } from "react";
+import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { MaterialIcon, MaterialIconName } from "./MaterialIcon";
 
 export type ToastTone = "success" | "error" | "warning" | "info";
@@ -31,6 +31,22 @@ const TONE_ICON: Record<ToastTone, MaterialIconName> = {
 export function ToastProvider({ children }: { children: ReactNode }) {
   const [toasts, setToasts] = useState<ToastEntry[]>([]);
   const timers = useRef<Map<string, number>>(new Map());
+  const regionRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const el = regionRef.current as (HTMLDivElement & { showPopover?: () => void; hidePopover?: () => void }) | null;
+    if (!el) return;
+    try {
+      if (toasts.length > 0) {
+        if (el.matches?.(":popover-open")) el.hidePopover?.();
+        el.showPopover?.();
+      } else if (el.matches?.(":popover-open")) {
+        el.hidePopover?.();
+      }
+    } catch {
+      // fallback to z-index when popover API is unavailable
+    }
+  }, [toasts.length]);
 
   const dismiss = useCallback((id: string) => {
     const existing = timers.current.get(id);
@@ -72,7 +88,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   return (
     <ToastContext.Provider value={value}>
       {children}
-      <div className="ros-toast-region" aria-label="Thông báo thao tác">
+      <div ref={regionRef} popover="manual" className="ros-toast-region" aria-label="Thông báo thao tác">
         {toasts.map((t) => (
           <div
             key={t.id}
