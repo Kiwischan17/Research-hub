@@ -6,7 +6,7 @@ from fastapi.testclient import TestClient
 from core.config import get_settings
 from core.errors import ProblemDetailException
 from core.middleware import rate_limiter
-from core.security import AuthenticatedUser, can_view_resource, get_current_user, get_db_session
+from core.security import AuthenticatedUser, can_view_resource, get_current_user, get_db_session, verify_supabase_jwt
 from core.validation import (
     sanitize_csv_cell,
     sanitize_upload_filename,
@@ -169,3 +169,36 @@ def test_m02_oauth_callback_rejects_unsigned_state() -> None:
         assert resp.status_code == 400
     finally:
         app.dependency_overrides.clear()
+
+
+def test_beta_allowlist_blocks_uninvited_and_revoked_users(monkeypatch: pytest.MonkeyPatch) -> None:
+    import core.security as sec_mod
+
+    invited_uid = uuid4()
+    outsider_uid = uuid4()
+    monkeypatch.setenv("BETA_ALLOWLIST_ENABLED", "true")
+    monkeypatch.setenv("BETA_ALLOWED_EMAILS", "Lead@Lab.edu.vn, member1@gmail.com")
+    get_settings.cache_clear()
+
+    def _fake_verify(token: str) -> AuthenticatedUser:
+        if token == "invited-token":
+            return AuthenticatedUser(user_id=invited_uid, email="lead@lab.edu.vn")
+        return AuthenticatedUser(user_id=outsider_uid, email="stranger@gmail.com")
+
+    monkeypatch.setattr(sec_mod, "verify_supabase_jwt", _fake_verify)
+    try:
+        allowed_user = get_current_user("Bearer invited-token")
+        assert allowed_user.user_id == invited_uid
+
+        with pytest.raises(ProblemDetailException) as err:
+            get_current_user("Bearer outsider-token")
+        assert err.value.status == 403
+
+        # Revoking email from allowlist immediately blocks on next request
+        monkeypatch.setenv("BETA_ALLOWED_EMAILS", "member1@gmail.com")
+        get_settings.cache_clear()
+        with pytest.raises(ProblemDetailException) as revoked_err:
+            get_current_user("Bearer invited-token")
+        assert revoked_err.value.status == 403
+    finally:
+        get_settings.cache_clear()

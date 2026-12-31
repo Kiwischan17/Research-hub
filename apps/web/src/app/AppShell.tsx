@@ -230,7 +230,28 @@ export function AppShell() {
 
     <div className="ros-workspace-frame" data-project-dock={inProjectWorkspace}>
       {signOutError&&<p className="folio-global-error" role="alert">Chưa đăng xuất được. Hãy thử lại.</p>}
-      <main id="researchos-content" tabIndex={-1} className="mp-app-main" data-home={fullBleed} data-toolkit={location.pathname.startsWith("/toolkit/")}><Outlet context={{ openSettings, openFocusTimer }} /></main>
+      <main id="researchos-content" tabIndex={-1} className="mp-app-main" data-home={fullBleed} data-toolkit={location.pathname.startsWith("/toolkit/")}>
+        {email && me.isError ? (
+          <div className="max-w-md mx-auto my-16 p-6 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-panel)] space-y-3 text-center">
+            <h2 className="text-base font-semibold text-[var(--text-primary)] m-0">Chưa có quyền truy cập Beta</h2>
+            <p className="text-xs text-[var(--text-secondary)] m-0 leading-relaxed">
+              {me.error instanceof Error
+                ? me.error.message
+                : "Tài khoản Google của bạn chưa nằm trong danh sách mời Beta nội bộ POEL."}
+            </p>
+            <p className="text-[11px] text-[var(--text-secondary)] m-0">
+              Email hiện tại: <strong>{email}</strong>
+            </p>
+            <div className="pt-2">
+              <button type="button" className="ros-btn-primary !text-xs" onClick={signOut}>
+                Đăng xuất
+              </button>
+            </div>
+          </div>
+        ) : (
+          <Outlet context={{ openSettings, openFocusTimer }} />
+        )}
+      </main>
       {inProjectWorkspace && (
         <nav className="ros-context-dock" aria-label="Điều hướng trong đề tài">
           {activeProjectForDock && (

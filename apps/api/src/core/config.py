@@ -40,9 +40,17 @@ class Settings(BaseSettings):
     max_request_body_bytes: int = 2 * 1024 * 1024  # 2 MiB JSON API payload cap
     max_upload_file_bytes: int = 25 * 1024 * 1024  # 25 MiB research file upload cap
 
+    # Internal Beta Allowlist (backend-enforced access control)
+    beta_allowlist_enabled: bool = False
+    beta_allowed_emails: str = ""
+
     @property
     def is_production(self) -> bool:
         return self.app_env.strip().lower() == "production"
+
+    @property
+    def beta_allowed_email_set(self) -> frozenset[str]:
+        return frozenset(e.strip().lower() for e in self.beta_allowed_emails.split(",") if e.strip())
 
     @property
     def cors_origin_list(self) -> list[str]:

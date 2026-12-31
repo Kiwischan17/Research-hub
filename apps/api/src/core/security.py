@@ -82,7 +82,17 @@ def get_current_user(authorization: str | None = Header(default=None)) -> Authen
     token = authorization.removeprefix("Bearer ").strip()
     if not token:
         raise ProblemDetailException(401, "Unauthorized", "Empty Bearer token.")
-    return verify_supabase_jwt(token)
+    user = verify_supabase_jwt(token)
+    settings = get_settings()
+    if settings.beta_allowlist_enabled:
+        email_norm = (user.email or "").strip().lower()
+        if not email_norm or email_norm not in settings.beta_allowed_email_set:
+            raise ProblemDetailException(
+                403,
+                "Beta Access Restricted",
+                "Tài khoản của bạn chưa nằm trong danh sách mời Beta nội bộ POEL.",
+            )
+    return user
 
 
 def get_project_role(db: Session, project_id: UUID, user_id: UUID) -> str | None:
