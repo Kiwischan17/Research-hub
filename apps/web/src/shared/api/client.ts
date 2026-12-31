@@ -614,6 +614,10 @@ export const researchApi = {
     }
   ) => apiFetch<StorageConfigItem>(`/projects/${projectId}/storage-config`, { method: "PUT", body: JSON.stringify(payload) }),
   getGoogleOAuthStatus: () => apiFetch<GoogleOAuthStatus>(`/storage/oauth/google/status`),
+  authorizeGoogleDrive: (purpose: "personal" | "central" = "personal") =>
+    apiFetch<{ auth_url: string; scope: string }>(`/storage/oauth/google/authorize?purpose=${purpose}`),
+  disconnectGoogleDrive: (connectionId: string) =>
+    apiFetch<void>(`/storage/oauth/google/connections/${connectionId}`, { method: "DELETE" }),
   listResourceVersions: (projectId: string, resourceId: string) =>
     apiFetch<ResourceVersionItem[]>(`/projects/${projectId}/resources/${resourceId}/versions`),
   listIssues: (projectId: string) => apiFetch<ResearchIssueItem[]>(`/projects/${projectId}/issues`),

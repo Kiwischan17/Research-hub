@@ -903,12 +903,22 @@ export function ProjectsPage() {
                           " · Để kết nối Google Drive / Shared Drive của nhóm, quản trị viên cần cấu hình Google OAuth (drive.file) trên máy chủ."}
                       </span>
                       {isWsAdmin && oauthStatus.data?.oauth_configured && (
-                        <a
-                          href="/api/v1/storage/oauth/google/authorize?purpose=central"
+                        <button
+                          type="button"
                           className="ros-btn-ghost !min-h-[28px] !py-1 !px-3 !text-xs"
+                          onClick={async () => {
+                            try {
+                              const res = await researchApi.authorizeGoogleDrive("central");
+                              if (res.auth_url.startsWith("https://accounts.google.com/")) {
+                                window.location.assign(res.auth_url);
+                              }
+                            } catch (err) {
+                              toast.error(err instanceof Error ? err.message : "Không thể khởi tạo kết nối Google Drive.");
+                            }
+                          }}
                         >
                           Kết nối Google Drive
-                        </a>
+                        </button>
                       )}
                     </div>
                   </section>
