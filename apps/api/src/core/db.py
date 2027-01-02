@@ -17,14 +17,18 @@ def _build_engine():
     if not settings.database_url:
         return None
     is_serverless = settings.is_production or bool(os.environ.get("VERCEL"))
-    connect_args = {"connect_timeout": 10} if settings.database_url.startswith("postgres") else {}
+    db_url = settings.database_url
+    if is_serverless and ".pooler.supabase.com:5432/" in db_url:
+        db_url = db_url.replace(".pooler.supabase.com:5432/", ".pooler.supabase.com:6543/", 1)
+    connect_args: dict = {}
+    if db_url.startswith("postgres"):
+        connect_args["connect_timeout"] = 10
+        if is_serverless:
+            connect_args["prepare_threshold"] = None
     if is_serverless:
         return create_engine(
-            settings.database_url,
-            pool_pre_ping=True,
-            pool_size=2,
-            max_overflow=2,
-            pool_recycle=300,
+            db_url,
+            poolclass=NullPool,
             connect_args=connect_args,
         )
     return create_engine(
