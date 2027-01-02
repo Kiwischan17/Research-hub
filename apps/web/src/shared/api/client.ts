@@ -9,6 +9,13 @@ export interface ApiProblemDetail {
   detail?: string;
 }
 
+export class ApiRequestError extends Error {
+  constructor(message: string, public readonly status: number | null, public readonly problemTitle?: string) {
+    super(message);
+    this.name = "ApiRequestError";
+  }
+}
+
 export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
   const headers = new Headers(init.headers);
   headers.set("Accept", "application/json");
@@ -24,16 +31,24 @@ export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise
     }
   }
 
-  const response = await fetch(`${API_BASE}${path}`, { ...init, headers });
+  let response: Response;
+  try {
+    response = await fetch(`${API_BASE}${path}`, { ...init, headers });
+  } catch (error) {
+    if (error instanceof Error && error.name === "AbortError") throw error;
+    throw new ApiRequestError("Không kết nối được với máy chủ POEL. Vui lòng thử lại.", null);
+  }
   if (!response.ok) {
     let message = `HTTP ${response.status}`;
+    let problemTitle: string | undefined;
     try {
       const problem = (await response.json()) as ApiProblemDetail;
+      problemTitle = problem.title;
       message = problem.detail ?? problem.title ?? message;
     } catch {
       // ignore
     }
-    throw new Error(message);
+    throw new ApiRequestError(message, response.status, problemTitle);
   }
   if (response.status === 204) {
     return undefined as T;
