@@ -3,6 +3,7 @@ import { useLocation, useNavigate } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toSafeExternalUrl } from "../../shared/lib/safeUrl";
 import {
+  ApiError,
   ResearchIssueItem,
   ResourceItem,
   ReviewRequestItem,
@@ -328,6 +329,26 @@ export function WorkspacePage() {
       toast.success("Đã cập nhật quyền truy cập tài nguyên.");
     },
     onError: (err: Error) => toast.error(err.message),
+  });
+
+  const deleteResourceMut = useMutation({
+    mutationFn: ({ resourceId, force = false }: { resourceId: string; force?: boolean }) =>
+      researchApi.deleteResource(resourceId, force),
+    onSuccess: (_data, vars) => {
+      if (selectedResource?.id === vars.resourceId) setSelectedResource(null);
+      queryClient.invalidateQueries({ queryKey: ["resources", projectId] });
+      queryClient.invalidateQueries({ queryKey: ["tasks"] });
+      toast.success("Đã xóa tài nguyên.");
+    },
+    onError: (err: Error, vars) => {
+      if (err instanceof ApiError && err.status === 409 && !vars.force) {
+        if (window.confirm(err.message)) {
+          deleteResourceMut.mutate({ resourceId: vars.resourceId, force: true });
+        }
+        return;
+      }
+      toast.error(err.message);
+    },
   });
 
   const addIssueCommentMut = useMutation({
@@ -2062,6 +2083,21 @@ export function WorkspacePage() {
                           </div>
                         </div>
                       )}
+                    </div>
+                  )}
+                  {currentResource.can_delete && (
+                    <div className="pt-2.5 mt-2 border-t border-[var(--border-subtle)] flex justify-end">
+                      <button
+                        type="button"
+                        disabled={deleteResourceMut.isPending}
+                        onClick={() => {
+                          if (!window.confirm(`Xóa tài nguyên "${currentResource.title}"?`)) return;
+                          deleteResourceMut.mutate({ resourceId: currentResource.id });
+                        }}
+                        className="ros-btn-ghost !text-xs text-[var(--status-danger)]"
+                      >
+                        {deleteResourceMut.isPending ? "Đang xóa…" : "Xóa tài nguyên"}
+                      </button>
                     </div>
                   )}
                 </div>
