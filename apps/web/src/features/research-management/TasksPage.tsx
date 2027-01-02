@@ -84,6 +84,7 @@ export function TasksPage() {
   const [title, setTitle] = useState("");
   const [taskDesc, setTaskDesc] = useState("");
   const [taskAssigneeId, setTaskAssigneeId] = useState<string>("");
+  const [taskReviewerId, setTaskReviewerId] = useState<string>("");
   const [inputResourceIds, setInputResourceIds] = useState<string[]>([]);
   const [advancedOpen, setAdvancedOpen] = useState(false);
   const [attachMode, setAttachMode] = useState<"input" | "deliverable" | null>(null);
@@ -103,6 +104,7 @@ export function TasksPage() {
   const [editTitle, setEditTitle] = useState("");
   const [editDesc, setEditDesc] = useState("");
   const [editAssigneeId, setEditAssigneeId] = useState("");
+  const [editReviewerId, setEditReviewerId] = useState("");
   const [editDueAt, setEditDueAt] = useState("");
   const [editPriority, setEditPriority] = useState<TaskItem["priority"]>("medium");
   const [editMilestoneId, setEditMilestoneId] = useState("");
@@ -116,6 +118,7 @@ export function TasksPage() {
     setEditTitle(t.title);
     setEditDesc(t.description ?? "");
     setEditAssigneeId(t.assignee_id ?? "");
+    setEditReviewerId(t.reviewer_id ?? "");
     setEditDueAt(t.due_at ? t.due_at.slice(0, 10) : "");
     setEditPriority(t.priority);
     setEditMilestoneId(t.milestone_id ?? "");
@@ -177,6 +180,7 @@ export function TasksPage() {
         title: (overrideTitle ?? title).trim(),
         description: taskDesc.trim() || undefined,
         assignee_id: responsibility.canCoordinate ? (taskAssigneeId || null) : (me.data?.id ?? null),
+        reviewer_id: taskReviewerId || null,
         priority,
         size,
         milestone_id: milestoneId || null,
@@ -194,6 +198,7 @@ export function TasksPage() {
       setTitle("");
       setTaskDesc("");
       setTaskAssigneeId("");
+      setTaskReviewerId("");
       setInputResourceIds([]);
       setAdvancedOpen(false);
       setTaskSteps([]);
@@ -219,6 +224,7 @@ export function TasksPage() {
       status?: TaskItem["status"];
       priority?: TaskItem["priority"];
       assignee_id?: string | null;
+      reviewer_id?: string | null;
       due_at?: string | null;
       milestone_id?: string | null;
       is_archived?: boolean;
@@ -227,7 +233,13 @@ export function TasksPage() {
       if (vars.is_archived) toast.success("Đã lưu trữ nhiệm vụ.");
       else if (vars.status === "cancelled") toast.success("Đã hủy nhiệm vụ và đồng bộ lịch.");
       else if (vars.title !== undefined) toast.success("Đã cập nhật thông tin nhiệm vụ.");
-      else toast.success(vars.assignee_id !== undefined ? "Đã cập nhật người phụ trách." : "Đã cập nhật trạng thái công việc.");
+      else toast.success(
+        vars.reviewer_id !== undefined
+          ? "Đã cập nhật người kiểm tra."
+          : vars.assignee_id !== undefined
+            ? "Đã cập nhật người phụ trách."
+            : "Đã cập nhật trạng thái công việc."
+      );
       setEditingTask(false);
       queryClient.invalidateQueries({ queryKey: ["tasks"] });
       queryClient.invalidateQueries({ queryKey: ["notifications"] });
@@ -1512,6 +1524,7 @@ export function TasksPage() {
                       title: editTitle.trim(),
                       description: editDesc.trim() || null,
                       assignee_id: editAssigneeId || null,
+                      reviewer_id: editReviewerId || null,
                       due_at: editDueAt ? new Date(editDueAt).toISOString() : null,
                       priority: editPriority,
                       milestone_id: editMilestoneId || null,
@@ -1537,7 +1550,7 @@ export function TasksPage() {
                       className="ros-input !text-xs resize-y"
                     />
                   </label>
-                  <div className="grid grid-cols-2 gap-2">
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                     <label className="block space-y-1">
                       <span className="font-semibold text-[var(--text-secondary)]">Người thực hiện</span>
                       <select
@@ -1548,6 +1561,23 @@ export function TasksPage() {
                         <option value="">Chưa giao</option>
                         {(members.data ?? [])
                           .filter((m) => m.role === "lead" || m.role === "member")
+                          .map((m) => (
+                            <option key={m.user_id} value={m.user_id}>
+                              {m.full_name}
+                            </option>
+                          ))}
+                      </select>
+                    </label>
+                    <label className="block space-y-1">
+                      <span className="font-semibold text-[var(--text-secondary)]">Người kiểm tra</span>
+                      <select
+                        value={editReviewerId}
+                        onChange={(e) => setEditReviewerId(e.target.value)}
+                        className="ros-input !py-1 !text-xs"
+                      >
+                        <option value="">Chưa chọn</option>
+                        {(members.data ?? [])
+                          .filter((m) => m.role === "lead" || m.role === "member" || m.role === "supervisor")
                           .map((m) => (
                             <option key={m.user_id} value={m.user_id}>
                               {m.full_name}
@@ -1640,11 +1670,33 @@ export function TasksPage() {
                   <strong>{selectedTask.assignee_id ? memberMap.get(selectedTask.assignee_id) ?? "—" : "Chưa giao"}</strong>
                 )}
               </div>
+              <div>
+                <span className="text-[var(--text-secondary)] block">Người kiểm tra</span>
+                {responsibility.canCoordinate ? (
+                  <select
+                    aria-label="Phân công người kiểm tra"
+                    value={selectedTask.reviewer_id ?? ""}
+                    onChange={(e) => updateStatusMut.mutate({ taskId: selectedTask.id, reviewer_id: e.target.value || null })}
+                    className="ros-input !py-1 !text-xs mt-1"
+                  >
+                    <option value="">Chưa chọn</option>
+                    {(members.data ?? [])
+                      .filter((m) => m.role === "lead" || m.role === "member" || m.role === "supervisor")
+                      .map((m) => (
+                        <option key={m.user_id} value={m.user_id}>
+                          {m.full_name}
+                        </option>
+                      ))}
+                  </select>
+                ) : (
+                  <strong>{selectedTask.reviewer_id ? memberMap.get(selectedTask.reviewer_id) ?? "—" : "Chưa chọn"}</strong>
+                )}
+              </div>
               <div><span className="text-[var(--text-secondary)] block">Hạn nộp</span><strong>{selectedTask.due_at ? new Date(selectedTask.due_at).toLocaleDateString("vi-VN") : "—"}</strong></div>
               <div><span className="text-[var(--text-secondary)] block">Cột mốc</span><strong>{selectedTask.milestone_id ? milestoneMap.get(selectedTask.milestone_id) ?? "—" : "—"}</strong></div>
               <div>
                 <span className="text-[var(--text-secondary)] block">Trạng thái</span>
-                {responsibility.hasResearchWork ? (
+                {responsibility.hasResearchWork || (me.data?.id && selectedTask.reviewer_id === me.data.id) ? (
                   <select
                     aria-label="Cập nhật trạng thái"
                     value={selectedTask.status}
@@ -1991,10 +2043,10 @@ export function TasksPage() {
                 />
               </label>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 {responsibility.canCoordinate ? (
                   <label className="block space-y-1.5 text-xs font-semibold">
-                    <span>Người phụ trách</span>
+                    <span>Người phụ trách (người làm)</span>
                     <select value={taskAssigneeId} onChange={(e) => setTaskAssigneeId(e.target.value)} className="ros-input">
                       <option value="">Chưa giao</option>
                       {(members.data ?? [])
@@ -2009,12 +2061,26 @@ export function TasksPage() {
                   </label>
                 ) : (
                   <div className="block space-y-1.5 text-xs font-semibold">
-                    <span>Người phụ trách</span>
+                    <span>Người phụ trách (người làm)</span>
                     <div className="ros-input flex items-center text-[var(--text-secondary)]">
                       {me.data?.full_name ?? "Bản thân"}
                     </div>
                   </div>
                 )}
+                <label className="block space-y-1.5 text-xs font-semibold">
+                  <span>Người kiểm tra</span>
+                  <select value={taskReviewerId} onChange={(e) => setTaskReviewerId(e.target.value)} className="ros-input">
+                    <option value="">Chưa chọn</option>
+                    {(members.data ?? [])
+                      .filter((m) => m.role === "lead" || m.role === "member" || m.role === "supervisor")
+                      .map((m) => (
+                        <option key={m.user_id} value={m.user_id}>
+                          {m.full_name}
+                          {m.user_id === me.data?.id ? " (Tôi)" : ""}
+                        </option>
+                      ))}
+                  </select>
+                </label>
                 <label className="block space-y-1.5 text-xs font-semibold">
                   <span>Hạn nộp (dd/mm/yyyy)</span>
                   <input type="date" value={dueAt} onChange={(e) => setDueAt(e.target.value)} className="ros-input font-technical" />

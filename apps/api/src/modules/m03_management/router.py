@@ -45,6 +45,7 @@ class TaskCreate(BaseModel):
     priority: Literal["low", "medium", "high", "urgent"] = "medium"
     size: Literal["XS", "S", "M", "L", "XL"] | None = None
     assignee_id: UUID | None = None
+    reviewer_id: UUID | None = None
     due_at: datetime | None = None
     input_resource_ids: list[UUID] = Field(default_factory=list)
 
@@ -57,6 +58,7 @@ class TaskUpdate(BaseModel):
     priority: Literal["low", "medium", "high", "urgent"] | None = None
     size: Literal["XS", "S", "M", "L", "XL"] | None = None
     assignee_id: UUID | None = None
+    reviewer_id: UUID | None = None
     due_at: datetime | None = None
     is_archived: bool | None = None
 
@@ -90,6 +92,7 @@ class TaskOut(BaseModel):
     priority: str
     size: str | None = None
     assignee_id: UUID | None = None
+    reviewer_id: UUID | None = None
     due_at: datetime | None = None
     is_overdue: bool
     is_archived: bool = False
@@ -150,6 +153,7 @@ def _to_task_out(task: Task, db: Session | None = None, user_id: UUID | None = N
         priority=task.priority,
         size=task.size,
         assignee_id=task.assignee_id,
+        reviewer_id=task.reviewer_id,
         due_at=task.due_at,
         is_overdue=is_overdue,
         is_archived=bool(task.is_archived),
@@ -157,6 +161,46 @@ def _to_task_out(task: Task, db: Session | None = None, user_id: UUID | None = N
         input_resources=input_resources,
         deliverable_resources=deliverable_resources,
     )
+
+
+def _grant_task_linked_resources(
+    db: Session,
+    task: Task,
+    target_user_id: UUID,
+    grant_source: str,
+    actor_id: UUID,
+    *,
+    include_submitted_deliverables: bool = False,
+) -> None:
+    links = db.execute(
+        select(ResourceLink).where(
+            ResourceLink.source_type == "task",
+            ResourceLink.source_id == task.id,
+            ResourceLink.target_type == "resource",
+        )
+    ).scalars().all()
+    for lnk in links:
+        if lnk.relation == "deliverable" and not include_submitted_deliverables:
+            continue
+        linked_res = db.get(Resource, lnk.target_id)
+        if linked_res is None or linked_res.archived_at is not None:
+            continue
+        if lnk.relation == "deliverable":
+            ver = db.get(ResourceVersion, linked_res.current_version_id) if linked_res.current_version_id else None
+            if not ver or ver.submission_state != "submitted":
+                continue
+        _, _, _, can_share_linked, _ = resolve_resource_access(db, linked_res, actor_id)
+        if not can_share_linked and linked_res.share_scope in ("private", "restricted", "lead_only"):
+            continue
+        grant_resource_permission(
+            db,
+            resource_id=lnk.target_id,
+            user_id=target_user_id,
+            permission="view",
+            grant_source=grant_source,
+            source_entity_id=task.id,
+            granted_by=actor_id,
+        )
 
 
 @router.get("/projects/{project_id}/milestones", response_model=list[MilestoneOut])
@@ -228,6 +272,15 @@ def create_project_task(
         ).scalar_one_or_none()
         if assignee_role not in ("lead", "member"):
             raise ProblemDetailException(422, "Invalid Assignee", "Assignee must be an active project lead or member.")
+    if body.reviewer_id is not None:
+        reviewer_role = db.execute(
+            select(ProjectMember.role).where(
+                ProjectMember.project_id == project_id,
+                ProjectMember.user_id == body.reviewer_id,
+            )
+        ).scalar_one_or_none()
+        if reviewer_role not in ("lead", "member", "supervisor"):
+            raise ProblemDetailException(422, "Invalid Reviewer", "Reviewer must be an active project lead, member, or supervisor.")
 
     task = Task(
         project_id=project_id,
@@ -238,6 +291,7 @@ def create_project_task(
         priority=body.priority,
         size=body.size,
         assignee_id=body.assignee_id,
+        reviewer_id=body.reviewer_id,
         due_at=body.due_at,
         created_by=user.user_id,
     )
@@ -276,6 +330,16 @@ def create_project_task(
                 source_entity_id=task.id,
                 granted_by=user.user_id,
             )
+        if task.reviewer_id is not None and can_share:
+            grant_resource_permission(
+                db,
+                resource_id=res.id,
+                user_id=task.reviewer_id,
+                permission="view",
+                grant_source="task_reviewer",
+                source_entity_id=task.id,
+                granted_by=user.user_id,
+            )
 
     if task.assignee_id is not None and task.assignee_id != user.user_id:
         db.add(
@@ -285,6 +349,19 @@ def create_project_task(
                 category="action_required",
                 event_type="task_assigned",
                 title=f"Bạn được giao nhiệm vụ: {task.title}",
+                body=task.description,
+                target_type="task",
+                target_id=task.id,
+            )
+        )
+    if task.reviewer_id is not None and task.reviewer_id != user.user_id and task.reviewer_id != task.assignee_id:
+        db.add(
+            Notification(
+                user_id=task.reviewer_id,
+                project_id=project_id,
+                category="action_required",
+                event_type="task_review_assigned",
+                title=f"Bạn được phân công kiểm tra nhiệm vụ: {task.title}",
                 body=task.description,
                 target_type="task",
                 target_id=task.id,
@@ -373,12 +450,16 @@ def update_project_task(
     user: AuthenticatedUser = Depends(get_current_user),
     db: Session = Depends(get_db_session),
 ) -> TaskOut:
-    require_project_role(db, project_id, user.user_id, allowed_roles=("lead", "member"))
+    role = require_project_role(db, project_id, user.user_id, allowed_roles=("lead", "member", "supervisor"))
     task = db.get(Task, task_id)
     if task is None or task.project_id != project_id:
         raise ProblemDetailException(404, "Not Found", "Task not found.")
+    if role == "supervisor":
+        if task.reviewer_id != user.user_id or (body.model_fields_set - {"status"}):
+            raise ProblemDetailException(403, "Forbidden", "Supervisor reviewer may only update review status on assigned tasks.")
 
     old_assignee = task.assignee_id
+    old_reviewer = task.reviewer_id
     if body.title is not None:
         task.title = body.title
     if "description" in body.model_fields_set:
@@ -395,6 +476,12 @@ def update_project_task(
                 db,
                 source_entity_id=task.id,
                 grant_source="task_assignee",
+                revoked_by=user.user_id,
+            )
+            revoke_source_permissions(
+                db,
+                source_entity_id=task.id,
+                grant_source="task_reviewer",
                 revoked_by=user.user_id,
             )
     if body.priority is not None:
@@ -422,30 +509,7 @@ def update_project_task(
                     user_id=old_assignee,
                 )
             if body.assignee_id is not None:
-                input_links = db.execute(
-                    select(ResourceLink).where(
-                        ResourceLink.source_type == "task",
-                        ResourceLink.source_id == task.id,
-                        ResourceLink.target_type == "resource",
-                        ResourceLink.relation == "input",
-                    )
-                ).scalars().all()
-                for lnk in input_links:
-                    linked_res = db.get(Resource, lnk.target_id)
-                    if linked_res is None or linked_res.archived_at is not None:
-                        continue
-                    _, _, _, can_share_linked, _ = resolve_resource_access(db, linked_res, user.user_id)
-                    if not can_share_linked and linked_res.share_scope in ("private", "restricted", "lead_only"):
-                        continue
-                    grant_resource_permission(
-                        db,
-                        resource_id=lnk.target_id,
-                        user_id=body.assignee_id,
-                        permission="view",
-                        grant_source="task_assignee",
-                        source_entity_id=task.id,
-                        granted_by=user.user_id,
-                    )
+                _grant_task_linked_resources(db, task, body.assignee_id, "task_assignee", user.user_id)
                 if body.assignee_id != user.user_id:
                     db.add(
                         Notification(
@@ -454,6 +518,48 @@ def update_project_task(
                             category="action_required",
                             event_type="task_assigned",
                             title=f"Bạn được giao nhiệm vụ: {task.title}",
+                            body=task.description,
+                            target_type="task",
+                            target_id=task.id,
+                        )
+                    )
+    if "reviewer_id" in body.model_fields_set:
+        if body.reviewer_id is not None:
+            reviewer_role = db.execute(
+                select(ProjectMember.role).where(
+                    ProjectMember.project_id == project_id,
+                    ProjectMember.user_id == body.reviewer_id,
+                )
+            ).scalar_one_or_none()
+            if reviewer_role not in ("lead", "member", "supervisor"):
+                raise ProblemDetailException(422, "Invalid Reviewer", "Reviewer must be an active project lead, member, or supervisor.")
+        task.reviewer_id = body.reviewer_id
+        if old_reviewer != body.reviewer_id:
+            if old_reviewer is not None:
+                revoke_source_permissions(
+                    db,
+                    source_entity_id=task.id,
+                    grant_source="task_reviewer",
+                    revoked_by=user.user_id,
+                    user_id=old_reviewer,
+                )
+            if body.reviewer_id is not None:
+                _grant_task_linked_resources(
+                    db,
+                    task,
+                    body.reviewer_id,
+                    "task_reviewer",
+                    user.user_id,
+                    include_submitted_deliverables=True,
+                )
+                if body.reviewer_id != user.user_id:
+                    db.add(
+                        Notification(
+                            user_id=body.reviewer_id,
+                            project_id=project_id,
+                            category="action_required",
+                            event_type="task_review_assigned",
+                            title=f"Bạn được phân công kiểm tra nhiệm vụ: {task.title}",
                             body=task.description,
                             target_type="task",
                             target_id=task.id,
@@ -487,6 +593,12 @@ def delete_project_task(
         grant_source="task_assignee",
         revoked_by=user.user_id,
     )
+    revoke_source_permissions(
+        db,
+        source_entity_id=task.id,
+        grant_source="task_reviewer",
+        revoked_by=user.user_id,
+    )
     notifs = db.execute(
         select(Notification).where(
             Notification.target_type == "task",
@@ -513,30 +625,16 @@ def restore_project_task(
     task.deleted_at = None
     task.is_archived = False
     if task.assignee_id is not None and task.status != "cancelled":
-        input_links = db.execute(
-            select(ResourceLink).where(
-                ResourceLink.source_type == "task",
-                ResourceLink.source_id == task.id,
-                ResourceLink.target_type == "resource",
-                ResourceLink.relation == "input",
-            )
-        ).scalars().all()
-        for lnk in input_links:
-            linked_res = db.get(Resource, lnk.target_id)
-            if linked_res is None or linked_res.archived_at is not None:
-                continue
-            _, _, _, can_share_linked, _ = resolve_resource_access(db, linked_res, user.user_id)
-            if not can_share_linked and linked_res.share_scope in ("private", "restricted", "lead_only"):
-                continue
-            grant_resource_permission(
-                db,
-                resource_id=lnk.target_id,
-                user_id=task.assignee_id,
-                permission="view",
-                grant_source="task_assignee",
-                source_entity_id=task.id,
-                granted_by=user.user_id,
-            )
+        _grant_task_linked_resources(db, task, task.assignee_id, "task_assignee", user.user_id)
+    if task.reviewer_id is not None and task.status != "cancelled":
+        _grant_task_linked_resources(
+            db,
+            task,
+            task.reviewer_id,
+            "task_reviewer",
+            user.user_id,
+            include_submitted_deliverables=True,
+        )
     db.commit()
     db.refresh(task)
     return _to_task_out(task, db, user.user_id)
@@ -587,23 +685,34 @@ def attach_task_resource(
             )
         )
 
-    if body.relation == "input" and task.assignee_id is not None and can_share:
-        grant_resource_permission(
-            db,
-            resource_id=res.id,
-            user_id=task.assignee_id,
-            permission="view",
-            grant_source="task_assignee",
-            source_entity_id=task.id,
-            granted_by=user.user_id,
-        )
+    if body.relation == "input" and can_share:
+        if task.assignee_id is not None:
+            grant_resource_permission(
+                db,
+                resource_id=res.id,
+                user_id=task.assignee_id,
+                permission="view",
+                grant_source="task_assignee",
+                source_entity_id=task.id,
+                granted_by=user.user_id,
+            )
+        if task.reviewer_id is not None:
+            grant_resource_permission(
+                db,
+                resource_id=res.id,
+                user_id=task.reviewer_id,
+                permission="view",
+                grant_source="task_reviewer",
+                source_entity_id=task.id,
+                granted_by=user.user_id,
+            )
     elif body.relation == "deliverable":
         if res.current_version_id:
             ver = db.get(ResourceVersion, res.current_version_id)
             if ver is not None:
                 ver.submission_state = body.submission_state
         if body.submission_state == "submitted":
-            # Grant view access to project leads (reviewers) without auto-completing task
+            # Grant view access to project leads and assigned reviewer without auto-completing task
             lead_ids = db.execute(
                 select(ProjectMember.user_id).where(
                     ProjectMember.project_id == project_id,
@@ -620,6 +729,29 @@ def attach_task_resource(
                     source_entity_id=task.id,
                     granted_by=user.user_id,
                 )
+            if task.reviewer_id is not None:
+                grant_resource_permission(
+                    db,
+                    resource_id=res.id,
+                    user_id=task.reviewer_id,
+                    permission="view",
+                    grant_source="task_reviewer",
+                    source_entity_id=task.id,
+                    granted_by=user.user_id,
+                )
+                if task.reviewer_id != user.user_id:
+                    db.add(
+                        Notification(
+                            user_id=task.reviewer_id,
+                            project_id=project_id,
+                            category="action_required",
+                            event_type="task_submitted_for_review",
+                            title=f"Có kết quả cần kiểm tra: {task.title}",
+                            body=res.title,
+                            target_type="task",
+                            target_id=task.id,
+                        )
+                    )
 
     db.commit()
     db.refresh(task)
@@ -644,6 +776,13 @@ def detach_task_resource(
             db,
             source_entity_id=task.id,
             grant_source="task_assignee",
+            revoked_by=user.user_id,
+            resource_id=link.target_id,
+        )
+        revoke_source_permissions(
+            db,
+            source_entity_id=task.id,
+            grant_source="task_reviewer",
             revoked_by=user.user_id,
             resource_id=link.target_id,
         )

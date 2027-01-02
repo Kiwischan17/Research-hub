@@ -226,6 +226,7 @@ export interface TaskItem {
   priority: "low" | "medium" | "high" | "urgent";
   size: "XS" | "S" | "M" | "L" | "XL" | null;
   assignee_id: string | null;
+  reviewer_id?: string | null;
   due_at: string | null;
   is_overdue: boolean;
   is_archived?: boolean;
@@ -702,6 +703,7 @@ export const researchApi = {
       title: string;
       description?: string;
       assignee_id?: string | null;
+      reviewer_id?: string | null;
       priority?: TaskItem["priority"];
       size?: TaskItem["size"];
       milestone_id?: string | null;
@@ -726,6 +728,7 @@ export const researchApi = {
       priority?: TaskItem["priority"];
       size?: TaskItem["size"];
       assignee_id?: string | null;
+      reviewer_id?: string | null;
       due_at?: string | null;
       milestone_id?: string | null;
       is_archived?: boolean;
