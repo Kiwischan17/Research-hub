@@ -442,7 +442,7 @@ export const researchApi = {
   syncAuth: (full_name?: string) =>
     apiFetch<UserProfile>("/auth/sync", { method: "POST", body: JSON.stringify({ full_name }) }),
   listWorkspaces: () => apiFetch<WorkspaceSummary[]>("/workspaces"),
-  createWorkspace: (payload: { name: string; slug: string; description?: string }) =>
+  createWorkspace: (payload: { name: string; slug: string; description?: string; creator_role?: "owner" | "member" }) =>
     apiFetch<WorkspaceSummary>("/workspaces", { method: "POST", body: JSON.stringify(payload) }),
   listProjects: (params?: { workspace_id?: string; standalone?: boolean }) => {
     const q = new URLSearchParams();
@@ -451,7 +451,7 @@ export const researchApi = {
     const qs = q.toString();
     return apiFetch<ProjectSummary[]>(`/projects${qs ? `?${qs}` : ""}`);
   },
-  createProject: (payload: { workspace_id?: string | null; title: string; slug: string; description?: string }) =>
+  createProject: (payload: { workspace_id?: string | null; title: string; slug: string; description?: string; creator_role?: "lead" | "member" | "supervisor" }) =>
     apiFetch<ProjectSummary>("/projects", { method: "POST", body: JSON.stringify(payload) }),
   listProjectMembers: (projectId: string) => apiFetch<ProjectMember[]>(`/projects/${projectId}/members`),
   upsertProjectMember: (projectId: string, payload: { email: string; role: ProjectMember["role"] }) =>

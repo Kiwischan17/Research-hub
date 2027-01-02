@@ -35,6 +35,7 @@ class WorkspaceCreate(BaseModel):
     name: str = Field(min_length=2, max_length=120)
     slug: str = Field(min_length=2, max_length=80, pattern=r"^[a-z0-9-]+$")
     description: str | None = None
+    creator_role: Literal["owner", "member"] = "owner"
 
 
 class WorkspaceOut(BaseModel):
@@ -55,6 +56,7 @@ class ProjectCreate(BaseModel):
     title: str = Field(min_length=2, max_length=160)
     slug: str = Field(min_length=2, max_length=80, pattern=r"^[a-z0-9-]+$")
     description: str | None = None
+    creator_role: Literal["lead", "member", "supervisor"] = "lead"
 
 
 class ProjectOut(BaseModel):
@@ -195,11 +197,11 @@ def create_workspace(
     ws = Workspace(name=body.name, slug=body.slug, description=body.description, owner_id=auth_user.user_id)
     db.add(ws)
     db.flush()
-    db.add(WorkspaceMember(workspace_id=ws.id, user_id=auth_user.user_id, role="owner"))
+    db.add(WorkspaceMember(workspace_id=ws.id, user_id=auth_user.user_id, role=body.creator_role))
     _record_audit(db, auth_user.user_id, "workspace.created", "workspace", ws.id, workspace_id=ws.id)
     db.commit()
     db.refresh(ws)
-    return WorkspaceOut(id=ws.id, name=ws.name, slug=ws.slug, description=ws.description, my_role="owner")
+    return WorkspaceOut(id=ws.id, name=ws.name, slug=ws.slug, description=ws.description, my_role=body.creator_role)
 
 
 @router.post("/workspaces/{workspace_id}/members", status_code=201)
@@ -416,7 +418,7 @@ def create_project(
     )
     db.add(project)
     db.flush()
-    db.add(ProjectMember(project_id=project.id, user_id=auth_user.user_id, role="lead", invited_by=auth_user.user_id))
+    db.add(ProjectMember(project_id=project.id, user_id=auth_user.user_id, role=body.creator_role, invited_by=auth_user.user_id))
     _record_audit(
         db,
         auth_user.user_id,
@@ -435,7 +437,7 @@ def create_project(
         slug=project.slug,
         description=project.description,
         status=project.status,
-        my_role="lead",
+        my_role=body.creator_role,
     )
 
 

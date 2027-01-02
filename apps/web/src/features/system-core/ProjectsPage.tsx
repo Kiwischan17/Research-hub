@@ -48,9 +48,11 @@ export function ProjectsPage() {
   const [wsName, setWsName] = useState("");
   const [wsSlug, setWsSlug] = useState("");
   const [wsDesc, setWsDesc] = useState("");
+  const [wsCreatorRole, setWsCreatorRole] = useState<"owner" | "member">("owner");
   const [projTitle, setProjTitle] = useState("");
   const [projSlug, setProjSlug] = useState("");
   const [projDesc, setProjDesc] = useState("");
+  const [projCreatorRole, setProjCreatorRole] = useState<"lead" | "member" | "supervisor">("lead");
   const [inviteProjectId, setInviteProjectId] = useState<string>("");
   const [memberEmail, setMemberEmail] = useState("");
   const [memberRole, setMemberRole] = useState<ProjectMember["role"]>("member");
@@ -209,7 +211,12 @@ export function ProjectsPage() {
 
   function handleCreateWs(e: FormEvent) {
     e.preventDefault();
-    createWsMut.mutate({ name: wsName.trim(), slug: wsSlug.trim().toLowerCase(), description: wsDesc.trim() || undefined });
+    createWsMut.mutate({
+      name: wsName.trim(),
+      slug: wsSlug.trim().toLowerCase(),
+      description: wsDesc.trim() || undefined,
+      creator_role: wsCreatorRole,
+    });
   }
 
   function handleCreateProject(e: FormEvent) {
@@ -219,6 +226,7 @@ export function ProjectsPage() {
       title: projTitle.trim(),
       slug: projSlug.trim().toLowerCase(),
       description: projDesc.trim() || undefined,
+      creator_role: projCreatorRole,
     });
   }
 
@@ -1180,6 +1188,14 @@ export function ProjectsPage() {
                 <span>Mô tả ngắn</span>
                 <textarea value={projDesc} onChange={(e) => setProjDesc(e.target.value)} rows={2} placeholder="Mục tiêu nghiên cứu…" />
               </label>
+              <label className="pm-field">
+                <span>Vai trò của bạn trong đề tài</span>
+                <select value={projCreatorRole} onChange={(e) => setProjCreatorRole(e.target.value as "lead" | "member" | "supervisor")}>
+                  <option value="lead">Trưởng đề tài</option>
+                  <option value="member">Thành viên</option>
+                  <option value="supervisor">Giảng viên hướng dẫn</option>
+                </select>
+              </label>
               <div className="pm-modal-foot">
                 <button type="button" className="pm-btn-cancel" onClick={() => setModal(null)}>
                   Hủy
@@ -1261,6 +1277,13 @@ export function ProjectsPage() {
               <label className="pm-field">
                 <span>Mô tả</span>
                 <textarea value={wsDesc} onChange={(e) => setWsDesc(e.target.value)} rows={2} />
+              </label>
+              <label className="pm-field">
+                <span>Vai trò của bạn trong nhóm</span>
+                <select value={wsCreatorRole} onChange={(e) => setWsCreatorRole(e.target.value as "owner" | "member")}>
+                  <option value="owner">Trưởng nhóm</option>
+                  <option value="member">Thành viên</option>
+                </select>
               </label>
               <div className="pm-modal-foot">
                 <button type="button" className="pm-btn-cancel" onClick={() => setModal(null)}>
