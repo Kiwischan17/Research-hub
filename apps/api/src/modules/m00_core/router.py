@@ -1509,6 +1509,11 @@ def delete_project(
     if res_ids:
         db.execute(delete(ResourcePermission).where(ResourcePermission.resource_id.in_(res_ids)))
         db.execute(update(Resource).where(Resource.id.in_(res_ids)).values(current_version_id=None))
+        db.execute(
+            update(ResourceVersion)
+            .where(ResourceVersion.resource_id.in_(res_ids), ResourceVersion.is_pinned_version.is_(True))
+            .values(is_pinned_version=False)
+        )
         db.execute(delete(ResourceVersion).where(ResourceVersion.resource_id.in_(res_ids)))
     db.execute(delete(Resource).where(Resource.project_id == project_id))
     db.execute(delete(ResourceFolder).where(ResourceFolder.project_id == project_id))
