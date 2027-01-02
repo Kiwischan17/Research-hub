@@ -4,7 +4,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
-from sqlalchemy import select
+from sqlalchemy import delete, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
@@ -1408,4 +1408,122 @@ def cancel_invitation(
     inv.status = "cancelled"
     inv.responded_at = now
     _resolve_invitation_notifications(db, inv.id, now)
+    db.commit()
+
+
+@router.delete("/workspaces/{workspace_id}", status_code=204)
+def delete_workspace(
+    workspace_id: UUID,
+    force: bool = False,
+    auth_user: AuthenticatedUser = Depends(get_current_user),
+    db: Session = Depends(get_db_session),
+) -> None:
+    caller_role = db.execute(
+        select(WorkspaceMember.role).where(
+            WorkspaceMember.workspace_id == workspace_id,
+            WorkspaceMember.user_id == auth_user.user_id,
+        )
+    ).scalar_one_or_none()
+    if caller_role != "owner":
+        raise ProblemDetailException(403, "Forbidden", "Only workspace owners can delete a workspace.")
+    ws = db.get(Workspace, workspace_id)
+    if ws is None:
+        raise ProblemDetailException(404, "Not Found", "Workspace not found.")
+
+    proj_count = len(db.execute(select(Project.id).where(Project.workspace_id == workspace_id)).scalars().all())
+    if proj_count > 0 and not force:
+        raise ProblemDetailException(
+            409,
+            "Workspace Has Projects",
+            f"Nhóm này còn {proj_count} đề tài. Xác nhận xóa nhóm nếu muốn chuyển các đề tài thành đề tài độc lập.",
+        )
+
+    from modules.m01_library.models import LibraryEditRequest, LibraryEntry
+    from modules.m02_workspace.models import Resource, ResourceFolder, StorageConfig
+
+    db.execute(update(Project).where(Project.workspace_id == workspace_id).values(workspace_id=None))
+    db.execute(update(AuditLog).where(AuditLog.workspace_id == workspace_id).values(workspace_id=None))
+    db.execute(update(Resource).where(Resource.workspace_id == workspace_id).values(workspace_id=None))
+    db.execute(update(ResourceFolder).where(ResourceFolder.workspace_id == workspace_id).values(workspace_id=None))
+
+    ws_entry_ids = db.execute(select(LibraryEntry.id).where(LibraryEntry.workspace_id == workspace_id)).scalars().all()
+    if ws_entry_ids:
+        db.execute(delete(LibraryEditRequest).where(LibraryEditRequest.library_entry_id.in_(ws_entry_ids)))
+        db.execute(delete(LibraryEntry).where(LibraryEntry.id.in_(ws_entry_ids)))
+    db.execute(delete(MemberInvitation).where(MemberInvitation.workspace_id == workspace_id))
+    db.execute(delete(StorageConfig).where(StorageConfig.workspace_id == workspace_id))
+    db.execute(delete(WorkspaceMember).where(WorkspaceMember.workspace_id == workspace_id))
+    db.delete(ws)
+    db.commit()
+
+
+@router.delete("/projects/{project_id}", status_code=204)
+def delete_project(
+    project_id: UUID,
+    auth_user: AuthenticatedUser = Depends(get_current_user),
+    db: Session = Depends(get_db_session),
+) -> None:
+    require_project_role(db, project_id, auth_user.user_id, allowed_roles=("lead",))
+    project = db.get(Project, project_id)
+    if project is None:
+        raise ProblemDetailException(404, "Not Found", "Project not found.")
+
+    from modules.m01_library.models import LibraryEditRequest, LibraryEntry, LiteratureMatrixRow
+    from modules.m02_workspace.models import (
+        Comment,
+        DecisionRecord,
+        ResearchBriefing,
+        ResearchIssue,
+        ResourceFolder,
+        ResourceLink,
+        ResourceVersion,
+        ReviewRequest,
+        StorageConfig,
+        Thread,
+    )
+    from modules.m03_management.models import Milestone, Task, TaskChecklist
+    from modules.m04_calendar.models import AvailabilityPoll, CalendarEvent, MeetingMinute
+
+    db.execute(update(AuditLog).where(AuditLog.project_id == project_id).values(project_id=None))
+    db.execute(delete(Notification).where(Notification.project_id == project_id))
+    db.execute(delete(MemberInvitation).where(MemberInvitation.project_id == project_id))
+
+    task_ids = db.execute(select(Task.id).where(Task.project_id == project_id)).scalars().all()
+    if task_ids:
+        db.execute(delete(TaskChecklist).where(TaskChecklist.task_id.in_(task_ids)))
+    db.execute(delete(Task).where(Task.project_id == project_id))
+    db.execute(delete(Milestone).where(Milestone.project_id == project_id))
+
+    thread_ids = db.execute(select(Thread.id).where(Thread.project_id == project_id)).scalars().all()
+    if thread_ids:
+        db.execute(delete(Comment).where(Comment.thread_id.in_(thread_ids)))
+    db.execute(delete(Thread).where(Thread.project_id == project_id))
+
+    db.execute(delete(ReviewRequest).where(ReviewRequest.project_id == project_id))
+    db.execute(delete(DecisionRecord).where(DecisionRecord.project_id == project_id))
+    db.execute(delete(ResearchBriefing).where(ResearchBriefing.project_id == project_id))
+    db.execute(delete(ResearchIssue).where(ResearchIssue.project_id == project_id))
+
+    db.execute(delete(ResourceLink).where(ResourceLink.project_id == project_id))
+    res_ids = db.execute(select(Resource.id).where(Resource.project_id == project_id)).scalars().all()
+    if res_ids:
+        db.execute(delete(ResourcePermission).where(ResourcePermission.resource_id.in_(res_ids)))
+        db.execute(update(Resource).where(Resource.id.in_(res_ids)).values(current_version_id=None))
+        db.execute(delete(ResourceVersion).where(ResourceVersion.resource_id.in_(res_ids)))
+    db.execute(delete(Resource).where(Resource.project_id == project_id))
+    db.execute(delete(ResourceFolder).where(ResourceFolder.project_id == project_id))
+
+    entry_ids = db.execute(select(LibraryEntry.id).where(LibraryEntry.project_id == project_id)).scalars().all()
+    if entry_ids:
+        db.execute(delete(LibraryEditRequest).where(LibraryEditRequest.library_entry_id.in_(entry_ids)))
+    db.execute(delete(LiteratureMatrixRow).where(LiteratureMatrixRow.project_id == project_id))
+    db.execute(delete(LibraryEntry).where(LibraryEntry.project_id == project_id))
+
+    db.execute(delete(MeetingMinute).where(MeetingMinute.project_id == project_id))
+    db.execute(delete(CalendarEvent).where(CalendarEvent.project_id == project_id))
+    db.execute(delete(AvailabilityPoll).where(AvailabilityPoll.project_id == project_id))
+
+    db.execute(delete(StorageConfig).where(StorageConfig.project_id == project_id))
+    db.execute(delete(ProjectMember).where(ProjectMember.project_id == project_id))
+    db.delete(project)
     db.commit()

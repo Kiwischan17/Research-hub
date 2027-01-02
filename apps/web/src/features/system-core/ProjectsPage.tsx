@@ -1,7 +1,7 @@
 import { FormEvent, useState } from "react";
 import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
-import { ProjectMember, ProjectSummary, researchApi } from "../../shared/api/client";
+import { ApiError, ProjectMember, ProjectSummary, researchApi } from "../../shared/api/client";
 import { CenteredDialog, PortalMenu } from "../../shared/ui/EditorialPrimitives";
 import { MaterialIcon } from "../../shared/ui/MaterialIcon";
 import { buildEntityUrl } from "../../shared/lib/deepLinks";
@@ -207,6 +207,36 @@ export function ProjectsPage() {
       queryClient.invalidateQueries({ queryKey: ["projects"] });
     },
     onError: (err: Error) => toast.error(err.message),
+  });
+
+  const deleteProjMut = useMutation({
+    mutationFn: (projectId: string) => researchApi.deleteProject(projectId),
+    onSuccess: (_data, projectId) => {
+      if (selectedProjectId === projectId) setSelectedProjectId("");
+      queryClient.invalidateQueries({ queryKey: ["projects"] });
+      toast.success("Đã xóa đề tài.");
+    },
+    onError: (err: Error) => toast.error(err.message),
+  });
+
+  const deleteWsMut = useMutation({
+    mutationFn: ({ workspaceId, force = false }: { workspaceId: string; force?: boolean }) =>
+      researchApi.deleteWorkspace(workspaceId, force),
+    onSuccess: (_data, vars) => {
+      if (selectedWsId === vars.workspaceId) setSelectedWsId("all");
+      queryClient.invalidateQueries({ queryKey: ["workspaces"] });
+      queryClient.invalidateQueries({ queryKey: ["projects"] });
+      toast.success("Đã xóa nhóm nghiên cứu.");
+    },
+    onError: (err: Error, vars) => {
+      if (err instanceof ApiError && err.status === 409 && !vars.force) {
+        if (window.confirm(err.message)) {
+          deleteWsMut.mutate({ workspaceId: vars.workspaceId, force: true });
+        }
+        return;
+      }
+      toast.error(err.message);
+    },
   });
 
   function handleCreateWs(e: FormEvent) {
@@ -577,6 +607,19 @@ export function ProjectsPage() {
                 + Tạo đề tài
               </button>
             )}
+            {activeWs && activeWs.my_role === "owner" && (
+              <button
+                type="button"
+                className="pm-invite-ghost text-[var(--status-danger)]"
+                disabled={deleteWsMut.isPending}
+                onClick={() => {
+                  if (!window.confirm(`Xóa nhóm "${activeWs.name}"?`)) return;
+                  deleteWsMut.mutate({ workspaceId: activeWs.id });
+                }}
+              >
+                Xóa nhóm
+              </button>
+            )}
           </div>
         </div>
 
@@ -765,6 +808,21 @@ export function ProjectsPage() {
                                       >
                                         <MaterialIcon name="archive" size={15} />
                                         <span>Lưu trữ</span>
+                                      </button>
+                                      <button
+                                        type="button"
+                                        role="menuitem"
+                                        className="flex w-full items-center gap-2 px-3 py-1.5 text-[13px] text-[var(--status-danger)] bg-transparent border-0 cursor-pointer hover:bg-[var(--surface-hover)]"
+                                        onClick={() => {
+                                          setOpenMenuId(null);
+                                          setOpenMenuAnchor(null);
+                                          if (window.confirm(`Xóa vĩnh viễn đề tài "${p.title}" và toàn bộ công việc/tài nguyên bên trong?`)) {
+                                            deleteProjMut.mutate(p.id);
+                                          }
+                                        }}
+                                      >
+                                        <MaterialIcon name="close" size={15} />
+                                        <span>Xóa đề tài</span>
                                       </button>
                                     </>
                                   )}

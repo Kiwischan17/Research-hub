@@ -444,6 +444,8 @@ export const researchApi = {
   listWorkspaces: () => apiFetch<WorkspaceSummary[]>("/workspaces"),
   createWorkspace: (payload: { name: string; slug: string; description?: string; creator_role?: "owner" | "member" }) =>
     apiFetch<WorkspaceSummary>("/workspaces", { method: "POST", body: JSON.stringify(payload) }),
+  deleteWorkspace: (workspaceId: string, force = false) =>
+    apiFetch<void>(`/workspaces/${workspaceId}?force=${force}`, { method: "DELETE" }),
   listProjects: (params?: { workspace_id?: string; standalone?: boolean }) => {
     const q = new URLSearchParams();
     if (params?.standalone) q.set("standalone", "true");
@@ -475,6 +477,8 @@ export const researchApi = {
     apiFetch<void>(`/invitations/${invitationId}`, { method: "DELETE" }),
   archiveProject: (projectId: string) =>
     apiFetch<ProjectSummary>(`/projects/${projectId}/archive`, { method: "PATCH" }),
+  deleteProject: (projectId: string) =>
+    apiFetch<void>(`/projects/${projectId}`, { method: "DELETE" }),
   updateProjectStatus: (projectId: string, status: string) =>
     apiFetch<ProjectSummary>(`/projects/${projectId}`, { method: "PATCH", body: JSON.stringify({ status }) }),
 
