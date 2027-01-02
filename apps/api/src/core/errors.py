@@ -1,7 +1,10 @@
 import logging
+import re
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse
+
+from core.config import get_settings
 
 logger = logging.getLogger("researchos.security")
 
@@ -47,8 +50,24 @@ def register_exception_handlers(app: FastAPI) -> None:
 
     @app.exception_handler(Exception)
     async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONResponse:
-        logger.exception("Unhandled server exception on %s %s", request.method, request.url.path)
+        root = exc.__cause__ or exc
+        safe_msg = re.sub(r"://[^@\s]+@", "://***@", str(root))[:240]
+        logger.error(
+            "Unhandled server exception on %s %s (%s: %s)",
+            request.method,
+            request.url.path,
+            type(root).__name__,
+            safe_msg,
+        )
+        # The outer ServerErrorMiddleware can bypass the inner CORS middleware.
+        # Keep the existing exact origin allowlist for error responses as well.
+        origin = request.headers.get("origin")
+        headers = {"Cache-Control": "no-store", "Vary": "Origin"}
+        if origin and origin in get_settings().cors_origin_list:
+            headers["Access-Control-Allow-Origin"] = origin
+            headers["Access-Control-Allow-Credentials"] = "true"
         return JSONResponse(
+            headers=headers,
             status_code=500,
             media_type="application/problem+json",
             content={

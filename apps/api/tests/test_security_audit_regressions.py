@@ -202,3 +202,36 @@ def test_beta_allowlist_blocks_uninvited_and_revoked_users(monkeypatch: pytest.M
         assert revoked_err.value.status == 403
     finally:
         get_settings.cache_clear()
+
+
+def test_unhandled_500_includes_allowed_cors_and_redacts_credentials(monkeypatch, caplog):
+    from fastapi.testclient import TestClient
+    from core.config import get_settings
+    from core.security import AuthenticatedUser, get_current_user, get_db_session
+    from main import create_app
+
+    monkeypatch.setenv("CORS_ORIGINS", "https://poel-lab.vercel.app")
+    get_settings.cache_clear()
+    app = create_app()
+    app.dependency_overrides[get_current_user] = lambda: AuthenticatedUser(user_id=uuid4(), email="lead@lab.edu.vn")
+
+    def _broken_db():
+        raise RuntimeError("connect failed postgresql://researchos_api:supersecretpass@db.example:5432/postgres")
+
+    app.dependency_overrides[get_db_session] = _broken_db
+    try:
+        client = TestClient(app, raise_server_exceptions=False)
+        with caplog.at_level("ERROR", logger="researchos.security"):
+            res = client.get("/api/v1/me", headers={"Origin": "https://poel-lab.vercel.app"})
+        assert res.status_code == 500
+        assert res.headers.get("access-control-allow-origin") == "https://poel-lab.vercel.app"
+        assert res.headers.get("access-control-allow-credentials") == "true"
+        assert "supersecretpass" not in res.text
+        assert "supersecretpass" not in caplog.text
+
+        disallowed = client.get("/api/v1/me", headers={"Origin": "https://evil.example"})
+        assert disallowed.status_code == 500
+        assert "access-control-allow-origin" not in disallowed.headers
+    finally:
+        app.dependency_overrides.clear()
+        get_settings.cache_clear()

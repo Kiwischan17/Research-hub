@@ -1,6 +1,8 @@
 from collections.abc import Generator
+import os
 from sqlalchemy import create_engine, text
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
+from sqlalchemy.pool import NullPool
 
 from core.config import get_settings
 
@@ -14,11 +16,21 @@ def _build_engine():
     settings = get_settings()
     if not settings.database_url:
         return None
+    is_serverless = settings.is_production or bool(os.environ.get("VERCEL"))
+    connect_args = {"connect_timeout": 10} if settings.database_url.startswith("postgres") else {}
+    if is_serverless:
+        return create_engine(
+            settings.database_url,
+            poolclass=NullPool,
+            pool_pre_ping=True,
+            connect_args=connect_args,
+        )
     return create_engine(
         settings.database_url,
         pool_pre_ping=True,
         pool_size=5,
         max_overflow=5,
+        connect_args=connect_args,
     )
 
 

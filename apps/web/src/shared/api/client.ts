@@ -9,6 +9,15 @@ export interface ApiProblemDetail {
   detail?: string;
 }
 
+export class ApiError extends Error {
+  status: number;
+  constructor(status: number, message: string) {
+    super(message);
+    this.name = "ApiError";
+    this.status = status;
+  }
+}
+
 export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
   const headers = new Headers(init.headers);
   headers.set("Accept", "application/json");
@@ -33,7 +42,7 @@ export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise
     } catch {
       // ignore
     }
-    throw new Error(message);
+    throw new ApiError(response.status, message);
   }
   if (response.status === 204) {
     return undefined as T;

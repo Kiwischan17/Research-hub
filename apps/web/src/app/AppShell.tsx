@@ -1,7 +1,7 @@
 import { FormEvent, useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, Outlet, useLocation, useNavigate } from "react-router-dom";
-import { SearchHit, researchApi } from "../shared/api/client";
+import { ApiError, SearchHit, researchApi } from "../shared/api/client";
 import { supabase } from "../shared/api/supabase";
 import { SettingsModal, SettingsTab } from "../shared/ui/SettingsModal";
 import { FloatingFocusTimer } from "../features/toolkit/FloatingFocusTimer";
@@ -247,24 +247,36 @@ export function AppShell() {
     <div className="ros-workspace-frame" data-project-dock={inProjectWorkspace}>
       {signOutError&&<p className="folio-global-error" role="alert">Chưa đăng xuất được. Hãy thử lại.</p>}
       <main id="researchos-content" tabIndex={-1} className="mp-app-main" data-home={fullBleed} data-toolkit={location.pathname.startsWith("/toolkit/")}>
-        {email && me.isError ? (
-          <div className="max-w-md mx-auto my-16 p-6 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-panel)] space-y-3 text-center">
-            <h2 className="text-base font-semibold text-[var(--text-primary)] m-0">Chưa có quyền truy cập Beta</h2>
-            <p className="text-xs text-[var(--text-secondary)] m-0 leading-relaxed">
-              {me.error instanceof Error
-                ? me.error.message
-                : "Tài khoản Google của bạn chưa nằm trong danh sách mời Beta nội bộ POEL."}
-            </p>
-            <p className="text-[11px] text-[var(--text-secondary)] m-0">
-              Email hiện tại: <strong>{email}</strong>
-            </p>
-            <div className="pt-2">
-              <button type="button" className="ros-btn-primary !text-xs" onClick={signOut}>
-                Đăng xuất
-              </button>
+        {email && me.isError ? (() => {
+          const isBetaDenied = me.error instanceof ApiError && me.error.status === 403;
+          return (
+            <div className="max-w-md mx-auto my-16 p-6 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-panel)] space-y-3 text-center">
+              <h2 className="text-base font-semibold text-[var(--text-primary)] m-0">
+                {isBetaDenied ? "Chưa có quyền truy cập Beta" : "Không thể kết nối máy chủ POEL"}
+              </h2>
+              <p className="text-xs text-[var(--text-secondary)] m-0 leading-relaxed">
+                {me.error instanceof Error
+                  ? me.error.message
+                  : isBetaDenied
+                    ? "Tài khoản Google của bạn chưa nằm trong danh sách mời Beta nội bộ POEL."
+                    : "Máy chủ tạm thời không phản hồi. Vui lòng thử lại sau ít phút."}
+              </p>
+              <p className="text-[11px] text-[var(--text-secondary)] m-0">
+                Email hiện tại: <strong>{email}</strong>
+              </p>
+              <div className="pt-2 flex items-center justify-center gap-2">
+                {!isBetaDenied && (
+                  <button type="button" className="ros-btn-secondary !text-xs" onClick={() => me.refetch()}>
+                    Thử lại
+                  </button>
+                )}
+                <button type="button" className="ros-btn-primary !text-xs" onClick={signOut}>
+                  Đăng xuất
+                </button>
+              </div>
             </div>
-          </div>
-        ) : (
+          );
+        })() : (
           <Outlet context={{ openSettings, openFocusTimer }} />
         )}
       </main>
