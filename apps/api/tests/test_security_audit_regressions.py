@@ -235,3 +235,17 @@ def test_unhandled_500_includes_allowed_cors_and_redacts_credentials(monkeypatch
     finally:
         app.dependency_overrides.clear()
         get_settings.cache_clear()
+
+
+def test_settings_strip_trailing_newlines_from_pasted_env_vars(monkeypatch):
+    from core.config import get_settings
+
+    monkeypatch.setenv("DATABASE_URL", "postgresql://u:p@aws-1-ap-southeast-1.pooler.supabase.com:5432/postgres\r\n")
+    monkeypatch.setenv("SUPABASE_URL", "https://example.supabase.co\n ")
+    get_settings.cache_clear()
+    try:
+        settings = get_settings()
+        assert settings.database_url == "postgresql://u:p@aws-1-ap-southeast-1.pooler.supabase.com:5432/postgres"
+        assert settings.supabase_url == "https://example.supabase.co"
+    finally:
+        get_settings.cache_clear()

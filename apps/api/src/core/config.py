@@ -1,5 +1,6 @@
 from functools import lru_cache
 import re
+from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -44,6 +45,24 @@ class Settings(BaseSettings):
     # Internal Beta Allowlist (backend-enforced access control)
     beta_allowlist_enabled: bool = False
     beta_allowed_emails: str = ""
+
+    @field_validator(
+        "database_url",
+        "database_migration_url",
+        "supabase_url",
+        "supabase_jwks_url",
+        "supabase_jwt_audience",
+        "supabase_jwt_issuer",
+        "supabase_service_role_key",
+        "google_client_id",
+        "google_client_secret",
+        "google_redirect_uri",
+        "oauth_token_encryption_key",
+        mode="before",
+    )
+    @classmethod
+    def _strip_env_whitespace(cls, value: object) -> object:
+        return value.strip() if isinstance(value, str) else value
 
     @property
     def is_production(self) -> bool:
