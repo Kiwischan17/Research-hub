@@ -132,6 +132,74 @@ def create_project_event(
     )
 
 
+class EventUpdateIn(BaseModel):
+    title: str | None = Field(default=None, min_length=2, max_length=160)
+    event_type: Literal["meeting", "milestone", "deadline", "review_due", "defense"] | None = None
+    start_at: datetime | None = None
+    end_at: datetime | None = None
+    location: str | None = None
+    meeting_url: str | None = None
+
+
+@router.patch("/projects/{project_id}/events/{event_id}", response_model=EventOut)
+def update_project_event(
+    project_id: UUID,
+    event_id: UUID,
+    body: EventUpdateIn,
+    user: AuthenticatedUser = Depends(get_current_user),
+    db: Session = Depends(get_db_session),
+) -> EventOut:
+    role = require_project_role(db, project_id, user.user_id, allowed_roles=("lead", "member", "supervisor"))
+    ev = db.get(CalendarEvent, event_id)
+    if ev is None or ev.project_id != project_id:
+        raise ProblemDetailException(404, "Not Found", "Event not found.")
+    if role != "lead" and ev.organizer_id != user.user_id:
+        raise ProblemDetailException(403, "Forbidden", "Only the organizer or project lead can edit this event.")
+    if body.title is not None:
+        ev.title = body.title.strip()
+    if body.event_type is not None:
+        ev.event_type = body.event_type
+    if body.start_at is not None:
+        ev.start_at = body.start_at
+    if body.end_at is not None:
+        ev.end_at = body.end_at
+    if ev.end_at <= ev.start_at:
+        raise ProblemDetailException(422, "Invalid Time Range", "end_at must be after start_at.")
+    if "location" in body.model_fields_set:
+        ev.location = body.location
+    if "meeting_url" in body.model_fields_set:
+        ev.meeting_url = validate_safe_http_url(body.meeting_url, field_name="meeting_url") if body.meeting_url else None
+    db.commit()
+    db.refresh(ev)
+    return EventOut(
+        id=ev.id,
+        project_id=ev.project_id,
+        title=ev.title,
+        event_type=ev.event_type,
+        start_at=ev.start_at,
+        end_at=ev.end_at,
+        location=ev.location,
+        meeting_url=ev.meeting_url,
+    )
+
+
+@router.delete("/projects/{project_id}/events/{event_id}", status_code=204)
+def delete_project_event(
+    project_id: UUID,
+    event_id: UUID,
+    user: AuthenticatedUser = Depends(get_current_user),
+    db: Session = Depends(get_db_session),
+) -> None:
+    role = require_project_role(db, project_id, user.user_id, allowed_roles=("lead", "member", "supervisor"))
+    ev = db.get(CalendarEvent, event_id)
+    if ev is None or ev.project_id != project_id:
+        raise ProblemDetailException(404, "Not Found", "Event not found.")
+    if role != "lead" and ev.organizer_id != user.user_id:
+        raise ProblemDetailException(403, "Forbidden", "Only the organizer or project lead can delete this event.")
+    db.delete(ev)
+    db.commit()
+
+
 @router.get("/projects/{project_id}/polls", response_model=list[PollOut])
 def list_project_polls(
     project_id: UUID,

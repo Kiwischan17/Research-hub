@@ -365,8 +365,48 @@ def update_resource_share(
         resource.share_scope = body.share_scope
     if body.is_pinned is not None:
         resource.is_pinned = body.is_pinned
-    if body.folder_id is not None:
+    if "folder_id" in body.model_fields_set:
         resource.folder_id = body.folder_id
+    db.commit()
+    db.refresh(resource)
+    return _to_resource_out(db, resource, user.user_id)
+
+
+class ResourceUpdateIn(BaseModel):
+    title: str | None = Field(default=None, min_length=1, max_length=200)
+    resource_type: str | None = None
+    folder_id: UUID | None = None
+    share_scope: Literal["private", "restricted", "project", "workspace", "lead_only"] | None = None
+    external_url: str | None = None
+
+
+@router.patch("/projects/{project_id}/resources/{resource_id}", response_model=ResourceOut)
+def update_project_resource(
+    project_id: UUID,
+    resource_id: UUID,
+    body: ResourceUpdateIn,
+    user: AuthenticatedUser = Depends(get_current_user),
+    db: Session = Depends(get_db_session),
+) -> ResourceOut:
+    require_project_role(db, project_id, user.user_id, allowed_roles=("lead", "member"))
+    resource = db.get(Resource, resource_id)
+    if resource is None or resource.project_id != project_id or resource.archived_at is not None:
+        raise ProblemDetailException(404, "Not Found", "Resource not found.")
+    _, can_edit, _, can_share, _ = resolve_resource_access(db, resource, user.user_id)
+    if not can_edit and not can_share:
+        raise ProblemDetailException(403, "Forbidden", "You do not have permission to edit this resource.")
+    if body.title is not None:
+        resource.title = body.title.strip()
+    if body.resource_type is not None:
+        resource.resource_type = body.resource_type
+    if "folder_id" in body.model_fields_set:
+        resource.folder_id = body.folder_id
+    if body.share_scope is not None:
+        if not can_share:
+            raise ProblemDetailException(403, "Forbidden", "Only the resource owner or project lead can change sharing.")
+        resource.share_scope = body.share_scope
+    if "external_url" in body.model_fields_set:
+        resource.external_url = validate_safe_http_url(body.external_url, field_name="external_url") if body.external_url else None
     db.commit()
     db.refresh(resource)
     return _to_resource_out(db, resource, user.user_id)
@@ -501,6 +541,69 @@ def create_project_issue(
         options_considered=issue.options_considered,
         status=issue.status,
     )
+
+
+class IssueUpdateIn(BaseModel):
+    title: str | None = Field(default=None, min_length=2, max_length=200)
+    context: str | None = None
+    research_question: str | None = None
+    options_considered: str | None = None
+    status: Literal["open", "in_discussion", "resolved", "closed"] | None = None
+
+
+@router.patch("/projects/{project_id}/issues/{issue_id}", response_model=IssueOut)
+def update_project_issue(
+    project_id: UUID,
+    issue_id: UUID,
+    body: IssueUpdateIn,
+    user: AuthenticatedUser = Depends(get_current_user),
+    db: Session = Depends(get_db_session),
+) -> IssueOut:
+    role = require_project_role(db, project_id, user.user_id, allowed_roles=("lead", "member", "supervisor"))
+    issue = db.get(ResearchIssue, issue_id)
+    if issue is None or issue.project_id != project_id:
+        raise ProblemDetailException(404, "Not Found", "Issue not found.")
+    if role != "lead" and issue.created_by != user.user_id and issue.owner_id != user.user_id:
+        raise ProblemDetailException(403, "Forbidden", "Only the issue author or project lead can update this issue.")
+    if body.title is not None:
+        issue.title = body.title.strip()
+    if "context" in body.model_fields_set:
+        issue.context = body.context
+    if "research_question" in body.model_fields_set:
+        issue.research_question = body.research_question
+    if "options_considered" in body.model_fields_set:
+        issue.options_considered = body.options_considered
+    if body.status is not None:
+        issue.status = body.status
+    db.commit()
+    db.refresh(issue)
+    return IssueOut(
+        id=issue.id,
+        project_id=issue.project_id,
+        code=issue.code,
+        title=issue.title,
+        context=issue.context,
+        research_question=issue.research_question,
+        options_considered=issue.options_considered,
+        status=issue.status,
+    )
+
+
+@router.delete("/projects/{project_id}/issues/{issue_id}", status_code=204)
+def delete_project_issue(
+    project_id: UUID,
+    issue_id: UUID,
+    user: AuthenticatedUser = Depends(get_current_user),
+    db: Session = Depends(get_db_session),
+) -> None:
+    role = require_project_role(db, project_id, user.user_id, allowed_roles=("lead", "member", "supervisor"))
+    issue = db.get(ResearchIssue, issue_id)
+    if issue is None or issue.project_id != project_id:
+        raise ProblemDetailException(404, "Not Found", "Issue not found.")
+    if role != "lead" and issue.created_by != user.user_id:
+        raise ProblemDetailException(403, "Forbidden", "Only the issue author or project lead can delete this issue.")
+    db.delete(issue)
+    db.commit()
 
 
 @router.get("/projects/{project_id}/threads/{entity_type}/{entity_id}/comments", response_model=list[CommentOut])

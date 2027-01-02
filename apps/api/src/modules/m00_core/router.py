@@ -12,6 +12,7 @@ from core.errors import ProblemDetailException
 from core.security import AuthenticatedUser, get_current_user, get_db_session, require_project_role
 from core.validation import validate_safe_http_url
 from modules.m00_core.models import AuditLog, Project, ProjectMember, User, Workspace, WorkspaceMember
+from modules.m02_workspace.models import Resource, ResourcePermission
 
 router = APIRouter(tags=["M00 System Core"])
 
@@ -241,6 +242,71 @@ def add_workspace_member(
     return {"workspace_id": str(workspace_id), "user_id": str(target.id), "role": body.role}
 
 
+@router.get("/workspaces/{workspace_id}/members", response_model=list[ProjectMemberOut])
+def list_workspace_members(
+    workspace_id: UUID,
+    auth_user: AuthenticatedUser = Depends(get_current_user),
+    db: Session = Depends(get_db_session),
+) -> list[ProjectMemberOut]:
+    membership = db.execute(
+        select(WorkspaceMember).where(
+            WorkspaceMember.workspace_id == workspace_id,
+            WorkspaceMember.user_id == auth_user.user_id,
+        )
+    ).scalar_one_or_none()
+    if membership is None:
+        raise ProblemDetailException(403, "Forbidden", "You are not a member of this workspace.")
+    rows = db.execute(
+        select(WorkspaceMember, User)
+        .join(User, User.id == WorkspaceMember.user_id)
+        .where(WorkspaceMember.workspace_id == workspace_id)
+        .order_by(User.full_name.asc())
+    ).all()
+    return [
+        ProjectMemberOut(user_id=u.id, email=u.email, full_name=u.full_name, avatar_url=u.avatar_url, role=wm.role)
+        for wm, u in rows
+    ]
+
+
+@router.delete("/workspaces/{workspace_id}/members/{member_user_id}", status_code=204)
+def remove_workspace_member(
+    workspace_id: UUID,
+    member_user_id: UUID,
+    auth_user: AuthenticatedUser = Depends(get_current_user),
+    db: Session = Depends(get_db_session),
+) -> None:
+    actor = db.execute(
+        select(WorkspaceMember).where(
+            WorkspaceMember.workspace_id == workspace_id,
+            WorkspaceMember.user_id == auth_user.user_id,
+        )
+    ).scalar_one_or_none()
+    if actor is None or actor.role != "owner":
+        raise ProblemDetailException(403, "Forbidden", "Only workspace owners can remove workspace members.")
+    target = db.execute(
+        select(WorkspaceMember).where(
+            WorkspaceMember.workspace_id == workspace_id,
+            WorkspaceMember.user_id == member_user_id,
+        )
+    ).scalar_one_or_none()
+    if target is None:
+        raise ProblemDetailException(404, "Member Not Found", "User is not a member of this workspace.")
+    if target.role == "owner":
+        owner_count = len(
+            db.execute(
+                select(WorkspaceMember.user_id).where(
+                    WorkspaceMember.workspace_id == workspace_id,
+                    WorkspaceMember.role == "owner",
+                )
+            ).all()
+        )
+        if owner_count <= 1:
+            raise ProblemDetailException(409, "Conflict", "Cannot remove the last workspace owner.")
+    db.delete(target)
+    _record_audit(db, auth_user.user_id, "workspace.member_removed", "user", member_user_id, workspace_id=workspace_id)
+    db.commit()
+
+
 @router.get("/projects", response_model=list[ProjectOut])
 def list_my_projects(
     workspace_id: UUID | None = None,
@@ -398,8 +464,105 @@ def remove_project_member(
             raise ProblemDetailException(409, "Conflict", "Cannot remove the last project lead.")
 
     db.delete(target_member)
+    now = datetime.now(timezone.utc)
+    proj_res_ids = db.execute(select(Resource.id).where(Resource.project_id == project_id)).scalars().all()
+    if proj_res_ids:
+        perms = db.execute(
+            select(ResourcePermission).where(
+                ResourcePermission.resource_id.in_(proj_res_ids),
+                ResourcePermission.user_id == member_user_id,
+                ResourcePermission.revoked_at.is_(None),
+            )
+        ).scalars().all()
+        for perm in perms:
+            perm.revoked_at = now
     _record_audit(db, auth_user.user_id, "project.member_removed", "user", member_user_id, project_id=project_id)
     db.commit()
+
+
+class ProjectMemberRoleUpdateIn(BaseModel):
+    role: Literal["lead", "member", "supervisor", "viewer"]
+
+
+@router.patch("/projects/{project_id}/members/{member_user_id}", response_model=ProjectMemberOut)
+def update_project_member_role(
+    project_id: UUID,
+    member_user_id: UUID,
+    body: ProjectMemberRoleUpdateIn,
+    auth_user: AuthenticatedUser = Depends(get_current_user),
+    db: Session = Depends(get_db_session),
+) -> ProjectMemberOut:
+    require_project_role(db, project_id, auth_user.user_id, allowed_roles=("lead",))
+    target_member = db.execute(
+        select(ProjectMember).where(ProjectMember.project_id == project_id, ProjectMember.user_id == member_user_id)
+    ).scalar_one_or_none()
+    if target_member is None:
+        raise ProblemDetailException(404, "Member Not Found", "User is not a member of this project.")
+    if target_member.role == "lead" and body.role != "lead":
+        lead_count = len(
+            db.execute(
+                select(ProjectMember.user_id).where(ProjectMember.project_id == project_id, ProjectMember.role == "lead")
+            ).all()
+        )
+        if lead_count <= 1:
+            raise ProblemDetailException(409, "Conflict", "Cannot demote the last project lead.")
+    target_member.role = body.role
+    target_user = db.get(User, member_user_id)
+    _record_audit(
+        db,
+        auth_user.user_id,
+        "project.member_role_updated",
+        "user",
+        member_user_id,
+        project_id=project_id,
+        metadata={"role": body.role},
+    )
+    db.commit()
+    return ProjectMemberOut(
+        user_id=member_user_id,
+        email=target_user.email if target_user else "",
+        full_name=target_user.full_name if target_user else "Member",
+        avatar_url=target_user.avatar_url if target_user else None,
+        role=target_member.role,
+    )
+
+
+class ProjectUpdateIn(BaseModel):
+    title: str | None = Field(default=None, min_length=2, max_length=160)
+    description: str | None = None
+    status: Literal["active", "paused", "completed", "archived"] | None = None
+
+
+@router.patch("/projects/{project_id}", response_model=ProjectOut)
+def update_project(
+    project_id: UUID,
+    body: ProjectUpdateIn,
+    auth_user: AuthenticatedUser = Depends(get_current_user),
+    db: Session = Depends(get_db_session),
+) -> ProjectOut:
+    require_project_role(db, project_id, auth_user.user_id, allowed_roles=("lead",))
+    project = db.get(Project, project_id)
+    if project is None:
+        raise ProblemDetailException(404, "Not Found", "Project not found.")
+    if body.title is not None:
+        project.title = body.title
+    if "description" in body.model_fields_set:
+        project.description = body.description
+    if body.status is not None:
+        project.status = body.status
+        project.archived_at = datetime.now(timezone.utc) if body.status == "archived" else None
+    _record_audit(db, auth_user.user_id, "project.updated", "project", project.id, project_id=project.id)
+    db.commit()
+    db.refresh(project)
+    return ProjectOut(
+        id=project.id,
+        workspace_id=project.workspace_id,
+        title=project.title,
+        slug=project.slug,
+        description=project.description,
+        status=project.status,
+        my_role="lead",
+    )
 
 
 @router.patch("/projects/{project_id}/archive", response_model=ProjectOut)

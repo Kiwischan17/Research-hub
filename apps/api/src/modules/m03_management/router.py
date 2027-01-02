@@ -238,6 +238,56 @@ def create_milestone(
     return MilestoneOut(id=ms.id, project_id=ms.project_id, title=ms.title, description=ms.description, due_at=ms.due_at, status=ms.status)
 
 
+class MilestoneUpdateIn(BaseModel):
+    title: str | None = Field(default=None, min_length=2, max_length=160)
+    description: str | None = None
+    due_at: datetime | None = None
+    status: Literal["planned", "in_progress", "completed", "missed"] | None = None
+
+
+@router.patch("/projects/{project_id}/milestones/{milestone_id}", response_model=MilestoneOut)
+def update_milestone(
+    project_id: UUID,
+    milestone_id: UUID,
+    body: MilestoneUpdateIn,
+    user: AuthenticatedUser = Depends(get_current_user),
+    db: Session = Depends(get_db_session),
+) -> MilestoneOut:
+    require_project_role(db, project_id, user.user_id, allowed_roles=("lead",))
+    ms = db.get(Milestone, milestone_id)
+    if ms is None or ms.project_id != project_id:
+        raise ProblemDetailException(404, "Not Found", "Milestone not found.")
+    if body.title is not None:
+        ms.title = body.title.strip()
+    if "description" in body.model_fields_set:
+        ms.description = body.description
+    if "due_at" in body.model_fields_set:
+        ms.due_at = body.due_at
+    if body.status is not None:
+        ms.status = body.status
+    db.commit()
+    db.refresh(ms)
+    return MilestoneOut(id=ms.id, project_id=ms.project_id, title=ms.title, description=ms.description, due_at=ms.due_at, status=ms.status)
+
+
+@router.delete("/projects/{project_id}/milestones/{milestone_id}", status_code=204)
+def delete_milestone(
+    project_id: UUID,
+    milestone_id: UUID,
+    user: AuthenticatedUser = Depends(get_current_user),
+    db: Session = Depends(get_db_session),
+) -> None:
+    require_project_role(db, project_id, user.user_id, allowed_roles=("lead",))
+    ms = db.get(Milestone, milestone_id)
+    if ms is None or ms.project_id != project_id:
+        raise ProblemDetailException(404, "Not Found", "Milestone not found.")
+    linked_tasks = db.execute(select(Task).where(Task.milestone_id == ms.id)).scalars().all()
+    for t in linked_tasks:
+        t.milestone_id = None
+    db.delete(ms)
+    db.commit()
+
+
 @router.get("/projects/{project_id}/tasks", response_model=list[TaskOut])
 def list_project_tasks(
     project_id: UUID,
@@ -440,6 +490,23 @@ def toggle_task_checklist(
     db.commit()
     db.refresh(item)
     return ChecklistItemOut(id=item.id, task_id=item.task_id, label=item.label, is_done=item.is_done)
+
+
+@router.delete("/projects/{project_id}/tasks/{task_id}/checklists/{item_id}", status_code=204)
+def delete_task_checklist(
+    project_id: UUID,
+    task_id: UUID,
+    item_id: UUID,
+    user: AuthenticatedUser = Depends(get_current_user),
+    db: Session = Depends(get_db_session),
+) -> None:
+    require_project_role(db, project_id, user.user_id, allowed_roles=("lead", "member"))
+    task = db.get(Task, task_id)
+    item = db.get(TaskChecklist, item_id)
+    if task is None or task.project_id != project_id or item is None or item.task_id != task_id:
+        raise ProblemDetailException(404, "Not Found", "Checklist item not found.")
+    db.delete(item)
+    db.commit()
 
 
 @router.patch("/projects/{project_id}/tasks/{task_id}", response_model=TaskOut)

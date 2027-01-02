@@ -454,11 +454,11 @@ def _update_scoped_matrix(
 
     if body.reading_status is not None:
         entry.reading_status = body.reading_status
-    if body.assigned_to is not None:
+    if "assigned_to" in body.model_fields_set:
         entry.assigned_to = body.assigned_to
     if body.is_pinned is not None:
         entry.is_pinned = body.is_pinned
-    if body.private_notes is not None:
+    if "private_notes" in body.model_fields_set:
         entry.private_notes = body.private_notes
 
     matrix = db.execute(select(LiteratureMatrixRow).where(LiteratureMatrixRow.library_entry_id == entry.id)).scalar_one_or_none()

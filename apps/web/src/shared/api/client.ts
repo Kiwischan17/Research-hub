@@ -439,6 +439,11 @@ export const researchApi = {
   listProjectMembers: (projectId: string) => apiFetch<ProjectMember[]>(`/projects/${projectId}/members`),
   upsertProjectMember: (projectId: string, payload: { email: string; role: ProjectMember["role"] }) =>
     apiFetch<ProjectMember>(`/projects/${projectId}/members`, { method: "POST", body: JSON.stringify(payload) }),
+  updateProjectMemberRole: (projectId: string, userId: string, role: ProjectMember["role"]) =>
+    apiFetch<ProjectMember>(`/projects/${projectId}/members/${userId}`, {
+      method: "PATCH",
+      body: JSON.stringify({ role }),
+    }),
   removeProjectMember: (projectId: string, userId: string) =>
     apiFetch<void>(`/projects/${projectId}/members/${userId}`, { method: "DELETE" }),
   archiveProject: (projectId: string) =>
@@ -631,6 +636,13 @@ export const researchApi = {
   listResourceVersions: (projectId: string, resourceId: string) =>
     apiFetch<ResourceVersionItem[]>(`/projects/${projectId}/resources/${resourceId}/versions`),
   listIssues: (projectId: string) => apiFetch<ResearchIssueItem[]>(`/projects/${projectId}/issues`),
+  updateIssue: (
+    projectId: string,
+    issueId: string,
+    payload: { title?: string; context?: string | null; research_question?: string | null; status?: ResearchIssueItem["status"] }
+  ) => apiFetch<ResearchIssueItem>(`/projects/${projectId}/issues/${issueId}`, { method: "PATCH", body: JSON.stringify(payload) }),
+  deleteIssue: (projectId: string, issueId: string) =>
+    apiFetch<void>(`/projects/${projectId}/issues/${issueId}`, { method: "DELETE" }),
   createIssue: (projectId: string, payload: { code: string; title: string; research_question?: string }) =>
     apiFetch<ResearchIssueItem>(`/projects/${projectId}/issues`, { method: "POST", body: JSON.stringify(payload) }),
   listComments: (projectId: string, entityType: "resource" | "issue", entityId: string) =>
@@ -693,6 +705,13 @@ export const researchApi = {
 
   // M03 — Research Management
   listMilestones: (projectId: string) => apiFetch<MilestoneItem[]>(`/projects/${projectId}/milestones`),
+  updateMilestone: (
+    projectId: string,
+    milestoneId: string,
+    payload: { title?: string; description?: string | null; due_at?: string | null; status?: MilestoneItem["status"] }
+  ) => apiFetch<MilestoneItem>(`/projects/${projectId}/milestones/${milestoneId}`, { method: "PATCH", body: JSON.stringify(payload) }),
+  deleteMilestone: (projectId: string, milestoneId: string) =>
+    apiFetch<void>(`/projects/${projectId}/milestones/${milestoneId}`, { method: "DELETE" }),
   createMilestone: (projectId: string, payload: { title: string; due_at?: string }) =>
     apiFetch<MilestoneItem>(`/projects/${projectId}/milestones`, { method: "POST", body: JSON.stringify(payload) }),
   listTasks: (projectId: string, opts?: { includeArchived?: boolean }) =>
@@ -750,9 +769,18 @@ export const researchApi = {
       method: "PATCH",
       body: JSON.stringify({ is_done }),
     }),
+  deleteTaskChecklist: (projectId: string, taskId: string, itemId: string) =>
+    apiFetch<void>(`/projects/${projectId}/tasks/${taskId}/checklists/${itemId}`, { method: "DELETE" }),
 
   // M04 — Calendar & Scheduling
   listEvents: (projectId: string) => apiFetch<CalendarEventItem[]>(`/projects/${projectId}/events`),
+  updateEvent: (
+    projectId: string,
+    eventId: string,
+    payload: { title?: string; event_type?: CalendarEventItem["event_type"]; start_at?: string; end_at?: string; location?: string | null; meeting_url?: string | null }
+  ) => apiFetch<CalendarEventItem>(`/projects/${projectId}/events/${eventId}`, { method: "PATCH", body: JSON.stringify(payload) }),
+  deleteEvent: (projectId: string, eventId: string) =>
+    apiFetch<void>(`/projects/${projectId}/events/${eventId}`, { method: "DELETE" }),
   createEvent: (
     projectId: string,
     payload: { title: string; event_type?: CalendarEventItem["event_type"]; start_at: string; end_at: string; meeting_url?: string }
