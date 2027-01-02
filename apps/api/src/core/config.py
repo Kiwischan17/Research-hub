@@ -1,4 +1,5 @@
 from functools import lru_cache
+import re
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -50,7 +51,11 @@ class Settings(BaseSettings):
 
     @property
     def beta_allowed_email_set(self) -> frozenset[str]:
-        return frozenset(e.strip().lower() for e in self.beta_allowed_emails.split(",") if e.strip())
+        return frozenset(
+            e.strip().lower()
+            for e in re.split(r"[,;\s]+", self.beta_allowed_emails)
+            if e.strip()
+        )
 
     @property
     def cors_origin_list(self) -> list[str]:
