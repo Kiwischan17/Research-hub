@@ -156,11 +156,16 @@ export function ProjectsPage() {
   const inviteMut = useMutation({
     mutationFn: ({ projectId, email, role }: { projectId: string; email: string; role: ProjectMember["role"] }) =>
       researchApi.upsertProjectMember(projectId, { email, role }),
-    onSuccess: () => {
+    onSuccess: (res) => {
       setMemberEmail("");
       setModal(null);
-      toast.success("Đã gửi lời mời và cập nhật phân quyền.");
+      toast.success(
+        res.status === "pending"
+          ? "Đã gửi lời mời. Thành viên sẽ vào đề tài sau khi chấp nhận trong Hộp thư."
+          : "Đã cập nhật phân quyền thành viên."
+      );
       queryClient.invalidateQueries({ queryKey: ["project-members", activeId] });
+      queryClient.invalidateQueries({ queryKey: ["project-invitations", activeId] });
     },
     onError: (err: Error) => toast.error(err.message),
   });

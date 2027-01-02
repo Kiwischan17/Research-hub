@@ -82,6 +82,23 @@ export interface ProjectMember {
   full_name: string;
   avatar_url?: string | null;
   role: "lead" | "member" | "supervisor" | "viewer";
+  status?: "active" | "pending";
+}
+
+export interface MemberInvitationItem {
+  id: string;
+  scope_type: "workspace" | "project";
+  workspace_id: string | null;
+  project_id: string | null;
+  invitee_user_id: string;
+  invitee_email: string;
+  invitee_name: string;
+  role: string;
+  status: "pending" | "accepted" | "declined" | "cancelled";
+  invited_by: string;
+  inviter_name: string;
+  scope_title: string;
+  created_at: string;
 }
 
 export interface ResourceItem {
@@ -446,6 +463,16 @@ export const researchApi = {
     }),
   removeProjectMember: (projectId: string, userId: string) =>
     apiFetch<void>(`/projects/${projectId}/members/${userId}`, { method: "DELETE" }),
+  listMyInvitations: (status = "pending") =>
+    apiFetch<MemberInvitationItem[]>(`/invitations?status=${encodeURIComponent(status)}`),
+  listProjectInvitations: (projectId: string) =>
+    apiFetch<MemberInvitationItem[]>(`/projects/${projectId}/invitations`),
+  acceptInvitation: (invitationId: string) =>
+    apiFetch<MemberInvitationItem>(`/invitations/${invitationId}/accept`, { method: "POST" }),
+  declineInvitation: (invitationId: string) =>
+    apiFetch<MemberInvitationItem>(`/invitations/${invitationId}/decline`, { method: "POST" }),
+  cancelInvitation: (invitationId: string) =>
+    apiFetch<void>(`/invitations/${invitationId}`, { method: "DELETE" }),
   archiveProject: (projectId: string) =>
     apiFetch<ProjectSummary>(`/projects/${projectId}/archive`, { method: "PATCH" }),
   updateProjectStatus: (projectId: string, status: string) =>

@@ -27,6 +27,9 @@ const EVENT_TYPE_LABELS: Record<string, string> = {
   library_edit_approved: "Đã cấp quyền chỉnh sửa",
   library_edit_rejected: "Từ chối quyền chỉnh sửa",
   library_edit_revoked: "Thu hồi quyền chỉnh sửa",
+  member_invitation: "Lời mời tham gia",
+  invitation_accepted: "Đã chấp nhận lời mời",
+  invitation_declined: "Đã từ chối lời mời",
 };
 
 const ENTITY_CTA_LABELS: Record<string, string> = {
@@ -118,6 +121,26 @@ export function NotificationsPage() {
       toast.info("Đã từ chối yêu cầu chỉnh sửa.");
       queryClient.invalidateQueries({ queryKey: ["notifications"] });
       queryClient.invalidateQueries({ queryKey: ["library-edit-request"] });
+    },
+    onError: (err: Error) => toast.error(err.message),
+  });
+
+  const acceptInviteMut = useMutation({
+    mutationFn: (invitationId: string) => researchApi.acceptInvitation(invitationId),
+    onSuccess: (inv) => {
+      toast.success(`Đã tham gia ${inv.scope_title}.`);
+      queryClient.invalidateQueries({ queryKey: ["notifications"] });
+      queryClient.invalidateQueries({ queryKey: ["projects"] });
+      queryClient.invalidateQueries({ queryKey: ["workspaces"] });
+    },
+    onError: (err: Error) => toast.error(err.message),
+  });
+
+  const declineInviteMut = useMutation({
+    mutationFn: (invitationId: string) => researchApi.declineInvitation(invitationId),
+    onSuccess: () => {
+      toast.info("Đã từ chối lời mời.");
+      queryClient.invalidateQueries({ queryKey: ["notifications"] });
     },
     onError: (err: Error) => toast.error(err.message),
   });
@@ -435,7 +458,38 @@ export function NotificationsPage() {
                     </div>
                   )}
 
-                  {ctaLabel && selected.target_type && selected.target_type !== "library_edit_request" && (
+                  {selected.target_type === "invitation" && selected.target_id && (
+                    <div className="p-4 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-panel)] space-y-3 text-xs">
+                      <div className="space-y-1">
+                        <strong className="text-sm text-[var(--text-primary)] block">{selected.title}</strong>
+                        {selected.body && <p className="m-0 text-[var(--text-secondary)]">{selected.body}</p>}
+                      </div>
+                      {!selected.resolved_at ? (
+                        <div className="flex flex-wrap items-center gap-2 pt-1">
+                          <button
+                            type="button"
+                            disabled={acceptInviteMut.isPending || declineInviteMut.isPending}
+                            onClick={() => acceptInviteMut.mutate(selected.target_id!)}
+                            className="ros-btn-primary !min-h-[34px] !py-1.5 !px-4 !text-xs"
+                          >
+                            {acceptInviteMut.isPending ? "Đang xử lý…" : "Chấp nhận"}
+                          </button>
+                          <button
+                            type="button"
+                            disabled={acceptInviteMut.isPending || declineInviteMut.isPending}
+                            onClick={() => declineInviteMut.mutate(selected.target_id!)}
+                            className="ros-btn-ghost !min-h-[34px] !py-1.5 !px-4 !text-xs"
+                          >
+                            Từ chối
+                          </button>
+                        </div>
+                      ) : (
+                        <div className="text-xs font-medium text-[var(--text-secondary)]">Đã phản hồi lời mời này.</div>
+                      )}
+                    </div>
+                  )}
+
+                  {ctaLabel && selected.target_type && selected.target_type !== "library_edit_request" && selected.target_type !== "invitation" && (
                     <div className="pt-2">
                       <button
                         type="button"

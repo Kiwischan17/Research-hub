@@ -11,8 +11,9 @@ from sqlalchemy.orm import Session
 from core.errors import ProblemDetailException
 from core.security import AuthenticatedUser, get_current_user, get_db_session, require_project_role
 from core.validation import validate_safe_http_url
-from modules.m00_core.models import AuditLog, Project, ProjectMember, User, Workspace, WorkspaceMember
+from modules.m00_core.models import AuditLog, MemberInvitation, Project, ProjectMember, User, Workspace, WorkspaceMember
 from modules.m02_workspace.models import Resource, ResourcePermission
+from modules.m05_notifications.models import Notification
 
 router = APIRouter(tags=["M00 System Core"])
 
@@ -70,7 +71,9 @@ class ProjectMemberOut(BaseModel):
     user_id: UUID
     email: str
     full_name: str
+    avatar_url: str | None = None
     role: str
+    status: str = "active"
 
 
 class ProjectMemberUpsert(BaseModel):
@@ -227,19 +230,64 @@ def add_workspace_member(
     ).scalar_one_or_none()
     if existing:
         existing.role = body.role
+        _record_audit(
+            db,
+            auth_user.user_id,
+            "workspace.member_upserted",
+            "user",
+            target.id,
+            workspace_id=workspace_id,
+            metadata={"role": body.role},
+        )
+        db.commit()
+        return {"workspace_id": str(workspace_id), "user_id": str(target.id), "role": body.role, "status": "active"}
+
+    ws = db.get(Workspace, workspace_id)
+    pending = db.execute(
+        select(MemberInvitation).where(
+            MemberInvitation.scope_type == "workspace",
+            MemberInvitation.workspace_id == workspace_id,
+            MemberInvitation.invitee_user_id == target.id,
+            MemberInvitation.status == "pending",
+        )
+    ).scalar_one_or_none()
+    if pending:
+        pending.role = body.role
+        pending.invited_by = auth_user.user_id
+        inv = pending
     else:
-        db.add(WorkspaceMember(workspace_id=workspace_id, user_id=target.id, role=body.role))
+        inv = MemberInvitation(
+            scope_type="workspace",
+            workspace_id=workspace_id,
+            invitee_user_id=target.id,
+            role=body.role,
+            status="pending",
+            invited_by=auth_user.user_id,
+        )
+        db.add(inv)
+        db.flush()
+        db.add(
+            Notification(
+                user_id=target.id,
+                category="inbox_action",
+                event_type="member_invitation",
+                title=f"Lời mời tham gia nhóm: {ws.name if ws else 'Nhóm nghiên cứu'}",
+                body=f"Vai trò được mời: {body.role}",
+                target_type="invitation",
+                target_id=inv.id,
+            )
+        )
     _record_audit(
         db,
         auth_user.user_id,
-        "workspace.member_upserted",
+        "workspace.member_invited",
         "user",
         target.id,
         workspace_id=workspace_id,
-        metadata={"role": body.role},
+        metadata={"role": body.role, "invitation_id": str(inv.id)},
     )
     db.commit()
-    return {"workspace_id": str(workspace_id), "user_id": str(target.id), "role": body.role}
+    return {"workspace_id": str(workspace_id), "user_id": str(target.id), "role": body.role, "status": "pending", "invitation_id": str(inv.id)}
 
 
 @router.get("/workspaces/{workspace_id}/members", response_model=list[ProjectMemberOut])
@@ -391,6 +439,245 @@ def create_project(
     )
 
 
+class MemberInvitationOut(BaseModel):
+    id: UUID
+    scope_type: str
+    workspace_id: UUID | None = None
+    project_id: UUID | None = None
+    invitee_user_id: UUID
+    invitee_email: str
+    invitee_name: str
+    role: str
+    status: str
+    invited_by: UUID
+    inviter_name: str
+    scope_title: str
+    created_at: datetime
+
+
+def _to_invitation_out(db: Session, inv: MemberInvitation) -> MemberInvitationOut:
+    invitee = db.get(User, inv.invitee_user_id)
+    inviter = db.get(User, inv.invited_by)
+    if inv.scope_type == "workspace":
+        ws = db.get(Workspace, inv.workspace_id) if inv.workspace_id else None
+        scope_title = ws.name if ws else "Nhóm nghiên cứu"
+    else:
+        proj = db.get(Project, inv.project_id) if inv.project_id else None
+        scope_title = proj.title if proj else "Đề tài nghiên cứu"
+    return MemberInvitationOut(
+        id=inv.id,
+        scope_type=inv.scope_type,
+        workspace_id=inv.workspace_id,
+        project_id=inv.project_id,
+        invitee_user_id=inv.invitee_user_id,
+        invitee_email=invitee.email if invitee else "",
+        invitee_name=invitee.full_name if invitee else "Thành viên",
+        role=inv.role,
+        status=inv.status,
+        invited_by=inv.invited_by,
+        inviter_name=inviter.full_name if inviter else "Trưởng nhóm",
+        scope_title=scope_title,
+        created_at=inv.created_at,
+    )
+
+
+@router.get("/invitations", response_model=list[MemberInvitationOut])
+def list_my_invitations(
+    status: str | None = "pending",
+    auth_user: AuthenticatedUser = Depends(get_current_user),
+    db: Session = Depends(get_db_session),
+) -> list[MemberInvitationOut]:
+    stmt = select(MemberInvitation).where(MemberInvitation.invitee_user_id == auth_user.user_id)
+    if status is not None:
+        stmt = stmt.where(MemberInvitation.status == status)
+    rows = db.execute(stmt.order_by(MemberInvitation.created_at.desc())).scalars().all()
+    return [_to_invitation_out(db, r) for r in rows]
+
+
+@router.get("/projects/{project_id}/invitations", response_model=list[MemberInvitationOut])
+def list_project_invitations(
+    project_id: UUID,
+    auth_user: AuthenticatedUser = Depends(get_current_user),
+    db: Session = Depends(get_db_session),
+) -> list[MemberInvitationOut]:
+    require_project_role(db, project_id, auth_user.user_id, allowed_roles=("lead",))
+    rows = db.execute(
+        select(MemberInvitation)
+        .where(MemberInvitation.project_id == project_id, MemberInvitation.status == "pending")
+        .order_by(MemberInvitation.created_at.desc())
+    ).scalars().all()
+    return [_to_invitation_out(db, r) for r in rows]
+
+
+def _resolve_invitation_notifications(db: Session, invitation_id: UUID, now: datetime) -> None:
+    notifs = db.execute(
+        select(Notification).where(
+            Notification.target_type == "invitation",
+            Notification.target_id == invitation_id,
+            Notification.resolved_at.is_(None),
+        )
+    ).scalars().all()
+    for n in notifs:
+        n.resolved_at = now
+        if n.read_at is None:
+            n.read_at = now
+
+
+@router.post("/invitations/{invitation_id}/accept", response_model=MemberInvitationOut)
+def accept_invitation(
+    invitation_id: UUID,
+    auth_user: AuthenticatedUser = Depends(get_current_user),
+    db: Session = Depends(get_db_session),
+) -> MemberInvitationOut:
+    inv = db.get(MemberInvitation, invitation_id)
+    if inv is None:
+        raise ProblemDetailException(404, "Not Found", "Invitation not found.")
+    if inv.invitee_user_id != auth_user.user_id:
+        raise ProblemDetailException(403, "Forbidden", "Only the invited user can accept this invitation.")
+    if inv.status != "pending":
+        raise ProblemDetailException(409, "Conflict", f"Invitation already {inv.status}.")
+
+    now = datetime.now(timezone.utc)
+    if inv.scope_type == "workspace" and inv.workspace_id:
+        existing = db.execute(
+            select(WorkspaceMember).where(
+                WorkspaceMember.workspace_id == inv.workspace_id,
+                WorkspaceMember.user_id == auth_user.user_id,
+            )
+        ).scalar_one_or_none()
+        if existing:
+            existing.role = inv.role
+        else:
+            db.add(WorkspaceMember(workspace_id=inv.workspace_id, user_id=auth_user.user_id, role=inv.role))
+    elif inv.scope_type == "project" and inv.project_id:
+        existing = db.execute(
+            select(ProjectMember).where(
+                ProjectMember.project_id == inv.project_id,
+                ProjectMember.user_id == auth_user.user_id,
+            )
+        ).scalar_one_or_none()
+        if existing:
+            existing.role = inv.role
+        else:
+            db.add(
+                ProjectMember(
+                    project_id=inv.project_id,
+                    user_id=auth_user.user_id,
+                    role=inv.role,
+                    invited_by=inv.invited_by,
+                )
+            )
+
+    inv.status = "accepted"
+    inv.responded_at = now
+    _resolve_invitation_notifications(db, inv.id, now)
+    invitee = db.get(User, auth_user.user_id)
+    out = _to_invitation_out(db, inv)
+    if inv.invited_by != auth_user.user_id:
+        db.add(
+            Notification(
+                user_id=inv.invited_by,
+                project_id=inv.project_id,
+                category="update",
+                event_type="invitation_accepted",
+                title=f"{invitee.full_name if invitee else 'Thành viên'} đã chấp nhận lời mời vào {out.scope_title}",
+                target_type="project" if inv.project_id else None,
+                target_id=inv.project_id,
+            )
+        )
+    _record_audit(
+        db,
+        auth_user.user_id,
+        "invitation.accepted",
+        "invitation",
+        inv.id,
+        workspace_id=inv.workspace_id,
+        project_id=inv.project_id,
+    )
+    db.commit()
+    return out
+
+
+@router.post("/invitations/{invitation_id}/decline", response_model=MemberInvitationOut)
+def decline_invitation(
+    invitation_id: UUID,
+    auth_user: AuthenticatedUser = Depends(get_current_user),
+    db: Session = Depends(get_db_session),
+) -> MemberInvitationOut:
+    inv = db.get(MemberInvitation, invitation_id)
+    if inv is None:
+        raise ProblemDetailException(404, "Not Found", "Invitation not found.")
+    if inv.invitee_user_id != auth_user.user_id:
+        raise ProblemDetailException(403, "Forbidden", "Only the invited user can decline this invitation.")
+    if inv.status != "pending":
+        raise ProblemDetailException(409, "Conflict", f"Invitation already {inv.status}.")
+
+    now = datetime.now(timezone.utc)
+    inv.status = "declined"
+    inv.responded_at = now
+    _resolve_invitation_notifications(db, inv.id, now)
+    invitee = db.get(User, auth_user.user_id)
+    out = _to_invitation_out(db, inv)
+    if inv.invited_by != auth_user.user_id:
+        db.add(
+            Notification(
+                user_id=inv.invited_by,
+                project_id=inv.project_id,
+                category="update",
+                event_type="invitation_declined",
+                title=f"{invitee.full_name if invitee else 'Thành viên'} đã từ chối lời mời vào {out.scope_title}",
+                target_type="project" if inv.project_id else None,
+                target_id=inv.project_id,
+            )
+        )
+    _record_audit(
+        db,
+        auth_user.user_id,
+        "invitation.declined",
+        "invitation",
+        inv.id,
+        workspace_id=inv.workspace_id,
+        project_id=inv.project_id,
+    )
+    db.commit()
+    return out
+
+
+@router.delete("/invitations/{invitation_id}", status_code=204)
+def cancel_invitation(
+    invitation_id: UUID,
+    auth_user: AuthenticatedUser = Depends(get_current_user),
+    db: Session = Depends(get_db_session),
+) -> None:
+    inv = db.get(MemberInvitation, invitation_id)
+    if inv is None:
+        raise ProblemDetailException(404, "Not Found", "Invitation not found.")
+    allowed = inv.invited_by == auth_user.user_id
+    if not allowed and inv.project_id:
+        role = db.execute(
+            select(ProjectMember.role).where(
+                ProjectMember.project_id == inv.project_id,
+                ProjectMember.user_id == auth_user.user_id,
+            )
+        ).scalar_one_or_none()
+        allowed = role == "lead"
+    if not allowed and inv.workspace_id:
+        role = db.execute(
+            select(WorkspaceMember.role).where(
+                WorkspaceMember.workspace_id == inv.workspace_id,
+                WorkspaceMember.user_id == auth_user.user_id,
+            )
+        ).scalar_one_or_none()
+        allowed = role == "owner"
+    if not allowed:
+        raise ProblemDetailException(403, "Forbidden", "You do not have permission to cancel this invitation.")
+    now = datetime.now(timezone.utc)
+    inv.status = "cancelled"
+    inv.responded_at = now
+    _resolve_invitation_notifications(db, inv.id, now)
+    db.commit()
+
+
 @router.get("/projects/{project_id}/members", response_model=list[ProjectMemberOut])
 def list_project_members(
     project_id: UUID,
@@ -424,20 +711,73 @@ def upsert_project_member(
     ).scalar_one_or_none()
     if existing:
         existing.role = body.role
+        _record_audit(
+            db,
+            auth_user.user_id,
+            "project.member_upserted",
+            "user",
+            target.id,
+            project_id=project_id,
+            metadata={"role": body.role},
+        )
+        db.commit()
+        return ProjectMemberOut(user_id=target.id, email=target.email, full_name=target.full_name, avatar_url=target.avatar_url, role=body.role)
+
+    proj = db.get(Project, project_id)
+    pending = db.execute(
+        select(MemberInvitation).where(
+            MemberInvitation.scope_type == "project",
+            MemberInvitation.project_id == project_id,
+            MemberInvitation.invitee_user_id == target.id,
+            MemberInvitation.status == "pending",
+        )
+    ).scalar_one_or_none()
+    if pending:
+        pending.role = body.role
+        pending.invited_by = auth_user.user_id
+        inv = pending
     else:
-        db.add(ProjectMember(project_id=project_id, user_id=target.id, role=body.role, invited_by=auth_user.user_id))
+        inv = MemberInvitation(
+            scope_type="project",
+            project_id=project_id,
+            invitee_user_id=target.id,
+            role=body.role,
+            status="pending",
+            invited_by=auth_user.user_id,
+        )
+        db.add(inv)
+        db.flush()
+        db.add(
+            Notification(
+                user_id=target.id,
+                project_id=project_id,
+                category="inbox_action",
+                event_type="member_invitation",
+                title=f"Lời mời tham gia đề tài: {proj.title if proj else 'Đề tài nghiên cứu'}",
+                body=f"Vai trò được mời: {body.role}",
+                target_type="invitation",
+                target_id=inv.id,
+            )
+        )
 
     _record_audit(
         db,
         auth_user.user_id,
-        "project.member_upserted",
+        "project.member_invited",
         "user",
         target.id,
         project_id=project_id,
-        metadata={"role": body.role},
+        metadata={"role": body.role, "invitation_id": str(inv.id)},
     )
     db.commit()
-    return ProjectMemberOut(user_id=target.id, email=target.email, full_name=target.full_name, role=body.role)
+    return ProjectMemberOut(
+        user_id=target.id,
+        email=target.email,
+        full_name=target.full_name,
+        avatar_url=target.avatar_url,
+        role=body.role,
+        status="pending",
+    )
 
 
 @router.delete("/projects/{project_id}/members/{member_user_id}", status_code=204)
@@ -565,6 +905,245 @@ def update_project(
     )
 
 
+class MemberInvitationOut(BaseModel):
+    id: UUID
+    scope_type: str
+    workspace_id: UUID | None = None
+    project_id: UUID | None = None
+    invitee_user_id: UUID
+    invitee_email: str
+    invitee_name: str
+    role: str
+    status: str
+    invited_by: UUID
+    inviter_name: str
+    scope_title: str
+    created_at: datetime
+
+
+def _to_invitation_out(db: Session, inv: MemberInvitation) -> MemberInvitationOut:
+    invitee = db.get(User, inv.invitee_user_id)
+    inviter = db.get(User, inv.invited_by)
+    if inv.scope_type == "workspace":
+        ws = db.get(Workspace, inv.workspace_id) if inv.workspace_id else None
+        scope_title = ws.name if ws else "Nhóm nghiên cứu"
+    else:
+        proj = db.get(Project, inv.project_id) if inv.project_id else None
+        scope_title = proj.title if proj else "Đề tài nghiên cứu"
+    return MemberInvitationOut(
+        id=inv.id,
+        scope_type=inv.scope_type,
+        workspace_id=inv.workspace_id,
+        project_id=inv.project_id,
+        invitee_user_id=inv.invitee_user_id,
+        invitee_email=invitee.email if invitee else "",
+        invitee_name=invitee.full_name if invitee else "Thành viên",
+        role=inv.role,
+        status=inv.status,
+        invited_by=inv.invited_by,
+        inviter_name=inviter.full_name if inviter else "Trưởng nhóm",
+        scope_title=scope_title,
+        created_at=inv.created_at,
+    )
+
+
+@router.get("/invitations", response_model=list[MemberInvitationOut])
+def list_my_invitations(
+    status: str | None = "pending",
+    auth_user: AuthenticatedUser = Depends(get_current_user),
+    db: Session = Depends(get_db_session),
+) -> list[MemberInvitationOut]:
+    stmt = select(MemberInvitation).where(MemberInvitation.invitee_user_id == auth_user.user_id)
+    if status is not None:
+        stmt = stmt.where(MemberInvitation.status == status)
+    rows = db.execute(stmt.order_by(MemberInvitation.created_at.desc())).scalars().all()
+    return [_to_invitation_out(db, r) for r in rows]
+
+
+@router.get("/projects/{project_id}/invitations", response_model=list[MemberInvitationOut])
+def list_project_invitations(
+    project_id: UUID,
+    auth_user: AuthenticatedUser = Depends(get_current_user),
+    db: Session = Depends(get_db_session),
+) -> list[MemberInvitationOut]:
+    require_project_role(db, project_id, auth_user.user_id, allowed_roles=("lead",))
+    rows = db.execute(
+        select(MemberInvitation)
+        .where(MemberInvitation.project_id == project_id, MemberInvitation.status == "pending")
+        .order_by(MemberInvitation.created_at.desc())
+    ).scalars().all()
+    return [_to_invitation_out(db, r) for r in rows]
+
+
+def _resolve_invitation_notifications(db: Session, invitation_id: UUID, now: datetime) -> None:
+    notifs = db.execute(
+        select(Notification).where(
+            Notification.target_type == "invitation",
+            Notification.target_id == invitation_id,
+            Notification.resolved_at.is_(None),
+        )
+    ).scalars().all()
+    for n in notifs:
+        n.resolved_at = now
+        if n.read_at is None:
+            n.read_at = now
+
+
+@router.post("/invitations/{invitation_id}/accept", response_model=MemberInvitationOut)
+def accept_invitation(
+    invitation_id: UUID,
+    auth_user: AuthenticatedUser = Depends(get_current_user),
+    db: Session = Depends(get_db_session),
+) -> MemberInvitationOut:
+    inv = db.get(MemberInvitation, invitation_id)
+    if inv is None:
+        raise ProblemDetailException(404, "Not Found", "Invitation not found.")
+    if inv.invitee_user_id != auth_user.user_id:
+        raise ProblemDetailException(403, "Forbidden", "Only the invited user can accept this invitation.")
+    if inv.status != "pending":
+        raise ProblemDetailException(409, "Conflict", f"Invitation already {inv.status}.")
+
+    now = datetime.now(timezone.utc)
+    if inv.scope_type == "workspace" and inv.workspace_id:
+        existing = db.execute(
+            select(WorkspaceMember).where(
+                WorkspaceMember.workspace_id == inv.workspace_id,
+                WorkspaceMember.user_id == auth_user.user_id,
+            )
+        ).scalar_one_or_none()
+        if existing:
+            existing.role = inv.role
+        else:
+            db.add(WorkspaceMember(workspace_id=inv.workspace_id, user_id=auth_user.user_id, role=inv.role))
+    elif inv.scope_type == "project" and inv.project_id:
+        existing = db.execute(
+            select(ProjectMember).where(
+                ProjectMember.project_id == inv.project_id,
+                ProjectMember.user_id == auth_user.user_id,
+            )
+        ).scalar_one_or_none()
+        if existing:
+            existing.role = inv.role
+        else:
+            db.add(
+                ProjectMember(
+                    project_id=inv.project_id,
+                    user_id=auth_user.user_id,
+                    role=inv.role,
+                    invited_by=inv.invited_by,
+                )
+            )
+
+    inv.status = "accepted"
+    inv.responded_at = now
+    _resolve_invitation_notifications(db, inv.id, now)
+    invitee = db.get(User, auth_user.user_id)
+    out = _to_invitation_out(db, inv)
+    if inv.invited_by != auth_user.user_id:
+        db.add(
+            Notification(
+                user_id=inv.invited_by,
+                project_id=inv.project_id,
+                category="update",
+                event_type="invitation_accepted",
+                title=f"{invitee.full_name if invitee else 'Thành viên'} đã chấp nhận lời mời vào {out.scope_title}",
+                target_type="project" if inv.project_id else None,
+                target_id=inv.project_id,
+            )
+        )
+    _record_audit(
+        db,
+        auth_user.user_id,
+        "invitation.accepted",
+        "invitation",
+        inv.id,
+        workspace_id=inv.workspace_id,
+        project_id=inv.project_id,
+    )
+    db.commit()
+    return out
+
+
+@router.post("/invitations/{invitation_id}/decline", response_model=MemberInvitationOut)
+def decline_invitation(
+    invitation_id: UUID,
+    auth_user: AuthenticatedUser = Depends(get_current_user),
+    db: Session = Depends(get_db_session),
+) -> MemberInvitationOut:
+    inv = db.get(MemberInvitation, invitation_id)
+    if inv is None:
+        raise ProblemDetailException(404, "Not Found", "Invitation not found.")
+    if inv.invitee_user_id != auth_user.user_id:
+        raise ProblemDetailException(403, "Forbidden", "Only the invited user can decline this invitation.")
+    if inv.status != "pending":
+        raise ProblemDetailException(409, "Conflict", f"Invitation already {inv.status}.")
+
+    now = datetime.now(timezone.utc)
+    inv.status = "declined"
+    inv.responded_at = now
+    _resolve_invitation_notifications(db, inv.id, now)
+    invitee = db.get(User, auth_user.user_id)
+    out = _to_invitation_out(db, inv)
+    if inv.invited_by != auth_user.user_id:
+        db.add(
+            Notification(
+                user_id=inv.invited_by,
+                project_id=inv.project_id,
+                category="update",
+                event_type="invitation_declined",
+                title=f"{invitee.full_name if invitee else 'Thành viên'} đã từ chối lời mời vào {out.scope_title}",
+                target_type="project" if inv.project_id else None,
+                target_id=inv.project_id,
+            )
+        )
+    _record_audit(
+        db,
+        auth_user.user_id,
+        "invitation.declined",
+        "invitation",
+        inv.id,
+        workspace_id=inv.workspace_id,
+        project_id=inv.project_id,
+    )
+    db.commit()
+    return out
+
+
+@router.delete("/invitations/{invitation_id}", status_code=204)
+def cancel_invitation(
+    invitation_id: UUID,
+    auth_user: AuthenticatedUser = Depends(get_current_user),
+    db: Session = Depends(get_db_session),
+) -> None:
+    inv = db.get(MemberInvitation, invitation_id)
+    if inv is None:
+        raise ProblemDetailException(404, "Not Found", "Invitation not found.")
+    allowed = inv.invited_by == auth_user.user_id
+    if not allowed and inv.project_id:
+        role = db.execute(
+            select(ProjectMember.role).where(
+                ProjectMember.project_id == inv.project_id,
+                ProjectMember.user_id == auth_user.user_id,
+            )
+        ).scalar_one_or_none()
+        allowed = role == "lead"
+    if not allowed and inv.workspace_id:
+        role = db.execute(
+            select(WorkspaceMember.role).where(
+                WorkspaceMember.workspace_id == inv.workspace_id,
+                WorkspaceMember.user_id == auth_user.user_id,
+            )
+        ).scalar_one_or_none()
+        allowed = role == "owner"
+    if not allowed:
+        raise ProblemDetailException(403, "Forbidden", "You do not have permission to cancel this invitation.")
+    now = datetime.now(timezone.utc)
+    inv.status = "cancelled"
+    inv.responded_at = now
+    _resolve_invitation_notifications(db, inv.id, now)
+    db.commit()
+
+
 @router.patch("/projects/{project_id}/archive", response_model=ProjectOut)
 def archive_project(
     project_id: UUID,
@@ -589,3 +1168,242 @@ def archive_project(
         status=project.status,
         my_role="lead",
     )
+
+
+class MemberInvitationOut(BaseModel):
+    id: UUID
+    scope_type: str
+    workspace_id: UUID | None = None
+    project_id: UUID | None = None
+    invitee_user_id: UUID
+    invitee_email: str
+    invitee_name: str
+    role: str
+    status: str
+    invited_by: UUID
+    inviter_name: str
+    scope_title: str
+    created_at: datetime
+
+
+def _to_invitation_out(db: Session, inv: MemberInvitation) -> MemberInvitationOut:
+    invitee = db.get(User, inv.invitee_user_id)
+    inviter = db.get(User, inv.invited_by)
+    if inv.scope_type == "workspace":
+        ws = db.get(Workspace, inv.workspace_id) if inv.workspace_id else None
+        scope_title = ws.name if ws else "Nhóm nghiên cứu"
+    else:
+        proj = db.get(Project, inv.project_id) if inv.project_id else None
+        scope_title = proj.title if proj else "Đề tài nghiên cứu"
+    return MemberInvitationOut(
+        id=inv.id,
+        scope_type=inv.scope_type,
+        workspace_id=inv.workspace_id,
+        project_id=inv.project_id,
+        invitee_user_id=inv.invitee_user_id,
+        invitee_email=invitee.email if invitee else "",
+        invitee_name=invitee.full_name if invitee else "Thành viên",
+        role=inv.role,
+        status=inv.status,
+        invited_by=inv.invited_by,
+        inviter_name=inviter.full_name if inviter else "Trưởng nhóm",
+        scope_title=scope_title,
+        created_at=inv.created_at,
+    )
+
+
+@router.get("/invitations", response_model=list[MemberInvitationOut])
+def list_my_invitations(
+    status: str | None = "pending",
+    auth_user: AuthenticatedUser = Depends(get_current_user),
+    db: Session = Depends(get_db_session),
+) -> list[MemberInvitationOut]:
+    stmt = select(MemberInvitation).where(MemberInvitation.invitee_user_id == auth_user.user_id)
+    if status is not None:
+        stmt = stmt.where(MemberInvitation.status == status)
+    rows = db.execute(stmt.order_by(MemberInvitation.created_at.desc())).scalars().all()
+    return [_to_invitation_out(db, r) for r in rows]
+
+
+@router.get("/projects/{project_id}/invitations", response_model=list[MemberInvitationOut])
+def list_project_invitations(
+    project_id: UUID,
+    auth_user: AuthenticatedUser = Depends(get_current_user),
+    db: Session = Depends(get_db_session),
+) -> list[MemberInvitationOut]:
+    require_project_role(db, project_id, auth_user.user_id, allowed_roles=("lead",))
+    rows = db.execute(
+        select(MemberInvitation)
+        .where(MemberInvitation.project_id == project_id, MemberInvitation.status == "pending")
+        .order_by(MemberInvitation.created_at.desc())
+    ).scalars().all()
+    return [_to_invitation_out(db, r) for r in rows]
+
+
+def _resolve_invitation_notifications(db: Session, invitation_id: UUID, now: datetime) -> None:
+    notifs = db.execute(
+        select(Notification).where(
+            Notification.target_type == "invitation",
+            Notification.target_id == invitation_id,
+            Notification.resolved_at.is_(None),
+        )
+    ).scalars().all()
+    for n in notifs:
+        n.resolved_at = now
+        if n.read_at is None:
+            n.read_at = now
+
+
+@router.post("/invitations/{invitation_id}/accept", response_model=MemberInvitationOut)
+def accept_invitation(
+    invitation_id: UUID,
+    auth_user: AuthenticatedUser = Depends(get_current_user),
+    db: Session = Depends(get_db_session),
+) -> MemberInvitationOut:
+    inv = db.get(MemberInvitation, invitation_id)
+    if inv is None:
+        raise ProblemDetailException(404, "Not Found", "Invitation not found.")
+    if inv.invitee_user_id != auth_user.user_id:
+        raise ProblemDetailException(403, "Forbidden", "Only the invited user can accept this invitation.")
+    if inv.status != "pending":
+        raise ProblemDetailException(409, "Conflict", f"Invitation already {inv.status}.")
+
+    now = datetime.now(timezone.utc)
+    if inv.scope_type == "workspace" and inv.workspace_id:
+        existing = db.execute(
+            select(WorkspaceMember).where(
+                WorkspaceMember.workspace_id == inv.workspace_id,
+                WorkspaceMember.user_id == auth_user.user_id,
+            )
+        ).scalar_one_or_none()
+        if existing:
+            existing.role = inv.role
+        else:
+            db.add(WorkspaceMember(workspace_id=inv.workspace_id, user_id=auth_user.user_id, role=inv.role))
+    elif inv.scope_type == "project" and inv.project_id:
+        existing = db.execute(
+            select(ProjectMember).where(
+                ProjectMember.project_id == inv.project_id,
+                ProjectMember.user_id == auth_user.user_id,
+            )
+        ).scalar_one_or_none()
+        if existing:
+            existing.role = inv.role
+        else:
+            db.add(
+                ProjectMember(
+                    project_id=inv.project_id,
+                    user_id=auth_user.user_id,
+                    role=inv.role,
+                    invited_by=inv.invited_by,
+                )
+            )
+
+    inv.status = "accepted"
+    inv.responded_at = now
+    _resolve_invitation_notifications(db, inv.id, now)
+    invitee = db.get(User, auth_user.user_id)
+    out = _to_invitation_out(db, inv)
+    if inv.invited_by != auth_user.user_id:
+        db.add(
+            Notification(
+                user_id=inv.invited_by,
+                project_id=inv.project_id,
+                category="update",
+                event_type="invitation_accepted",
+                title=f"{invitee.full_name if invitee else 'Thành viên'} đã chấp nhận lời mời vào {out.scope_title}",
+                target_type="project" if inv.project_id else None,
+                target_id=inv.project_id,
+            )
+        )
+    _record_audit(
+        db,
+        auth_user.user_id,
+        "invitation.accepted",
+        "invitation",
+        inv.id,
+        workspace_id=inv.workspace_id,
+        project_id=inv.project_id,
+    )
+    db.commit()
+    return out
+
+
+@router.post("/invitations/{invitation_id}/decline", response_model=MemberInvitationOut)
+def decline_invitation(
+    invitation_id: UUID,
+    auth_user: AuthenticatedUser = Depends(get_current_user),
+    db: Session = Depends(get_db_session),
+) -> MemberInvitationOut:
+    inv = db.get(MemberInvitation, invitation_id)
+    if inv is None:
+        raise ProblemDetailException(404, "Not Found", "Invitation not found.")
+    if inv.invitee_user_id != auth_user.user_id:
+        raise ProblemDetailException(403, "Forbidden", "Only the invited user can decline this invitation.")
+    if inv.status != "pending":
+        raise ProblemDetailException(409, "Conflict", f"Invitation already {inv.status}.")
+
+    now = datetime.now(timezone.utc)
+    inv.status = "declined"
+    inv.responded_at = now
+    _resolve_invitation_notifications(db, inv.id, now)
+    invitee = db.get(User, auth_user.user_id)
+    out = _to_invitation_out(db, inv)
+    if inv.invited_by != auth_user.user_id:
+        db.add(
+            Notification(
+                user_id=inv.invited_by,
+                project_id=inv.project_id,
+                category="update",
+                event_type="invitation_declined",
+                title=f"{invitee.full_name if invitee else 'Thành viên'} đã từ chối lời mời vào {out.scope_title}",
+                target_type="project" if inv.project_id else None,
+                target_id=inv.project_id,
+            )
+        )
+    _record_audit(
+        db,
+        auth_user.user_id,
+        "invitation.declined",
+        "invitation",
+        inv.id,
+        workspace_id=inv.workspace_id,
+        project_id=inv.project_id,
+    )
+    db.commit()
+    return out
+
+
+@router.delete("/invitations/{invitation_id}", status_code=204)
+def cancel_invitation(
+    invitation_id: UUID,
+    auth_user: AuthenticatedUser = Depends(get_current_user),
+    db: Session = Depends(get_db_session),
+) -> None:
+    inv = db.get(MemberInvitation, invitation_id)
+    if inv is None:
+        raise ProblemDetailException(404, "Not Found", "Invitation not found.")
+    allowed = inv.invited_by == auth_user.user_id
+    if not allowed and inv.project_id:
+        role = db.execute(
+            select(ProjectMember.role).where(
+                ProjectMember.project_id == inv.project_id,
+                ProjectMember.user_id == auth_user.user_id,
+            )
+        ).scalar_one_or_none()
+        allowed = role == "lead"
+    if not allowed and inv.workspace_id:
+        role = db.execute(
+            select(WorkspaceMember.role).where(
+                WorkspaceMember.workspace_id == inv.workspace_id,
+                WorkspaceMember.user_id == auth_user.user_id,
+            )
+        ).scalar_one_or_none()
+        allowed = role == "owner"
+    if not allowed:
+        raise ProblemDetailException(403, "Forbidden", "You do not have permission to cancel this invitation.")
+    now = datetime.now(timezone.utc)
+    inv.status = "cancelled"
+    inv.responded_at = now
+    _resolve_invitation_notifications(db, inv.id, now)
+    db.commit()
