@@ -29,6 +29,7 @@ const ENTITY_ROUTE_FALLBACK = "/workspace";
 export function AppShell() {
   const location = useLocation(), navigate = useNavigate(), queryClient = useQueryClient();
   const [email,setEmail] = useState<string|null>(null);
+  const [authChecked,setAuthChecked] = useState<boolean>(!supabase);
   const [searchOpen,setSearchOpen] = useState(false);
   const [term,setTerm] = useState("");
   const [result,setResult] = useState<SearchHit[]|null>(null);
@@ -61,11 +62,16 @@ export function AppShell() {
     delete document.documentElement.dataset.atmosphere;
   },[theme]);
   useEffect(()=>{
-    if(!supabase)return;
+    if(!supabase){setAuthChecked(true);return;}
     let mounted=true;
-    supabase.auth.getSession().then(({data})=>{if(mounted)setEmail(data.session?.user.email??null)});
+    supabase.auth.getSession().then(({data})=>{
+      if(!mounted)return;
+      setEmail(data.session?.user.email??null);
+      setAuthChecked(true);
+    });
     const {data:sub}=supabase.auth.onAuthStateChange((event,session)=>{
       setEmail(session?.user.email??null);
+      setAuthChecked(true);
       if(event==="SIGNED_IN" && session){
         const meta = (session.user.user_metadata ?? {}) as Record<string, unknown>;
         const fullName = typeof meta.full_name === "string" ? meta.full_name : (typeof meta.name === "string" ? meta.name : undefined);
@@ -77,6 +83,11 @@ export function AppShell() {
     });
     return ()=>{mounted=false;sub.subscription.unsubscribe()};
   },[queryClient]);
+  useEffect(()=>{
+    if(authChecked && !email){
+      navigate("/login", { replace: true });
+    }
+  },[authChecked, email, navigate]);
   useEffect(()=>{
     const listener=(e:KeyboardEvent)=>{
       if (document.querySelector("dialog[open]") && !searchOpen) return;
@@ -135,6 +146,11 @@ export function AppShell() {
     location.pathname === "/workspace" ||
     location.pathname === "/tasks" ||
     (location.pathname === "/library" && Boolean(urlProjectId));
+
+  if (!authChecked || !email) {
+    return null;
+  }
+
   return <div className="mp-app-shell">
     <a className="ros-skip-link" href="#researchos-content">Đến nội dung chính</a>
     <aside className="ros-global-rail" aria-label="Điều hướng toàn cục">
