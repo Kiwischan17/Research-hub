@@ -1,7 +1,7 @@
 import { FormEvent, useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, Outlet, useLocation, useNavigate } from "react-router-dom";
-import { SearchHit, researchApi } from "../shared/api/client";
+import { ApiRequestError, SearchHit, researchApi } from "../shared/api/client";
 import { supabase } from "../shared/api/supabase";
 import { SettingsModal, SettingsTab } from "../shared/ui/SettingsModal";
 import { FloatingFocusTimer } from "../features/toolkit/FloatingFocusTimer";
@@ -53,6 +53,13 @@ export function AppShell() {
   const health=useQuery({queryKey:["api-health"],queryFn:researchApi.health,retry:false});
   const me=useQuery({queryKey:["me"],queryFn:researchApi.getMe,enabled:Boolean(email),retry:false});
   const projects=useQuery({queryKey:["projects","all"],queryFn:()=>researchApi.listProjects(),enabled:Boolean(email),retry:false});
+  const profileError = me.error instanceof ApiRequestError ? me.error : null;
+  const betaDenied = profileError?.status === 403 && profileError.problemTitle === "Beta Access Restricted";
+  const profileErrorTitle = betaDenied ? "Chưa có quyền truy cập Beta"
+    : profileError?.status === 401 ? "Phiên đăng nhập đã hết hạn"
+    : profileError?.status === 403 ? "Không có quyền truy cập"
+    : profileError?.status === null ? "Không kết nối được với POEL"
+    : "Chưa tải được hồ sơ";
   const displayName = me.data?.full_name || email || "Tài khoản";
   const initials = displayName.split(/\s+/).filter(Boolean).slice(-2).map((w) => w[0]?.toUpperCase() ?? "").join("") || "U";
 
@@ -249,23 +256,30 @@ export function AppShell() {
       <main id="researchos-content" tabIndex={-1} className="mp-app-main" data-home={fullBleed} data-toolkit={location.pathname.startsWith("/toolkit/")}>
         {email && me.isError ? (
           <div className="max-w-md mx-auto my-16 p-6 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-panel)] space-y-3 text-center">
-            <h2 className="text-base font-semibold text-[var(--text-primary)] m-0">Chưa có quyền truy cập Beta</h2>
+            <h2 className="text-base font-semibold text-[var(--text-primary)] m-0">{profileErrorTitle}</h2>
             <p className="text-xs text-[var(--text-secondary)] m-0 leading-relaxed">
               {me.error instanceof Error
                 ? me.error.message
-                : "Tài khoản Google của bạn chưa nằm trong danh sách mời Beta nội bộ POEL."}
+                : "Không tải được hồ sơ. Vui lòng thử lại."}
             </p>
             <p className="text-[11px] text-[var(--text-secondary)] m-0">
               Email hiện tại: <strong>{email}</strong>
             </p>
-            <div className="pt-2">
+            <div className="pt-2 flex flex-wrap justify-center gap-2">
+              {!betaDenied && profileError?.status !== 401 && (
+                <button type="button" className="ros-btn-primary !text-xs" disabled={me.isFetching} onClick={() => void me.refetch()}>
+                  {me.isFetching ? "Đang thử lại…" : "Thử lại"}
+                </button>
+              )}
               <button type="button" className="ros-btn-primary !text-xs" onClick={signOut}>
                 Đăng xuất
               </button>
             </div>
           </div>
-        ) : (
+        ) : me.isSuccess ? (
           <Outlet context={{ openSettings, openFocusTimer }} />
+        ) : (
+          <p role="status" className="text-center py-12 text-sm">Đang tải hồ sơ…</p>
         )}
       </main>
       {inProjectWorkspace && (
