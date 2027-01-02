@@ -446,6 +446,11 @@ export const researchApi = {
     apiFetch<WorkspaceSummary>("/workspaces", { method: "POST", body: JSON.stringify(payload) }),
   deleteWorkspace: (workspaceId: string, force = false) =>
     apiFetch<void>(`/workspaces/${workspaceId}?force=${force}`, { method: "DELETE" }),
+  addWorkspaceMember: (workspaceId: string, payload: { email: string; role: "owner" | "member" }) =>
+    apiFetch<{ workspace_id: string; user_id: string; role: string; status?: string }>(
+      `/workspaces/${workspaceId}/members`,
+      { method: "POST", body: JSON.stringify(payload) }
+    ),
   listProjects: (params?: { workspace_id?: string; standalone?: boolean }) => {
     const q = new URLSearchParams();
     if (params?.standalone) q.set("standalone", "true");

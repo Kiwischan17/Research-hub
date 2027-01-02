@@ -156,14 +156,21 @@ export function ProjectsPage() {
   });
 
   const inviteMut = useMutation({
-    mutationFn: ({ projectId, email, role }: { projectId: string; email: string; role: ProjectMember["role"] }) =>
-      researchApi.upsertProjectMember(projectId, { email, role }),
+    mutationFn: async ({ target, email, role }: { target: string; email: string; role: ProjectMember["role"] }) => {
+      if (target.startsWith("ws:")) {
+        const wsId = target.slice(3);
+        const wsRole = role === "lead" ? "owner" : "member";
+        return researchApi.addWorkspaceMember(wsId, { email, role: wsRole });
+      }
+      const projectId = target.startsWith("proj:") ? target.slice(5) : target;
+      return researchApi.upsertProjectMember(projectId, { email, role });
+    },
     onSuccess: (res) => {
       setMemberEmail("");
       setModal(null);
       toast.success(
         res.status === "pending"
-          ? "Đã gửi lời mời. Thành viên sẽ vào đề tài sau khi chấp nhận trong Hộp thư."
+          ? "Đã gửi lời mời. Thành viên sẽ tham gia sau khi chấp nhận trong Hộp thư."
           : "Đã cập nhật phân quyền thành viên."
       );
       queryClient.invalidateQueries({ queryKey: ["project-members", activeId] });
@@ -262,9 +269,9 @@ export function ProjectsPage() {
 
   function handleInvite(e: FormEvent) {
     e.preventDefault();
-    const targetId = inviteProjectId || activeId;
-    if (!targetId) return;
-    inviteMut.mutate({ projectId: targetId, email: memberEmail.trim(), role: memberRole });
+    const target = inviteProjectId || (activeId ? `proj:${activeId}` : activeWs ? `ws:${activeWs.id}` : "");
+    if (!target) return;
+    inviteMut.mutate({ target, email: memberEmail.trim(), role: memberRole });
   }
 
   const members = membersQuery.data ?? [];
@@ -595,7 +602,7 @@ export function ProjectsPage() {
                 type="button"
                 className="pm-invite-ghost"
                 onClick={() => {
-                  setInviteProjectId(activeId);
+                  setInviteProjectId(activeId ? `proj:${activeId}` : activeWs ? `ws:${activeWs.id}` : "");
                   setModal("invite");
                 }}
               >
@@ -1163,14 +1170,34 @@ export function ProjectsPage() {
             {inviteTab === "email" ? (
               <form onSubmit={handleInvite} className="pm-modal-form">
                 <div className="pm-modal-crumb">
-                  {activeWs?.name ?? "Độc lập"} / {projectList.find((p) => p.id === (inviteProjectId || activeId))?.title ?? ""}
+                  {activeWs?.name ?? "Độc lập"}
+                  {(() => {
+                    const sel = inviteProjectId || (activeId ? `proj:${activeId}` : activeWs ? `ws:${activeWs.id}` : "");
+                    if (sel.startsWith("ws:")) {
+                      const w = wsList.find((x) => x.id === sel.slice(3));
+                      return w ? ` / ${w.name}` : "";
+                    }
+                    const pid = sel.startsWith("proj:") ? sel.slice(5) : sel;
+                    const p = projectList.find((x) => x.id === pid);
+                    return p ? ` / ${p.title}` : "";
+                  })()}
                 </div>
 
                 <label className="pm-field">
                   <span>Phạm vi</span>
-                  <select value={inviteProjectId || activeId} onChange={(e) => setInviteProjectId(e.target.value)}>
+                  <select
+                    value={inviteProjectId || (activeId ? `proj:${activeId}` : activeWs ? `ws:${activeWs.id}` : "")}
+                    onChange={(e) => setInviteProjectId(e.target.value)}
+                  >
+                    {wsList
+                      .filter((w) => w.my_role === "owner")
+                      .map((w) => (
+                        <option key={`ws:${w.id}`} value={`ws:${w.id}`}>
+                          Nhóm · {w.name}
+                        </option>
+                      ))}
                     {projectList.map((p) => (
-                      <option key={p.id} value={p.id}>
+                      <option key={`proj:${p.id}`} value={`proj:${p.id}`}>
                         Đề tài · {p.title}
                       </option>
                     ))}
@@ -1190,12 +1217,19 @@ export function ProjectsPage() {
 
                 <label className="pm-field">
                   <span>Vai trò</span>
-                  <select value={memberRole} onChange={(e) => setMemberRole(e.target.value as ProjectMember["role"])}>
-                    <option value="member">Member</option>
-                    <option value="lead">Owner / Leader</option>
-                    <option value="supervisor">GVHD</option>
-                    <option value="viewer">Chỉ đọc</option>
-                  </select>
+                  {(inviteProjectId || (activeId ? `proj:${activeId}` : activeWs ? `ws:${activeWs.id}` : "")).startsWith("ws:") ? (
+                    <select value={memberRole === "lead" ? "lead" : "member"} onChange={(e) => setMemberRole(e.target.value as ProjectMember["role"])}>
+                      <option value="member">Thành viên nhóm</option>
+                      <option value="lead">Trưởng nhóm</option>
+                    </select>
+                  ) : (
+                    <select value={memberRole} onChange={(e) => setMemberRole(e.target.value as ProjectMember["role"])}>
+                      <option value="member">Member</option>
+                      <option value="lead">Owner / Leader</option>
+                      <option value="supervisor">GVHD</option>
+                      <option value="viewer">Chỉ đọc</option>
+                    </select>
+                  )}
                 </label>
 
                 <p className="pm-modal-note">Quyền được áp dụng trong phạm vi đã chọn.</p>
