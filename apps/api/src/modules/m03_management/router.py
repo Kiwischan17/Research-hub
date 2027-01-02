@@ -396,7 +396,7 @@ def create_project_task(
             Notification(
                 user_id=task.assignee_id,
                 project_id=project_id,
-                category="action_required",
+                category="inbox_action",
                 event_type="task_assigned",
                 title=f"Bạn được giao nhiệm vụ: {task.title}",
                 body=task.description,
@@ -409,7 +409,7 @@ def create_project_task(
             Notification(
                 user_id=task.reviewer_id,
                 project_id=project_id,
-                category="action_required",
+                category="inbox_action",
                 event_type="task_review_assigned",
                 title=f"Bạn được phân công kiểm tra nhiệm vụ: {task.title}",
                 body=task.description,
@@ -536,6 +536,7 @@ def update_project_task(
     if body.is_archived is not None:
         task.is_archived = body.is_archived
     if body.status is not None:
+        old_status = task.status
         task.status = body.status
         task.completed_at = datetime.now(timezone.utc) if body.status == "done" else None
         if body.status == "cancelled":
@@ -551,6 +552,47 @@ def update_project_task(
                 grant_source="task_reviewer",
                 revoked_by=user.user_id,
             )
+        elif body.status == "in_review" and old_status != "in_review":
+            review_targets: list[UUID] = []
+            if task.reviewer_id is not None:
+                review_targets = [task.reviewer_id]
+            else:
+                review_targets = list(
+                    db.execute(
+                        select(ProjectMember.user_id).where(
+                            ProjectMember.project_id == project_id,
+                            ProjectMember.role == "lead",
+                        )
+                    ).scalars().all()
+                )
+            for rid in review_targets:
+                if rid != user.user_id:
+                    db.add(
+                        Notification(
+                            user_id=rid,
+                            project_id=project_id,
+                            category="inbox_action",
+                            event_type="task_submitted_for_review",
+                            title=f"Nhiệm vụ chờ kiểm tra: {task.title}",
+                            body=task.description,
+                            target_type="task",
+                            target_id=task.id,
+                        )
+                    )
+        elif body.status == "done" and old_status != "done":
+            if task.assignee_id is not None and task.assignee_id != user.user_id:
+                db.add(
+                    Notification(
+                        user_id=task.assignee_id,
+                        project_id=project_id,
+                        category="update",
+                        event_type="task_completed",
+                        title=f"Nhiệm vụ đã hoàn thành: {task.title}",
+                        body=task.description,
+                        target_type="task",
+                        target_id=task.id,
+                    )
+                )
     if body.priority is not None:
         task.priority = body.priority
     if "size" in body.model_fields_set:
@@ -582,7 +624,7 @@ def update_project_task(
                         Notification(
                             user_id=body.assignee_id,
                             project_id=project_id,
-                            category="action_required",
+                            category="inbox_action",
                             event_type="task_assigned",
                             title=f"Bạn được giao nhiệm vụ: {task.title}",
                             body=task.description,
@@ -624,7 +666,7 @@ def update_project_task(
                         Notification(
                             user_id=body.reviewer_id,
                             project_id=project_id,
-                            category="action_required",
+                            category="inbox_action",
                             event_type="task_review_assigned",
                             title=f"Bạn được phân công kiểm tra nhiệm vụ: {task.title}",
                             body=task.description,
@@ -811,7 +853,7 @@ def attach_task_resource(
                         Notification(
                             user_id=task.reviewer_id,
                             project_id=project_id,
-                            category="action_required",
+                            category="inbox_action",
                             event_type="task_submitted_for_review",
                             title=f"Có kết quả cần kiểm tra: {task.title}",
                             body=res.title,

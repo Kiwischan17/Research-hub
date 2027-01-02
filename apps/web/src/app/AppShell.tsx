@@ -52,6 +52,8 @@ export function AppShell() {
   const request=useRef(0), dialog=useRef<HTMLDialogElement>(null), input=useRef<HTMLInputElement>(null), trigger=useRef<HTMLButtonElement>(null);
   const health=useQuery({queryKey:["api-health"],queryFn:researchApi.health,retry:false});
   const me=useQuery({queryKey:["me"],queryFn:researchApi.getMe,enabled:Boolean(email),retry:false});
+  const badgeNotifs=useQuery({queryKey:["notifications","badge"],queryFn:()=>researchApi.listNotifications(),enabled:Boolean(me.data?.id),staleTime:30_000,retry:false});
+  const hasUnreadNotifications=(badgeNotifs.data??[]).some((n)=>!n.read_at&&!n.resolved_at);
   const projects=useQuery({queryKey:["projects","all"],queryFn:()=>researchApi.listProjects(),enabled:Boolean(email),retry:false});
   const displayName = me.data?.full_name || email || "Tài khoản";
   const initials = displayName.split(/\s+/).filter(Boolean).slice(-2).map((w) => w[0]?.toUpperCase() ?? "").join("") || "U";
@@ -172,7 +174,7 @@ export function AppShell() {
               >
                 <MaterialIcon name={item.icon} size={19} />
                 <span className="ros-nav-label">{item.label}</span>
-                {item.to === "/notifications" && <span className="mp-bell-dot" aria-hidden="true" />}
+                {item.to === "/notifications" && hasUnreadNotifications && <span className="mp-bell-dot" aria-hidden="true" />}
               </Link>
             );
           })}
