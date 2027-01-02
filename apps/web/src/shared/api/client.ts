@@ -81,7 +81,7 @@ export interface ProjectMember {
   email: string;
   full_name: string;
   avatar_url?: string | null;
-  role: "lead" | "member" | "supervisor" | "viewer";
+  role: "owner" | "lead" | "member" | "supervisor" | "viewer";
   status?: "active" | "pending";
 }
 
@@ -451,6 +451,10 @@ export const researchApi = {
       `/workspaces/${workspaceId}/members`,
       { method: "POST", body: JSON.stringify(payload) }
     ),
+  listWorkspaceMembers: (workspaceId: string) =>
+    apiFetch<ProjectMember[]>(`/workspaces/${workspaceId}/members`),
+  removeWorkspaceMember: (workspaceId: string, userId: string) =>
+    apiFetch<void>(`/workspaces/${workspaceId}/members/${userId}`, { method: "DELETE" }),
   listProjects: (params?: { workspace_id?: string; standalone?: boolean }) => {
     const q = new URLSearchParams();
     if (params?.standalone) q.set("standalone", "true");

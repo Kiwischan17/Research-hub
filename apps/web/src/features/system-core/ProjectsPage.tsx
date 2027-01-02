@@ -85,6 +85,13 @@ export function ProjectsPage() {
     retry: false,
   });
 
+  const wsMembersQuery = useQuery({
+    queryKey: ["workspace-members", activeWs?.id],
+    queryFn: () => researchApi.listWorkspaceMembers(activeWs!.id),
+    enabled: Boolean(activeWs?.id),
+    retry: false,
+  });
+
   const resourcesQuery = useQuery({
     queryKey: ["resources", activeId],
     queryFn: () => researchApi.listResources(activeId),
@@ -174,6 +181,7 @@ export function ProjectsPage() {
           : "Đã cập nhật phân quyền thành viên."
       );
       queryClient.invalidateQueries({ queryKey: ["project-members", activeId] });
+      queryClient.invalidateQueries({ queryKey: ["workspace-members"] });
       queryClient.invalidateQueries({ queryKey: ["project-invitations", activeId] });
     },
     onError: (err: Error) => toast.error(err.message),
@@ -185,6 +193,16 @@ export function ProjectsPage() {
     onSuccess: () => {
       toast.success("Đã thu hồi quyền thành viên.");
       queryClient.invalidateQueries({ queryKey: ["project-members", activeId] });
+    },
+    onError: (err: Error) => toast.error(err.message),
+  });
+
+  const removeWsMemberMut = useMutation({
+    mutationFn: ({ workspaceId, userId }: { workspaceId: string; userId: string }) =>
+      researchApi.removeWorkspaceMember(workspaceId, userId),
+    onSuccess: () => {
+      toast.success("Đã thu hồi quyền thành viên nhóm.");
+      queryClient.invalidateQueries({ queryKey: ["workspace-members", activeWs?.id] });
     },
     onError: (err: Error) => toast.error(err.message),
   });
@@ -274,7 +292,8 @@ export function ProjectsPage() {
     inviteMut.mutate({ target, email: memberEmail.trim(), role: memberRole });
   }
 
-  const members = membersQuery.data ?? [];
+  const showingWorkspaceMembers = Boolean(activeWs && !selectedProjectId);
+  const members = showingWorkspaceMembers ? (wsMembersQuery.data ?? []) : (membersQuery.data ?? wsMembersQuery.data ?? []);
   const resources = resourcesQuery.data ?? [];
   const events = eventsQuery.data ?? [];
   const workspaceLibrary = workspaceLibraryQuery.data ?? [];
@@ -934,15 +953,25 @@ export function ProjectsPage() {
                             </span>
                           </td>
                           <td className="text-right">
-                            {activeProject?.my_role === "lead" && m.role !== "lead" && (
-                              <button
-                                type="button"
-                                className="pm-revoke-btn"
-                                onClick={() => removeMemberMut.mutate({ projectId: activeId, userId: m.user_id })}
-                              >
-                                Thu hồi
-                              </button>
-                            )}
+                            {showingWorkspaceMembers
+                              ? activeWs?.my_role === "owner" && m.role !== "owner" && (
+                                  <button
+                                    type="button"
+                                    className="pm-revoke-btn"
+                                    onClick={() => removeWsMemberMut.mutate({ workspaceId: activeWs.id, userId: m.user_id })}
+                                  >
+                                    Thu hồi
+                                  </button>
+                                )
+                              : activeProject?.my_role === "lead" && m.role !== "lead" && (
+                                  <button
+                                    type="button"
+                                    className="pm-revoke-btn"
+                                    onClick={() => removeMemberMut.mutate({ projectId: activeId, userId: m.user_id })}
+                                  >
+                                    Thu hồi
+                                  </button>
+                                )}
                           </td>
                         </tr>
                       ))
