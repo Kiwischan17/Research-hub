@@ -5,6 +5,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
 from sqlalchemy import select
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from core.errors import ProblemDetailException
@@ -81,14 +82,21 @@ def _ensure_user_row(db: Session, auth_user: AuthenticatedUser, full_name: str |
     if user is None:
         email = auth_user.email or f"{auth_user.user_id}@unknown.local"
         display = full_name or (email.split("@")[0] if "@" in email else "Researcher")
-        user = User(id=auth_user.user_id, email=email, full_name=display, avatar_url=avatar_url)
-        db.add(user)
-        db.flush()
-    else:
-        if full_name:
-            user.full_name = full_name
-        if avatar_url is not None:
-            user.avatar_url = avatar_url
+        # /me and /auth/sync can arrive concurrently on a first login.
+        # Only conflict on the verified subject ID is safe to ignore; do not
+        # adopt any existing row with the same email and a different ID.
+        db.execute(
+            insert(User)
+            .values(id=auth_user.user_id, email=email, full_name=display, avatar_url=avatar_url)
+            .on_conflict_do_nothing(index_elements=[User.id])
+        )
+        user = db.get(User, auth_user.user_id)
+        if user is None:
+            raise ProblemDetailException(500, "Profile Creation Failed", "Không khởi tạo được hồ sơ.")
+    if full_name:
+        user.full_name = full_name
+    if avatar_url is not None:
+        user.avatar_url = avatar_url
     return user
 
 
