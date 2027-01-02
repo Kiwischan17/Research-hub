@@ -50,6 +50,27 @@ function isTaskOverdue(t: TaskItem) {
   return Boolean(t.due_at && new Date(t.due_at).getTime() < Date.now());
 }
 
+function toLocalDateTimeInput(iso?: string | null): string {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+function formatDueDateTime(iso?: string | null): string {
+  if (!iso) return "—";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "—";
+  return d.toLocaleString("vi-VN", {
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
 export function TasksPage() {
   const location = useLocation();
   const navigate = useNavigate();
@@ -119,7 +140,7 @@ export function TasksPage() {
     setEditDesc(t.description ?? "");
     setEditAssigneeId(t.assignee_id ?? "");
     setEditReviewerId(t.reviewer_id ?? "");
-    setEditDueAt(t.due_at ? t.due_at.slice(0, 10) : "");
+    setEditDueAt(toLocalDateTimeInput(t.due_at));
     setEditPriority(t.priority);
     setEditMilestoneId(t.milestone_id ?? "");
     setEditingTask(true);
@@ -979,7 +1000,7 @@ export function TasksPage() {
                         </button>
                         <StatusPill value={t.priority} />
                         <span className="font-technical text-[11px] text-[var(--text-secondary)]">
-                          {t.due_at ? new Date(t.due_at).toLocaleDateString("vi-VN") : "—"}
+                          {t.due_at ? formatDueDateTime(t.due_at) : "—"}
                         </span>
                         <UserAvatar
                           name={assigneeName ?? "Chưa giao"}
@@ -1458,7 +1479,7 @@ export function TasksPage() {
                     <td className="text-xs tabular-nums whitespace-nowrap">
                       {t.due_at ? (
                         <span className="inline-flex items-center gap-1.5">
-                          <span>{new Date(t.due_at).toLocaleDateString("vi-VN")}</span>
+                          <span>{formatDueDateTime(t.due_at)}</span>
                           {overdue && <StatusPill value="urgent" label="Quá hạn" />}
                         </span>
                       ) : (
@@ -1588,7 +1609,7 @@ export function TasksPage() {
                     <label className="block space-y-1">
                       <span className="font-semibold text-[var(--text-secondary)]">Hạn nộp</span>
                       <input
-                        type="date"
+                        type="datetime-local"
                         value={editDueAt}
                         onChange={(e) => setEditDueAt(e.target.value)}
                         className="ros-input !py-1 !text-xs"
@@ -1692,7 +1713,7 @@ export function TasksPage() {
                   <strong>{selectedTask.reviewer_id ? memberMap.get(selectedTask.reviewer_id) ?? "—" : "Chưa chọn"}</strong>
                 )}
               </div>
-              <div><span className="text-[var(--text-secondary)] block">Hạn nộp</span><strong>{selectedTask.due_at ? new Date(selectedTask.due_at).toLocaleDateString("vi-VN") : "—"}</strong></div>
+              <div><span className="text-[var(--text-secondary)] block">Hạn nộp</span><strong>{formatDueDateTime(selectedTask.due_at)}</strong></div>
               <div><span className="text-[var(--text-secondary)] block">Cột mốc</span><strong>{selectedTask.milestone_id ? milestoneMap.get(selectedTask.milestone_id) ?? "—" : "—"}</strong></div>
               <div>
                 <span className="text-[var(--text-secondary)] block">Trạng thái</span>
@@ -2082,8 +2103,8 @@ export function TasksPage() {
                   </select>
                 </label>
                 <label className="block space-y-1.5 text-xs font-semibold">
-                  <span>Hạn nộp (dd/mm/yyyy)</span>
-                  <input type="date" value={dueAt} onChange={(e) => setDueAt(e.target.value)} className="ros-input font-technical" />
+                  <span>Hạn nộp (ngày &amp; giờ)</span>
+                  <input type="datetime-local" value={dueAt} onChange={(e) => setDueAt(e.target.value)} className="ros-input font-technical" />
                 </label>
               </div>
 
