@@ -1331,6 +1331,23 @@ export function CalendarPage() {
                   >
                     Tạo nhiệm vụ từ kết luận →
                   </button>
+                  <button
+                    type="button"
+                    className="ros-btn-ghost !text-xs text-[var(--status-danger)]"
+                    onClick={async () => {
+                      if (!window.confirm(`Xóa sự kiện "${selectedEvent.title}"?`)) return;
+                      try {
+                        await researchApi.deleteEvent(selectedEvent.project_id || projectId, selectedEvent.id);
+                        setSelectedItem(null);
+                        queryClient.invalidateQueries({ queryKey: ["events"] });
+                        toast.success("Đã xóa sự kiện.");
+                      } catch (e) {
+                        toast.error((e as Error).message);
+                      }
+                    }}
+                  >
+                    Xóa sự kiện
+                  </button>
                 </div>
               </form>
             ) : (

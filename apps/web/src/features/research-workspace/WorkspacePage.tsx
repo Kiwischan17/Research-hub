@@ -351,6 +351,27 @@ export function WorkspacePage() {
     },
   });
 
+  const updateIssueMut = useMutation({
+    mutationFn: ({ issueId, status }: { issueId: string; status: ResearchIssueItem["status"] }) =>
+      researchApi.updateIssue(projectId, issueId, { status }),
+    onSuccess: (updated) => {
+      setSelectedIssue(updated);
+      queryClient.invalidateQueries({ queryKey: ["issues", projectId] });
+      toast.success("Đã cập nhật trạng thái vấn đề.");
+    },
+    onError: (err: Error) => toast.error(err.message),
+  });
+
+  const deleteIssueMut = useMutation({
+    mutationFn: (issueId: string) => researchApi.deleteIssue(projectId, issueId),
+    onSuccess: () => {
+      setSelectedIssue(null);
+      queryClient.invalidateQueries({ queryKey: ["issues", projectId] });
+      toast.success("Đã xóa vấn đề.");
+    },
+    onError: (err: Error) => toast.error(err.message),
+  });
+
   const addIssueCommentMut = useMutation({
     mutationFn: () => {
       const outcomeLabel = {
@@ -1749,9 +1770,35 @@ export function WorkspacePage() {
                     <header className="m02-editorial-head">
                       <div className="flex items-center justify-between gap-3">
                         <span className="text-xs text-[var(--text-secondary)]">Xin hướng dẫn chuyên môn</span>
-                        <span className="m02-guidance-status" data-status={selectedIssue.status}>
-                          {guidanceStatusLabel(selectedIssue.status)}
-                        </span>
+                        <div className="flex items-center gap-2">
+                          <select
+                            aria-label="Trạng thái vấn đề"
+                            value={selectedIssue.status}
+                            onChange={(e) =>
+                              updateIssueMut.mutate({
+                                issueId: selectedIssue.id,
+                                status: e.target.value as ResearchIssueItem["status"],
+                              })
+                            }
+                            className="ros-input !py-0.5 !px-2 !text-[11px] !w-auto"
+                          >
+                            <option value="open">Đang mở</option>
+                            <option value="in_discussion">Đang thảo luận</option>
+                            <option value="resolved">Đã giải quyết</option>
+                            <option value="closed">Đã đóng</option>
+                          </select>
+                          <button
+                            type="button"
+                            disabled={deleteIssueMut.isPending}
+                            onClick={() => {
+                              if (!window.confirm(`Xóa vấn đề "${selectedIssue.title}"?`)) return;
+                              deleteIssueMut.mutate(selectedIssue.id);
+                            }}
+                            className="ros-btn-ghost !py-0.5 !px-2 !text-[11px] text-[var(--status-danger)]"
+                          >
+                            Xóa
+                          </button>
+                        </div>
                       </div>
                       <h2 className="m02-editorial-title">{selectedIssue.title}</h2>
                       <div className="flex items-center gap-2.5 pt-1">

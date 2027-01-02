@@ -273,6 +273,25 @@ export function TasksPage() {
     onError: (err: Error) => toast.error(err.message),
   });
 
+  const deleteMilestoneMut = useMutation({
+    mutationFn: (milestoneId: string) => researchApi.deleteMilestone(projectId, milestoneId),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["milestones", projectId] });
+      queryClient.invalidateQueries({ queryKey: ["tasks"] });
+      toast.success("Đã xóa cột mốc.");
+    },
+    onError: (err: Error) => toast.error(err.message),
+  });
+
+  const deleteChecklistMut = useMutation({
+    mutationFn: ({ taskId, itemId }: { taskId: string; itemId: string }) =>
+      researchApi.deleteTaskChecklist(projectId, taskId, itemId),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["checklists", projectId, selectedTask?.id] });
+    },
+    onError: (err: Error) => toast.error(err.message),
+  });
+
   const deleteTaskMut = useMutation({
     mutationFn: (taskId: string) => researchApi.deleteTask(projectId, taskId),
     onSuccess: (_void, taskId) => {
@@ -840,8 +859,24 @@ export function TasksPage() {
                         <MaterialIcon name="calendar" size={15} />
                         <span className="truncate">{m.title}</span>
                       </span>
-                      <span className="text-xs text-[var(--text-muted)] tabular-nums shrink-0">
-                        {m.due_at ? formatShortDayMonth(m.due_at) : m.status}
+                      <span className="inline-flex items-center gap-2 shrink-0">
+                        <span className="text-xs text-[var(--text-muted)] tabular-nums">
+                          {m.due_at ? formatShortDayMonth(m.due_at) : m.status}
+                        </span>
+                        {responsibility.canCoordinate && (
+                          <button
+                            type="button"
+                            aria-label={`Xóa cột mốc ${m.title}`}
+                            disabled={deleteMilestoneMut.isPending}
+                            onClick={() => {
+                              if (!window.confirm(`Xóa cột mốc "${m.title}"? Các công việc liên quan sẽ được gỡ gắn cột mốc.`)) return;
+                              deleteMilestoneMut.mutate(m.id);
+                            }}
+                            className="ros-btn-ghost !p-1 !min-h-0 text-[var(--text-muted)] hover:text-[var(--status-danger)]"
+                          >
+                            <MaterialIcon name="close" size={14} />
+                          </button>
+                        )}
                       </span>
                     </div>
                   ))}
@@ -1739,14 +1774,25 @@ export function TasksPage() {
                   <strong className="block">Các bước thực hiện</strong>
                   <div className="space-y-1.5">
                     {(checklists.data ?? []).map((item) => (
-                      <label key={item.id} className="flex items-center gap-2 text-xs cursor-pointer">
-                        <input
-                          type="checkbox"
-                          checked={item.is_done}
-                          onChange={(e) => toggleChecklistMut.mutate({ itemId: item.id, is_done: e.target.checked })}
-                        />
-                        <span className={item.is_done ? "line-through text-[var(--text-muted)]" : ""}>{item.label}</span>
-                      </label>
+                      <div key={item.id} className="flex items-center justify-between gap-2 text-xs">
+                        <label className="flex items-center gap-2 cursor-pointer min-w-0 flex-1">
+                          <input
+                            type="checkbox"
+                            checked={item.is_done}
+                            onChange={(e) => toggleChecklistMut.mutate({ itemId: item.id, is_done: e.target.checked })}
+                          />
+                          <span className={item.is_done ? "line-through text-[var(--text-muted)] truncate" : "truncate"}>{item.label}</span>
+                        </label>
+                        <button
+                          type="button"
+                          aria-label={`Xóa bước ${item.label}`}
+                          disabled={deleteChecklistMut.isPending}
+                          onClick={() => deleteChecklistMut.mutate({ taskId: selectedTask.id, itemId: item.id })}
+                          className="ros-btn-ghost !p-1 !min-h-0 text-[var(--text-muted)] hover:text-[var(--status-danger)] shrink-0"
+                        >
+                          <MaterialIcon name="close" size={13} />
+                        </button>
+                      </div>
                     ))}
                   </div>
                   <form
