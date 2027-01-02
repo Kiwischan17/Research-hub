@@ -17,6 +17,7 @@ from modules.m02_workspace.federated_service import (
 )
 from modules.m02_workspace.models import Resource, ResourceLink, ResourceVersion
 from modules.m03_management.models import Milestone, Task, TaskChecklist
+from modules.m05_notifications.models import Notification
 
 router = APIRouter(tags=["M03 Research Management"])
 
@@ -49,11 +50,15 @@ class TaskCreate(BaseModel):
 
 
 class TaskUpdate(BaseModel):
+    title: str | None = Field(default=None, min_length=2, max_length=200)
+    description: str | None = None
+    milestone_id: UUID | None = None
     status: Literal["todo", "in_progress", "in_review", "done", "blocked", "cancelled"] | None = None
     priority: Literal["low", "medium", "high", "urgent"] | None = None
     size: Literal["XS", "S", "M", "L", "XL"] | None = None
     assignee_id: UUID | None = None
     due_at: datetime | None = None
+    is_archived: bool | None = None
 
 
 class TaskLinkedResourceOut(BaseModel):
@@ -87,6 +92,8 @@ class TaskOut(BaseModel):
     assignee_id: UUID | None = None
     due_at: datetime | None = None
     is_overdue: bool
+    is_archived: bool = False
+    deleted_at: datetime | None = None
     input_resources: list[TaskLinkedResourceOut] = Field(default_factory=list)
     deliverable_resources: list[TaskLinkedResourceOut] = Field(default_factory=list)
 
@@ -145,6 +152,8 @@ def _to_task_out(task: Task, db: Session | None = None, user_id: UUID | None = N
         assignee_id=task.assignee_id,
         due_at=task.due_at,
         is_overdue=is_overdue,
+        is_archived=bool(task.is_archived),
+        deleted_at=task.deleted_at,
         input_resources=input_resources,
         deliverable_resources=deliverable_resources,
     )
@@ -188,11 +197,17 @@ def create_milestone(
 @router.get("/projects/{project_id}/tasks", response_model=list[TaskOut])
 def list_project_tasks(
     project_id: UUID,
+    include_archived: bool = False,
     user: AuthenticatedUser = Depends(get_current_user),
     db: Session = Depends(get_db_session),
 ) -> list[TaskOut]:
-    require_project_role(db, project_id, user.user_id)
-    rows = db.execute(select(Task).where(Task.project_id == project_id).order_by(Task.created_at.desc())).scalars().all()
+    role = require_project_role(db, project_id, user.user_id)
+    stmt = select(Task).where(Task.project_id == project_id)
+    if not include_archived:
+        stmt = stmt.where(Task.deleted_at.is_(None), Task.is_archived.is_(False))
+    elif role != "lead":
+        stmt = stmt.where(Task.deleted_at.is_(None))
+    rows = db.execute(stmt.order_by(Task.created_at.desc())).scalars().all()
     return [_to_task_out(t, db, user.user_id) for t in rows]
 
 
@@ -261,6 +276,20 @@ def create_project_task(
                 source_entity_id=task.id,
                 granted_by=user.user_id,
             )
+
+    if task.assignee_id is not None and task.assignee_id != user.user_id:
+        db.add(
+            Notification(
+                user_id=task.assignee_id,
+                project_id=project_id,
+                category="action_required",
+                event_type="task_assigned",
+                title=f"Bạn được giao nhiệm vụ: {task.title}",
+                body=task.description,
+                target_type="task",
+                target_id=task.id,
+            )
+        )
 
     db.commit()
     db.refresh(task)
@@ -350,22 +379,38 @@ def update_project_task(
         raise ProblemDetailException(404, "Not Found", "Task not found.")
 
     old_assignee = task.assignee_id
+    if body.title is not None:
+        task.title = body.title
+    if "description" in body.model_fields_set:
+        task.description = body.description
+    if "milestone_id" in body.model_fields_set:
+        task.milestone_id = body.milestone_id
+    if body.is_archived is not None:
+        task.is_archived = body.is_archived
     if body.status is not None:
         task.status = body.status
         task.completed_at = datetime.now(timezone.utc) if body.status == "done" else None
+        if body.status == "cancelled":
+            revoke_source_permissions(
+                db,
+                source_entity_id=task.id,
+                grant_source="task_assignee",
+                revoked_by=user.user_id,
+            )
     if body.priority is not None:
         task.priority = body.priority
-    if body.size is not None:
+    if "size" in body.model_fields_set:
         task.size = body.size
-    if body.assignee_id is not None:
-        assignee_role = db.execute(
-            select(ProjectMember.role).where(
-                ProjectMember.project_id == project_id,
-                ProjectMember.user_id == body.assignee_id,
-            )
-        ).scalar_one_or_none()
-        if assignee_role not in ("lead", "member"):
-            raise ProblemDetailException(422, "Invalid Assignee", "Assignee must be an active project lead or member.")
+    if "assignee_id" in body.model_fields_set:
+        if body.assignee_id is not None:
+            assignee_role = db.execute(
+                select(ProjectMember.role).where(
+                    ProjectMember.project_id == project_id,
+                    ProjectMember.user_id == body.assignee_id,
+                )
+            ).scalar_one_or_none()
+            if assignee_role not in ("lead", "member"):
+                raise ProblemDetailException(422, "Invalid Assignee", "Assignee must be an active project lead or member.")
         task.assignee_id = body.assignee_id
         if old_assignee != body.assignee_id:
             if old_assignee is not None:
@@ -376,33 +421,122 @@ def update_project_task(
                     revoked_by=user.user_id,
                     user_id=old_assignee,
                 )
-            input_links = db.execute(
-                select(ResourceLink).where(
-                    ResourceLink.source_type == "task",
-                    ResourceLink.source_id == task.id,
-                    ResourceLink.target_type == "resource",
-                    ResourceLink.relation == "input",
-                )
-            ).scalars().all()
-            for lnk in input_links:
-                linked_res = db.get(Resource, lnk.target_id)
-                if linked_res is None or linked_res.archived_at is not None:
-                    continue
-                _, _, _, can_share_linked, _ = resolve_resource_access(db, linked_res, user.user_id)
-                if not can_share_linked and linked_res.share_scope in ("private", "restricted", "lead_only"):
-                    continue
-                grant_resource_permission(
-                    db,
-                    resource_id=lnk.target_id,
-                    user_id=body.assignee_id,
-                    permission="view",
-                    grant_source="task_assignee",
-                    source_entity_id=task.id,
-                    granted_by=user.user_id,
-                )
-    if body.due_at is not None:
+            if body.assignee_id is not None:
+                input_links = db.execute(
+                    select(ResourceLink).where(
+                        ResourceLink.source_type == "task",
+                        ResourceLink.source_id == task.id,
+                        ResourceLink.target_type == "resource",
+                        ResourceLink.relation == "input",
+                    )
+                ).scalars().all()
+                for lnk in input_links:
+                    linked_res = db.get(Resource, lnk.target_id)
+                    if linked_res is None or linked_res.archived_at is not None:
+                        continue
+                    _, _, _, can_share_linked, _ = resolve_resource_access(db, linked_res, user.user_id)
+                    if not can_share_linked and linked_res.share_scope in ("private", "restricted", "lead_only"):
+                        continue
+                    grant_resource_permission(
+                        db,
+                        resource_id=lnk.target_id,
+                        user_id=body.assignee_id,
+                        permission="view",
+                        grant_source="task_assignee",
+                        source_entity_id=task.id,
+                        granted_by=user.user_id,
+                    )
+                if body.assignee_id != user.user_id:
+                    db.add(
+                        Notification(
+                            user_id=body.assignee_id,
+                            project_id=project_id,
+                            category="action_required",
+                            event_type="task_assigned",
+                            title=f"Bạn được giao nhiệm vụ: {task.title}",
+                            body=task.description,
+                            target_type="task",
+                            target_id=task.id,
+                        )
+                    )
+    if "due_at" in body.model_fields_set:
         task.due_at = body.due_at
 
+    db.commit()
+    db.refresh(task)
+    return _to_task_out(task, db, user.user_id)
+
+
+@router.delete("/projects/{project_id}/tasks/{task_id}", status_code=204)
+def delete_project_task(
+    project_id: UUID,
+    task_id: UUID,
+    user: AuthenticatedUser = Depends(get_current_user),
+    db: Session = Depends(get_db_session),
+) -> None:
+    require_project_role(db, project_id, user.user_id, allowed_roles=("lead",))
+    task = db.get(Task, task_id)
+    if task is None or task.project_id != project_id:
+        raise ProblemDetailException(404, "Not Found", "Task not found.")
+    now = datetime.now(timezone.utc)
+    if task.deleted_at is None:
+        task.deleted_at = now
+    revoke_source_permissions(
+        db,
+        source_entity_id=task.id,
+        grant_source="task_assignee",
+        revoked_by=user.user_id,
+    )
+    notifs = db.execute(
+        select(Notification).where(
+            Notification.target_type == "task",
+            Notification.target_id == task.id,
+            Notification.resolved_at.is_(None),
+        )
+    ).scalars().all()
+    for n in notifs:
+        n.resolved_at = now
+    db.commit()
+
+
+@router.post("/projects/{project_id}/tasks/{task_id}/restore", response_model=TaskOut)
+def restore_project_task(
+    project_id: UUID,
+    task_id: UUID,
+    user: AuthenticatedUser = Depends(get_current_user),
+    db: Session = Depends(get_db_session),
+) -> TaskOut:
+    require_project_role(db, project_id, user.user_id, allowed_roles=("lead",))
+    task = db.get(Task, task_id)
+    if task is None or task.project_id != project_id:
+        raise ProblemDetailException(404, "Not Found", "Task not found.")
+    task.deleted_at = None
+    task.is_archived = False
+    if task.assignee_id is not None and task.status != "cancelled":
+        input_links = db.execute(
+            select(ResourceLink).where(
+                ResourceLink.source_type == "task",
+                ResourceLink.source_id == task.id,
+                ResourceLink.target_type == "resource",
+                ResourceLink.relation == "input",
+            )
+        ).scalars().all()
+        for lnk in input_links:
+            linked_res = db.get(Resource, lnk.target_id)
+            if linked_res is None or linked_res.archived_at is not None:
+                continue
+            _, _, _, can_share_linked, _ = resolve_resource_access(db, linked_res, user.user_id)
+            if not can_share_linked and linked_res.share_scope in ("private", "restricted", "lead_only"):
+                continue
+            grant_resource_permission(
+                db,
+                resource_id=lnk.target_id,
+                user_id=task.assignee_id,
+                permission="view",
+                grant_source="task_assignee",
+                source_entity_id=task.id,
+                granted_by=user.user_id,
+            )
     db.commit()
     db.refresh(task)
     return _to_task_out(task, db, user.user_id)
