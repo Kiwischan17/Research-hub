@@ -26,7 +26,14 @@ import { SystemCorePage } from "./features/system-core/SystemCorePage";
 import { ThinkingCanvasPage } from "./features/toolkit/ThinkingCanvasPage";
 import { ToastProvider } from "./shared/ui/ToastProvider";
 
-const queryClient = new QueryClient();
+const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: {
+      staleTime: 30_000,
+      refetchOnWindowFocus: false,
+    },
+  },
+});
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

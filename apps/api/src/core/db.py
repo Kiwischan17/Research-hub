@@ -21,8 +21,10 @@ def _build_engine():
     if is_serverless:
         return create_engine(
             settings.database_url,
-            poolclass=NullPool,
             pool_pre_ping=True,
+            pool_size=2,
+            max_overflow=2,
+            pool_recycle=300,
             connect_args=connect_args,
         )
     return create_engine(
